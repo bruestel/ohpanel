@@ -8,6 +8,8 @@
     ohpanel-logo-nspanel.svg the NSPanel's edition: "for NSPanel" small under the
                              wordmark, right-aligned (the firmware's boot page has it)
     ohpanel-logo-nspanel-dark.svg   the same for dark backgrounds
+    ohpanel-logo-nspanel-pro(-dark).svg   the NSPanel Pro's edition ("for NSPanel Pro"),
+                             for the Android app (nspanel-pro-gen2/android)
 
 The wordmark is set in Sora (boards/nspanel/nextion/assets/fonts, SIL Open Font License) and
 converted to outlines, so the files look the same without the font installed:
@@ -117,10 +119,12 @@ def main():
     for name, ink in (("ohpanel-logo.svg", INK), ("ohpanel-logo-dark.svg", INK_DARK)):
         with open(os.path.join(HERE, name), "w") as f:
             f.write(lockup(ink))
-    for name, ink, sub in (("ohpanel-logo-nspanel.svg", INK, SUB), ("ohpanel-logo-nspanel-dark.svg", INK_DARK, SUB_DARK)):
-        with open(os.path.join(HERE, name), "w") as f:
-            f.write(edition_lockup(ink, sub, "NSPanel"))
-    print("logo/: ohpanel-mark.svg, ohpanel-logo.svg, ohpanel-logo-dark.svg, ohpanel-logo-nspanel(-dark).svg")
+    for stem, device in (("ohpanel-logo-nspanel", "NSPanel"), ("ohpanel-logo-nspanel-pro", "NSPanel Pro")):
+        for suffix, ink, sub in (("", INK, SUB), ("-dark", INK_DARK, SUB_DARK)):
+            with open(os.path.join(HERE, f"{stem}{suffix}.svg"), "w") as f:
+                f.write(edition_lockup(ink, sub, device))
+    print("logo/: ohpanel-mark.svg, ohpanel-logo.svg, ohpanel-logo-dark.svg, "
+          "ohpanel-logo-nspanel(-dark).svg, ohpanel-logo-nspanel-pro(-dark).svg")
 
 
 if __name__ == "__main__":
