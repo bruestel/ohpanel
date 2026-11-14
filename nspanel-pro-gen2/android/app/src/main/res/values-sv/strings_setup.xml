@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_title">Hur ska OHpanel köras?</string>
+    <string name="setup_interface">Som panelens gränssnitt</string>
+    <string name="setup_interface_sub">eWeLink startar OHpanel, dess utseende och bakåtknapp</string>
+    <string name="setup_beside">Bredvid eWeLink</string>
+    <string name="setup_beside_sub">eWeLink förblir som det är</string>
+    <string name="setup_web">eller i webbgränssnittet: %1$s</string>
+    <string name="setup_busy">Konfigurerar: eWeLink-appen startar om …</string>
+    <string name="setup_not_started">webbtjänsten har inte startat än</string>
+</resources>

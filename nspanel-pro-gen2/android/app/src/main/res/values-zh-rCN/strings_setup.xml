@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_title">OHpanel 应如何运行？</string>
+    <string name="setup_interface">作为面板的界面</string>
+    <string name="setup_interface_sub">eWeLink 启动 OHpanel，使用其外观和返回按钮</string>
+    <string name="setup_beside">与 eWeLink 并行</string>
+    <string name="setup_beside_sub">eWeLink 保持不变</string>
+    <string name="setup_web">或在网页界面中：%1$s</string>
+    <string name="setup_busy">正在设置：eWeLink 应用正在重启 …</string>
+    <string name="setup_not_started">网页服务尚未启动</string>
+</resources>

@@ -1,0 +1,276 @@
+/* The ESP32 firmware's styles (www/index.html), the parts this interface uses so far,
+   copied as they are so both look the same. */
+/* Styled after openHAB's Main UI (Framework7, Aurora theme): a light grey sidebar
+   with the logo on top, a slim navbar, white cards and lists, tinted rounded
+   inputs. Colours from its app.styl: theme #e64a19, alt #2196f3. */
+:root{
+  --theme:#e64a19; --theme-shade:#c13e15; --theme-tint:#ea673e;
+  --alt:#2196f3; --alt-tint:#40a4f4; --alt-shade:#1b7fd0;
+  --brand:#e64a19;
+  --bg:#efeff4; --surface:#fff; --surface2:rgba(0,0,0,.06); --fg:#1c1c1e; --dim:#6d6d72;
+  --line:rgba(0,0,0,.12); --side:#f5f5f5; --side-logo:#fff; --bar:#fff;
+  --field:rgba(0,0,0,.08); --active:var(--alt-tint);
+  --accent:var(--theme); --ok:#34c759; --warn:#ff9500; --err:#ff3b30;
+  --shadow:0 1px 2px rgba(0,0,0,.2);
+  --toggle-track:#b0b0b0; --toggle-thumb:#fff;
+  --ctrl-h:2.25rem; --side-w:16.25rem;
+}
+@media(prefers-color-scheme:dark){
+  :root{--bg:#121212; --surface:#1c1c1d; --surface2:rgba(255,255,255,.08); --fg:#fff; --dim:#8e8e93;
+        --line:rgba(255,255,255,.14); --side:#232323; --side-logo:#111; --bar:#1b1b1d;
+        --field:rgba(255,255,255,.16); --active:var(--alt-shade); --ok:#30d158; --warn:#ff9f0a; --err:#ff453a;
+        --shadow:0 1px 2px rgba(0,0,0,.6); --toggle-track:#5a5a5a; --toggle-thumb:#c8c8c8; color-scheme:dark}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);
+     font:14px/1.45 -apple-system,system-ui,"Segoe UI",Roboto,"Helvetica Neue",sans-serif}
+[hidden]{display:none!important}
+button{font:inherit}
+:focus-visible{outline:2px solid var(--theme);outline-offset:2px}
+
+/* ---- sidebar ---- */
+.sidebar{position:fixed;inset:0 auto 0 0;width:var(--side-w);background:var(--side);display:flex;
+         flex-direction:column;overflow-y:auto;z-index:30;border-right:1px solid var(--line)}
+.logo{display:block;background:var(--side-logo);padding:2rem 1.25rem}   /* wide: the edition line stays readable */
+.logo svg{display:block;width:100%;height:auto}
+.logo .l-dark{display:none}
+@media(prefers-color-scheme:dark){.logo .l-light{display:none}.logo .l-dark{display:block}}
+.menu{display:flex;flex-direction:column;padding:.5rem 0}
+.menu button{appearance:none;display:flex;align-items:center;gap:.9rem;height:2.6rem;padding:0 1rem;border:0;
+             background:none;color:var(--fg);text-align:left;cursor:pointer;font-size:14px}
+.menu button svg{width:1.35rem;height:1.35rem;fill:var(--dim);flex:none}
+.menu button:hover{background:var(--surface2)}
+/* no orange ring in the menu (the sidebar clipped it to two lines): the
+   keyboard's focus shows as the hover's background; the page shown stays blue */
+.menu button:focus-visible{outline:none;background:var(--surface2)}
+.menu button[aria-selected=true]:focus-visible{background:var(--active)}
+.logo:focus-visible{outline:none}
+.menu button[aria-selected=true]{background:var(--active);color:#fff}
+.menu .chev{margin-left:auto;width:1.1rem;height:1.1rem;transition:transform .2s}
+.menu .group-head[aria-expanded=true] .chev{transform:rotate(180deg)}
+/* a collapsed group holding the current page is marked like the Main UI's current section */
+.menu .group-head.current{background:var(--active);color:#fff}
+.menu .group-head.current svg{fill:#fff}
+.menu .sub{display:flex;flex-direction:column}
+.menu .sub button{padding-left:2.75rem;height:2.3rem;font-size:13px}
+.menu .sub button svg{width:1.15rem;height:1.15rem}
+.menu button[aria-selected=true] svg{fill:#fff}
+.account{margin-top:auto;display:flex;align-items:center;gap:.6rem;padding:.75rem 1rem;
+         border-top:1px solid var(--line);font-size:13px}
+.account b{display:block;font-weight:600;overflow-wrap:anywhere}
+.account small{color:var(--dim)}
+.account small a{color:inherit}
+/* over https a lock in place of the dot, in the dot's colour (showLock) */
+.account.secure .dot{width:.9rem;height:.9rem;border-radius:0;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M18,8H17V6A5,5 0 0,0 7,6V8H6A2,2 0 0,0 4,10V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V10A2,2 0 0,0 18,8M9,6A3,3 0 0,1 15,6V8H9V6M12,17A2,2 0 1,1 12,13A2,2 0 0,1 12,17Z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M18,8H17V6A5,5 0 0,0 7,6V8H6A2,2 0 0,0 4,10V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V10A2,2 0 0,0 18,8M9,6A3,3 0 0,1 15,6V8H9V6M12,17A2,2 0 1,1 12,13A2,2 0 0,1 12,17Z'/%3E%3C/svg%3E") center/contain no-repeat}
+/* restarting the panel from anywhere: a button at the end of the device line */
+.account .restart{margin-left:auto;flex:none;padding:.3rem .7rem;font-size:12px}
+.dot{width:.55rem;height:.55rem;border-radius:50%;background:var(--dim);flex:none}
+.dot.ok{background:var(--ok)} .dot.warn{background:var(--warn)} .dot.err{background:var(--err)}
+.scrim{display:none}
+/* unsaved panel changes, in the bar on top on every page */
+.navright{display:flex;align-items:center;gap:.9rem;margin-left:auto;flex:none}
+.editbtn{height:1.9rem;padding:0 .8rem;display:inline-flex;align-items:center;gap:.4rem}
+.editbtn svg{width:1rem;height:1rem;fill:currentColor}
+/* editing: tinted, not filled -- Save stays the one filled button up here */
+.editbtn[aria-pressed=true]{background:color-mix(in srgb,var(--theme) 14%,transparent)}
+.savebar{display:flex;align-items:center;gap:.5rem;font-size:13px;color:var(--dim);flex:none}
+.savebar .b{height:1.9rem;padding:0 .8rem}
+.savebar.err #sbText{color:var(--err)}
+@media(max-width:560px){.savebar #sbText{display:none}}
+
+/* ---- navbar and page ---- */
+.view{margin-left:var(--side-w);min-height:100vh}
+.navbar{position:sticky;top:0;z-index:20;height:2.75rem;background:var(--bar);border-bottom:1px solid var(--line);
+        transition:background .3s}
+/* the title at the left, the actions above the cards' right edge (main: 56rem wide with 1rem
+   padding, centred), not far out at the window's: in view on a wide screen */
+.navbar .navin{height:100%;padding:0 1rem;display:flex;align-items:center;gap:.5rem}
+.navbar .navright{margin-right:max(0px,calc((100% - 54rem) / 2))}
+/* unsaved panel changes: the whole bar tinted, to be seen from the corner of the eye */
+.navbar.dirty{background:color-mix(in srgb,var(--warn) 13%,var(--bar))}
+.navbar.dirty #sbText{color:var(--fg)}
+/* A transfer in the bar on top, in the title's place, its progress along the
+   bar's lower edge: nothing below moves when it comes or goes. */
+.xfer{flex:1;min-width:0;font-size:14px}
+.xfer .xt{display:flex;gap:.6rem;align-items:baseline;white-space:nowrap;overflow:hidden}
+.xfer .xt b{font-weight:600;flex:none}
+.xfer .xt span{color:var(--dim);overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.xfer .xb{position:absolute;left:0;right:0;bottom:-1px;height:3px;background:var(--surface2)}
+.xfer .xb i{display:block;height:100%;width:0;background:var(--theme);transition:width .5s linear}
+.xfer.ok .xb i{background:var(--ok)}
+.xfer.err b{color:var(--err)}
+.navbar h1{margin:0;font-size:15px;font-weight:600;flex:1;min-width:0}
+.navbar .menu-btn{display:none;appearance:none;border:0;background:none;padding:.35rem;margin-left:-.4rem;
+                  cursor:pointer;border-radius:6px}
+.navbar .menu-btn svg{width:1.5rem;height:1.5rem;fill:var(--theme)}
+main{max-width:56rem;margin:0 auto;padding:1rem;display:grid;gap:1rem}
+section[data-page]{display:grid;gap:1rem}
+@media(max-width:960px){
+  .sidebar{transform:translateX(-100%);transition:transform .25s cubic-bezier(.4,0,.2,1);box-shadow:none}
+  body.menu-open .sidebar{transform:none;box-shadow:0 0 24px rgba(0,0,0,.3)}
+  body.menu-open .scrim{display:block;position:fixed;inset:0;z-index:25;background:rgba(0,0,0,.3)}
+  .view{margin-left:0}
+  .navbar .menu-btn{display:inline-flex}
+}
+@media(prefers-reduced-motion:reduce){.sidebar{transition:none}}
+
+/* ---- cards, lists, forms ---- */
+.card{background:var(--surface);border-radius:8px;padding:.9rem 1rem 1rem;box-shadow:var(--shadow);min-width:0}
+.card>h2{margin:0 0 .15rem;font-size:15px;font-weight:600}
+.card>p.sub{margin:0 0 .85rem}
+p.sub{font-size:13px;color:var(--dim)}
+
+/* label/value pairs as a list: title left, value right */
+.stats{display:grid;margin:0 -1rem}
+.stat{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;padding:.55rem 1rem;
+      border-top:1px solid var(--line);min-width:0}
+.stats:last-child{margin-bottom:-1rem}   /* a list closing a card runs to its edge */
+.stats:not(:last-child) .stat:last-child{border-bottom:1px solid var(--line)}
+.stat span{order:-1;font-size:14px;color:var(--fg);flex:none}
+.stat b{font-weight:400;color:var(--dim);text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+
+button.b,a.b{appearance:none;height:2rem;padding:0 .9rem;font-size:14px;font-weight:600;cursor:pointer;
+         color:#fff;background:var(--theme-shade);border:1px solid var(--theme-shade);border-radius:6px}
+button.b:hover,a.b:hover{background:var(--theme);border-color:var(--theme)}
+button.b.sec,a.b.sec{color:var(--theme);background:transparent;border-color:var(--theme)}
+button.b.sec:hover,a.b.sec:hover{background:color-mix(in srgb,var(--theme) 10%,transparent)}
+button.b.danger{background:var(--err);border-color:var(--err);color:#fff}
+button.b:disabled,button.b:disabled:hover{opacity:.45;cursor:default;background:var(--theme);border-color:var(--theme)}
+button.b.sec:disabled,button.b.sec:disabled:hover{background:transparent}
+a.b{display:inline-flex;align-items:center;text-decoration:none;box-sizing:border-box}
+
+.sidesec{display:flex;align-items:center;gap:.4rem;margin:auto .75rem .4rem;padding:.45rem .6rem;border-radius:6px;font-size:12.5px;
+  color:var(--theme);background:color-mix(in srgb,var(--theme) 7%,transparent)}
+.sidesec svg{width:.95rem;height:.95rem;fill:currentColor;flex:none}
+.sidesec span{flex:1}
+.sidesec a{color:inherit;font-weight:600}
+.sidesec:not([hidden])+.account{margin-top:0}   /* the line at the bottom, right above the device */
+.lockchip{display:inline-flex;align-items:center;gap:.3rem;height:1.9rem;padding:0 .6rem;border-radius:999px;cursor:pointer;
+  font:600 13px/1 inherit;color:var(--theme);background:color-mix(in srgb,var(--theme) 7%,var(--surface));
+  border:1px solid color-mix(in srgb,var(--theme) 35%,transparent)}
+.lockchip svg{width:.95rem;height:.95rem;fill:currentColor}
+.lockchip.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 8%,var(--surface));border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
+
+/* A row's recent values, drawn behind it (only what came in while the page is
+   open): one line in the theme colour, a faint area under it; hovering shows a
+   moment's value in the row's place for it. */
+.stat.live{position:relative;overflow:hidden;cursor:crosshair}
+.stat.live>:not(svg){position:relative;z-index:1}
+.stat .spark{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+.spark .area{fill:var(--theme);fill-opacity:.05;transition:fill-opacity .2s}
+.spark .line{fill:none;stroke:var(--theme);stroke-width:2;stroke-opacity:.25;stroke-linejoin:round;
+  vector-effect:non-scaling-stroke;transition:stroke-opacity .2s}
+.spark .cross{stroke:var(--dim);stroke-width:1;vector-effect:non-scaling-stroke}
+/* faint until the pointer is on the row */
+.stat.live:hover .spark .line{stroke-opacity:.9}
+.stat.live:hover .spark .area{fill-opacity:.12}
+.stat.live b.past{color:var(--fg)}
+.stat .dot{display:inline-block;margin-right:.4rem;vertical-align:.05em}
+.stat.live b,.stat.live span{text-shadow:0 0 3px var(--surface),0 0 3px var(--surface),0 0 6px var(--surface)}
+
+.bars{display:inline-flex;align-items:flex-end;gap:2px;height:14px;vertical-align:middle;cursor:help}
+.bars i{width:4px;border-radius:1px;background:var(--line)}
+.bars i:nth-child(1){height:20%} .bars i:nth-child(2){height:40%} .bars i:nth-child(3){height:60%}
+.bars i:nth-child(4){height:80%} .bars i:nth-child(5){height:100%}
+.bars i.on{background:var(--fg)}
+.bars.weak i.on{background:var(--warn)}
+
+/* forms, as the ESP32 page's */
+form{display:grid;gap:.75rem}
+label,.field{display:grid;gap:4px;font-size:13px;color:var(--dim)}
+label.check{display:flex;align-items:center;gap:.5rem;color:var(--fg);font-size:14px}
+.sub.warn{color:var(--warn)}
+.mdtable{width:100%;border-collapse:collapse;font-size:12.5px;margin:.25rem 0 .5rem}
+.mdtable td,.mdtable th{padding:.25rem .4rem;border-bottom:1px solid var(--line);vertical-align:top;text-align:left}
+.mdtable th{font-weight:600;color:var(--dim);font-size:11.5px}
+.mdtable td:first-child{white-space:nowrap;color:var(--dim)}
+.radios{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;margin:.25rem 0 .75rem}
+input[type=radio]{accent-color:var(--theme);width:16px;height:16px;margin:0}
+/* Every checkbox here switches something on or off: a switch in the Material
+   style of openHAB's Main UI -- a narrow track, a round thumb a little larger
+   than it; on: the thumb in the theme colour, the track half of it. Still a
+   checkbox underneath (keyboard, forms, role="switch" for screen readers). */
+input[type=checkbox]{appearance:none;-webkit-appearance:none;position:relative;flex:none;width:36px;height:14px;
+  margin:3px;border-radius:7px;background:var(--toggle-track);cursor:pointer;transition:background .2s}
+input[type=checkbox]::before{content:"";position:absolute;left:-3px;top:-3px;width:20px;height:20px;border-radius:50%;
+  background:var(--toggle-thumb);box-shadow:0 1px 3px rgba(0,0,0,.4);transition:transform .2s,background .2s}
+input[type=checkbox]:checked{background:color-mix(in srgb,var(--theme) 50%,transparent)}
+input[type=checkbox]:checked::before{transform:translateX(22px);background:var(--theme)}
+input[type=checkbox]:focus-visible{outline:2px solid var(--theme);outline-offset:4px}
+input[type=checkbox]:disabled{opacity:.4;cursor:default}
+@media(prefers-reduced-motion:reduce){input[type=checkbox],input[type=checkbox]::before{transition:none}}
+input[type=text],input[type=password],input[type=number],input[type=time],select,textarea{
+  width:100%;height:var(--ctrl-h);padding:0 .6rem;font:inherit;font-size:14px;color:var(--fg);
+  background:var(--field);border:0;border-radius:6px}
+select{appearance:auto}
+textarea{height:auto;padding:.55rem .6rem;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical}
+/* a field being typed in: a thin line in the blue of what is active, not the theme's orange */
+input:not([type=checkbox]):focus,select:focus,textarea:focus,
+input:not([type=checkbox]):focus-visible,select:focus-visible,textarea:focus-visible{outline:none;box-shadow:inset 0 0 0 1px var(--alt)}
+input[type=checkbox]:focus:not(:focus-visible){outline:none}  /* a click leaves no ring; the keyboard's stays */
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.75rem}
+.actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.msg{font-size:13px;color:var(--dim);min-height:1.2em}
+.pved .pvdel{margin-top:1.2rem;padding-top:.9rem;border-top:1px solid var(--line)}
+.msg.ok{color:var(--ok)} .msg.warn{color:var(--warn)} .msg.err{color:var(--err)}
+
+/* ---- this interface's own ---- */
+.account .dot{flex:none}
+.stat code{font:12px ui-monospace,Menlo,monospace;color:var(--dim)}
+.err-note{color:var(--err);font-size:13px}
+/* a password field with its show button, a stored secret shown as set (the ESP32 page's) */
+.pw{position:relative;display:block}
+.pw input{padding-right:2.4rem}
+.eye{appearance:none;border:0;background:none;padding:0;width:1.6rem;height:1.6rem;cursor:pointer;
+      vertical-align:middle;border-radius:6px;
+      background-color:var(--dim);
+      -webkit-mask:var(--eye) center/1.2rem no-repeat;mask:var(--eye) center/1.2rem no-repeat;
+      --eye:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12,9A3,3 0 0,1 15,12A3,3 0 0,1 12,15A3,3 0 0,1 9,12A3,3 0 0,1 12,9M12,4.5C17,4.5 21.27,7.61 23,12C21.27,16.39 17,19.5 12,19.5C7,19.5 2.73,16.39 1,12C2.73,7.61 7,4.5 12,4.5M3.18,12C4.83,15.36 8.24,17.5 12,17.5C15.76,17.5 19.17,15.36 20.82,12C19.17,8.64 15.76,6.5 12,6.5C8.24,6.5 4.83,8.64 3.18,12Z'/%3E%3C/svg%3E")}
+.eye[aria-pressed=true]{--eye:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2,5.27L3.28,4L20,20.72L18.73,22L15.65,18.92C14.5,19.3 13.28,19.5 12,19.5C7,19.5 2.73,16.39 1,12C1.69,10.24 2.79,8.69 4.19,7.46L2,5.27M12,9A3,3 0 0,1 15,12C15,12.35 14.94,12.69 14.83,13L11,9.17C11.31,9.06 11.65,9 12,9M12,4.5C17,4.5 21.27,7.61 23,12C22.18,14.08 20.79,15.88 19,17.19L17.58,15.76C18.94,14.82 20.06,13.54 20.82,12C19.17,8.64 15.76,6.5 12,6.5C10.91,6.5 9.84,6.68 8.84,7L7.3,5.47C8.74,4.85 10.33,4.5 12,4.5M3.18,12C4.83,15.36 8.24,17.5 12,17.5C12.69,17.5 13.37,17.43 14,17.29L11.72,15C10.29,14.85 9.15,13.71 9,12.28L5.6,8.87C4.61,9.72 3.78,10.78 3.18,12Z'/%3E%3C/svg%3E")}
+.eye:hover{background-color:var(--theme)}
+.pw .eye{position:absolute;right:.35rem;top:50%;transform:translateY(-50%)}
+.urlrow{display:flex;gap:.4rem}
+.urlrow input{flex:1;min-width:0}
+.secret-box{flex:1;min-width:0;display:flex;align-items:center;height:var(--ctrl-h);padding:0 .6rem;
+  background:var(--field);border-radius:6px;font:13px ui-monospace,monospace;color:var(--dim);letter-spacing:.05em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.field>label{display:block}
+/* the ESP32 page's dialogs: a question with what follows from it, an own CA's files */
+dialog.icons{border:none;border-radius:1rem;padding:1rem 1rem .8rem;width:min(92vw,46rem);max-height:86vh;
+             background:var(--surface);color:var(--fg);box-shadow:0 10px 40px rgba(0,0,0,.35)}
+dialog.icons::backdrop{background:rgba(0,0,0,.45)}
+dialog.icons.confirm{width:min(92vw,32rem);padding:1.2rem 1.25rem 1rem}
+dialog.confirm h2{margin:0 0 .5rem;font-size:18px}
+dialog.confirm p{margin:.4rem 0;font-size:14px}
+dialog.confirm ul{margin:.3rem 0 .6rem;padding-left:1.2rem;font-size:14px;line-height:1.5}
+dialog.confirm label{margin-top:.8rem}
+dialog.confirm label b{color:var(--fg);font:600 13px ui-monospace,monospace}
+dialog.confirm .end{display:flex;justify-content:flex-end;gap:.5rem;margin-top:1rem}
+.cahint{font-size:13px;background:var(--surface2);border-radius:.6rem;padding:.6rem .75rem}
+.cahint code{font-size:12px;overflow-wrap:anywhere}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin:.2rem 0 .6rem}
+.seg button{border:none;background:none;color:inherit;font:inherit;font-size:13px;padding:.25rem .9rem;cursor:pointer}
+.seg button[aria-selected="true"]{background:var(--theme);color:#fff}
+.cafiles{display:grid;gap:.5rem}
+.cafiles textarea{font:12px/1.4 ui-monospace,monospace}
+dialog.confirm label.drop{margin:0}
+dialog.confirm label.drop b{font:600 14px/1.3 inherit;font-family:inherit;color:var(--fg)}
+.drop{display:flex;align-items:center;gap:.7rem;margin:0;padding:.75rem .85rem;border:1.5px dashed var(--line);
+  border-radius:.7rem;cursor:pointer;font-size:14px;color:var(--fg)}
+.drop:hover,.drop.over{border-color:var(--theme)}
+.drop.ok{border-style:solid;border-color:var(--ok);background:color-mix(in srgb,var(--ok) 7%,transparent)}
+.drop.bad{border-style:solid;border-color:var(--err)}
+.drop small{display:block;color:var(--dim);font-size:12px;overflow-wrap:anywhere}
+.dropicon{width:1.6rem;height:1.6rem;flex:none;border-radius:50%;background:var(--surface2)}
+.drop.ok .dropicon{background:var(--ok) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23fff' d='M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z'/%3E%3C/svg%3E") center/70% no-repeat}
+/* a transfer (an update of OHpanel) in the navbar, the ESP32 page's */
+.xfer{flex:1;min-width:0;font-size:14px}
+.xfer .xt{display:flex;gap:.6rem;align-items:baseline;white-space:nowrap;overflow:hidden}
+.xfer .xt b{font-weight:600;flex:none}
+.xfer .xt span{color:var(--dim);overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.xfer .xb{position:absolute;left:0;right:0;bottom:-1px;height:3px;background:var(--surface2)}
+.xfer .xb i{display:block;height:100%;width:0;background:var(--theme);transition:width .5s linear}
+.xfer.ok .xb i{background:var(--ok)}
+.xfer.err b{color:var(--err)}
+progress{width:100%;height:.6rem;accent-color:var(--accent)}

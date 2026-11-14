@@ -1,0 +1,27 @@
+import { createApp } from 'vue'
+import { createRouter, createWebHashHistory } from 'vue-router'
+import App from './App.vue'
+import StatusPage from './pages/StatusPage.vue'
+import DevicePage from './pages/DevicePage.vue'
+import AndroidPage from './pages/AndroidPage.vue'
+import SecurityPage from './pages/SecurityPage.vue'
+import DiagnosticsPage from './pages/DiagnosticsPage.vue'
+import FirmwarePage from './pages/FirmwarePage.vue'
+import './style.css'
+
+/* Hash routes (#/status) as the ESP32 page has them (#status): the panel's
+   server needs to know no route, and a reload stays on the page. */
+const router = createRouter({
+  history: createWebHashHistory(),
+  routes: [
+    { path: '/', redirect: '/status' },
+    { path: '/status', component: StatusPage, meta: { title: 'Status' } },
+    { path: '/device', component: DevicePage, meta: { title: 'Device' } },
+    { path: '/security', component: SecurityPage, meta: { title: 'Security' } },
+    { path: '/firmware', component: FirmwarePage, meta: { title: 'Firmware' } },
+    { path: '/diagnostics', component: DiagnosticsPage, meta: { title: 'Diagnostics' } },
+    { path: '/android', component: AndroidPage, meta: { title: 'Android' } },
+  ],
+})
+
+createApp(App).use(router).mount('#app')

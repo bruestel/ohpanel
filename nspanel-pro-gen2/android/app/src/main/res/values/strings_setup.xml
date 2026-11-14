@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The choice on the panel's screen after the install (MainActivity), in the eWeLink app's language -->
+<resources>
+    <string name="setup_title">How should OHpanel run?</string>
+    <string name="setup_interface">As the panel\'s interface</string>
+    <string name="setup_interface_sub">eWeLink starts OHpanel, its look and back button</string>
+    <string name="setup_beside">Beside eWeLink</string>
+    <string name="setup_beside_sub">eWeLink stays as it is</string>
+    <string name="setup_web">or in the web interface: %1$s</string>
+    <string name="setup_busy">Setting up: the eWeLink app restarts …</string>
+    <string name="setup_not_started">the web service has not started yet</string>
+</resources>

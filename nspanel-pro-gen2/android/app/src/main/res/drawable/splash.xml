@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Android shows the moment OHpanel starts, before its first frame: black, the logo where the screen
+     (MainActivity) and the eWeLink app's start screen (EwelinkStartScreen) have it: it stays put from the
+     eWeLink app to OHpanel. The panel's density is 160: a dp is a pixel. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@android:color/black" />
+    <item android:drawable="@drawable/logo" android:gravity="top|left"
+        android:left="97dp" android:top="132dp" android:width="287dp" android:height="64dp" />
+</layer-list>

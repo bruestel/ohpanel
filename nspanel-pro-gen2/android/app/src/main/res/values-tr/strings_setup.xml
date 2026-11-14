@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_title">OHpanel nasıl çalışsın?</string>
+    <string name="setup_interface">Panelin arayüzü olarak</string>
+    <string name="setup_interface_sub">eWeLink OHpanel\'i başlatır, görünümü ve geri düğmesiyle</string>
+    <string name="setup_beside">eWeLink\'in yanında</string>
+    <string name="setup_beside_sub">eWeLink olduğu gibi kalır</string>
+    <string name="setup_web">veya web arayüzünde: %1$s</string>
+    <string name="setup_busy">Kuruluyor: eWeLink uygulaması yeniden başlıyor …</string>
+    <string name="setup_not_started">web hizmeti henüz başlamadı</string>
+</resources>

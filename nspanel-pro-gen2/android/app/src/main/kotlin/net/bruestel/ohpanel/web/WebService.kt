@@ -1,0 +1,148 @@
+package net.bruestel.ohpanel.web
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Intent
+import android.os.IBinder
+import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import net.bruestel.ohpanel.R
+import net.bruestel.ohpanel.net.MdnsAnnouncer
+import net.bruestel.ohpanel.settings.DeviceSettings
+import net.bruestel.ohpanel.system.AdbControl
+import net.bruestel.ohpanel.system.EwelinkStartScreen
+import net.bruestel.ohpanel.system.EwelinkBackButton
+import net.bruestel.ohpanel.system.OhpanelBackButton
+import net.bruestel.ohpanel.system.PanelMode
+import net.bruestel.ohpanel.system.PanelSetup
+import net.bruestel.ohpanel.system.SelfCompile
+import net.bruestel.ohpanel.system.Apps
+import net.bruestel.ohpanel.tls.Tls
+import net.bruestel.ohpanel.auth.WebAuth
+import net.bruestel.ohpanel.system.SystemInfo
+
+/** Keeps the web server running, also while another app is in front. */
+class WebService : Service() {
+    companion object {
+        private const val TAG = "OHpanel.Web"
+        private const val ADB_CHECK_MS = 20_000L
+        private const val TLS_CHECK_MS = 60_000L
+        private const val CHANNEL = "web"
+        private const val NOTIFICATION_ID = 1
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var server: WebServer? = null
+    private var mdns: MdnsAnnouncer? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startForeground(NOTIFICATION_ID, notification())
+        if (server == null) {
+            val device = DeviceSettings(applicationContext)
+            val info = SystemInfo(applicationContext, device).also { it.startSampling(scope) }
+            val announcer = MdnsAnnouncer(applicationContext) { device.name }.also { mdns = it }
+            val adb = AdbControl(applicationContext)
+            val mode = PanelMode(applicationContext)
+            val startScreen = EwelinkStartScreen(applicationContext, mode)
+            val ohpanelBack = OhpanelBackButton(applicationContext, mode)
+            val setup = PanelSetup(applicationContext, mode, startScreen, EwelinkBackButton(mode), ohpanelBack)
+            PanelMode.setup = setup
+            val web = WebServer(applicationContext, info, device, adb, Apps(applicationContext), Tls(applicationContext), WebAuth(applicationContext), setup, startScreen) {
+                announcer.refresh()
+                server?.checkTls()   // the new name into the certificate
+            }
+            server = web
+            scope.launch {
+                runCatching { device.applyNtpServer() }.onFailure { Log.w(TAG, "time server", it) }
+                runCatching { device.applyTimeZone() }.onFailure { Log.w(TAG, "timezone", it) }
+                // ADB as the web interface last set it: on, it is back after every restart
+                runCatching { adb.applyWanted() }.onFailure { Log.w(TAG, "adb", it) }
+                announcer.start()
+            }
+            // the eWeLink app, unless "rooted", switches network ADB off at each of its starts (its
+            // RootManager): at boot, after the Home App changed, after a crash. Switched on here, it
+            // comes back; off is set at the start only, so wireless debugging switched on at the
+            // panel stays until the next start.
+            // how OHpanel runs (PanelMode): its parts set again, should the eWeLink app or Android have them otherwise
+            // -- nothing while unset. The start screen's image needs eWeLink's server, at boot up after OHpanel: tried
+            // again for a while.
+            scope.launch {
+                runCatching { mode.migrate() }.onFailure { Log.w(TAG, "mode", it) }
+                mode.publish()
+                for (i in 0 until 30) {
+                    val problem = runCatching { setup.apply() }.getOrElse { it.message }
+                    if (problem == null) break
+                    Log.i(TAG, "setup: $problem")
+                    delay(10_000)
+                }
+            }
+            // only one back button: the eWeLink app's switched on in it, where it is not the one chosen, off again
+            var foreignAt = 0L
+            ohpanelBack.watch(scope) {
+                val now = System.currentTimeMillis()
+                if (now - foreignAt < 60_000) return@watch   // once a minute at most: each restarts the eWeLink app
+                foreignAt = now
+                scope.launch {
+                    delay(2000)   // its setting written first
+                    runCatching { setup.apply() }.onFailure { Log.w(TAG, "back button", it) }
+                }
+            }
+            // compiled ahead of time, should it run from its APK (after an install or update): a start in 1.3 s, not 7.5
+            scope.launch {
+                delay(60_000)   // after the start's own work
+                runCatching { SelfCompile.ensure(applicationContext) }.onFailure { Log.w(TAG, "compile", it) }
+            }
+            // a new address (another network, a new IPv6 prefix) or the server certificate near its end
+            scope.launch {
+                while (true) {
+                    delay(TLS_CHECK_MS)
+                    runCatching { web.checkTls() }.onFailure { Log.w(TAG, "tls check", it) }
+                }
+            }
+            scope.launch {
+                while (true) {
+                    delay(ADB_CHECK_MS)
+                    runCatching { adb.keepOn() }.onFailure { Log.w(TAG, "adb check", it) }
+                }
+            }
+            scope.launch {
+                runCatching { web.start() }.onFailure { e ->
+                    Log.e(TAG, "web server did not start", e)
+                    ServerState.update { it.copy(running = false, error = e.message ?: e.toString()) }
+                }
+            }
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        server?.stop()
+        server = null
+        mdns?.stop()
+        mdns = null
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun notification(): Notification {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL, getString(R.string.service_channel), NotificationManager.IMPORTANCE_MIN),
+        )
+        return Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(getString(R.string.service_running, ":${WebServer.HTTPS_PORT}"))
+            .setOngoing(true)
+            .build()
+    }
+}

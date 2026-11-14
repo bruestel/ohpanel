@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_title">Comment OHpanel doit-il fonctionner ?</string>
+    <string name="setup_interface">Comme interface du panneau</string>
+    <string name="setup_interface_sub">eWeLink lance OHpanel, son style et son bouton retour</string>
+    <string name="setup_beside">À côté d\'eWeLink</string>
+    <string name="setup_beside_sub">eWeLink reste tel quel</string>
+    <string name="setup_web">ou dans l\'interface web : %1$s</string>
+    <string name="setup_busy">Configuration : l\'app eWeLink redémarre …</string>
+    <string name="setup_not_started">le service web n\'a pas encore démarré</string>
+</resources>

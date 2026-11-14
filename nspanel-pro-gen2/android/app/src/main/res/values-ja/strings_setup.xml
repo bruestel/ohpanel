@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_title">OHpanel をどのように動かしますか？</string>
+    <string name="setup_interface">パネルのインターフェースとして</string>
+    <string name="setup_interface_sub">eWeLink が OHpanel を起動、その外観と戻るボタン</string>
+    <string name="setup_beside">eWeLink と並べて</string>
+    <string name="setup_beside_sub">eWeLink はそのまま</string>
+    <string name="setup_web">または Web インターフェースで: %1$s</string>
+    <string name="setup_busy">設定中: eWeLink アプリを再起動しています …</string>
+    <string name="setup_not_started">Web サービスはまだ起動していません</string>
+</resources>

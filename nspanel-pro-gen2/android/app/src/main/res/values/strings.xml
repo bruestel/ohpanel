@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OHpanel</string>
+    <string name="service_channel">Web interface</string>
+    <string name="service_running">Web interface on %1$s</string>
+    <string name="back_service_label">OHpanel back button</string>
+    <string name="back_service_description">A back button at the screen\'s edge while another app than OHpanel is in front: a tap goes back, a long press brings OHpanel up. It learns only which app comes to the front, nothing of what it shows.</string>
+</resources>
