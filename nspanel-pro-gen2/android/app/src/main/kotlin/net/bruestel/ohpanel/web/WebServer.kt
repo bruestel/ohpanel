@@ -65,6 +65,10 @@ import net.bruestel.ohpanel.panel.PanelConfig
 import net.bruestel.ohpanel.relay.Relays
 import net.bruestel.ohpanel.relay.RelayModes
 import net.bruestel.ohpanel.sensor.PanelSensors
+import net.bruestel.ohpanel.openhab.Openhab
+import net.bruestel.ohpanel.openhab.OpenhabClient
+import net.bruestel.ohpanel.openhab.OpenhabConfig
+import net.bruestel.ohpanel.openhab.ItemState
 import net.bruestel.ohpanel.system.Power
 import net.bruestel.ohpanel.system.Service
 import net.bruestel.ohpanel.system.Services
@@ -94,6 +98,9 @@ class WebServer(
     private val relays: Relays,
     private val relayModes: RelayModes,
     private val sensors: PanelSensors,
+    private val openhabConfig: OpenhabConfig,
+    private val openhab: Openhab,
+    private val openhabClient: OpenhabClient,
     private val onNameChanged: () -> Unit,
 ) {
     /** an update being received or installed (POST /api/v1/ota): one at a time */
@@ -151,7 +158,7 @@ class WebServer(
             }
             routing {
                 get("/api/v1/info") {
-                    call.respond(info.collect(Https(true, HTTPS_PORT, HTTP_PORT, tls.forceHttps), auth.state(), Transfer.state(context), setup.mode.reported))
+                    call.respond(info.collect(Https(true, HTTPS_PORT, HTTP_PORT, tls.forceHttps), auth.state(), Transfer.state(context), setup.mode.reported, openhabClient.status()))
                 }
                 get("/api/v1/health") {
                     call.respond(mapOf("ok" to true))
@@ -233,6 +240,77 @@ class WebServer(
                     val after = call.request.queryParameters["after"]?.toLongOrNull()
                     val st = if (after == null) sensors.state() else sensors.await(after, 25_000)
                     call.respond(json.encodeToJsonElement(PanelSensors.State.serializer(), st))
+                }
+                /* openHAB, as the ESP32's page has it: its settings (the token never sent back, only whether one is
+                   stored), a test of settings, https at an address, openHAB in the network */
+                get("/api/v1/config/openhab") {
+                    call.respond(withContext(Dispatchers.IO) { openhabConfig.view() })
+                }
+                post("/api/v1/config/openhab") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val body = body(call) ?: return@post call.respond(HttpStatusCode.BadRequest, fail("invalid JSON"))
+                    val c = openhabConfig.from(body).getOrElse { return@post call.respond(HttpStatusCode.BadRequest, fail(it.message ?: "bad settings")) }
+                    withContext(Dispatchers.IO) { openhabConfig.save(c) }
+                    openhabClient.reconfigure()
+                    call.respond(buildJsonObject { put("ok", true); put("url", c.url) })
+                }
+                post("/api/v1/openhab/test") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val body = body(call) ?: return@post call.respond(HttpStatusCode.BadRequest, fail("invalid JSON"))
+                    val c = openhabConfig.from(body).getOrElse { return@post call.respond(HttpStatusCode.BadRequest, fail(it.message ?: "bad settings")) }
+                    call.respond(json.encodeToJsonElement(Openhab.Probe.serializer(), withContext(Dispatchers.IO) { openhab.probe(c) }))
+                }
+                /* {"url"}: whether openHAB answers over https at its host, and with which certificate */
+                post("/api/v1/openhab/discover") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val url = body(call)?.get("url")?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val hostPort = url.substringAfter("://").substringBefore('/')
+                    val bracket = hostPort.indexOf(']')
+                    val colon = hostPort.lastIndexOf(':')
+                    val (host, port) = if (colon > bracket && colon >= 0) hostPort.substring(0, colon) to (hostPort.substring(colon + 1).toIntOrNull() ?: 0)
+                        else hostPort to 0
+                    call.respond(json.encodeToJsonElement(Openhab.Discovery.serializer(), withContext(Dispatchers.IO) { openhab.discover(host, port) }))
+                }
+                /* openHAB in the network (mDNS), each checked; the last search kept a while, ?refresh=1 anew */
+                get("/api/v1/openhab/scan") {
+                    val refresh = call.request.queryParameters["refresh"] == "1"
+                    val found = withContext(Dispatchers.IO) { openhab.scan(refresh) }
+                    call.respond(buildJsonObject {
+                        put("servers", json.encodeToJsonElement(ListSerializer(Openhab.Found.serializer()), found))
+                    })
+                }
+                /* openHAB's items: what is subscribed and the states that came; {"items": [...]} sets what the web
+                   interface (or a script) follows -- kept until OHpanel restarts --; a command or a state update */
+                get("/api/v1/openhab/items") {
+                    val states = openhabClient.states()
+                    call.respond(buildJsonObject {
+                        put("subscribed", JsonArray(openhabClient.subscribedItems().map { JsonPrimitive(it) }))
+                        put("states", buildJsonObject {
+                            states.toSortedMap().forEach { (k, v) -> put(k, json.encodeToJsonElement(ItemState.serializer(), v)) }
+                        })
+                    })
+                }
+                post("/api/v1/openhab/items") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val list = (body(call)?.get("items") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                        ?: return@post call.respond(HttpStatusCode.BadRequest, fail("items must be a list of item names"))
+                    list.firstOrNull { !OpenhabClient.validName(it) }?.let {
+                        return@post call.respond(HttpStatusCode.BadRequest, fail("not an item name: $it"))
+                    }
+                    openhabClient.want("web", list)
+                    call.respond(buildJsonObject { put("ok", true) })
+                }
+                post("/api/v1/openhab/command") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val b = body(call)
+                    val item = b?.get("item")?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val command = (b?.get("command") as? JsonPrimitive)?.contentOrNull
+                    val state = (b?.get("state") as? JsonPrimitive)?.contentOrNull
+                    if (!OpenhabClient.validName(item) || (command == null) == (state == null))
+                        return@post call.respond(HttpStatusCode.BadRequest, fail("needs an item and a command or a state"))
+                    val queued = if (command != null) openhabClient.command(item, command) else openhabClient.update(item, state!!)
+                    if (!queued) return@post call.respond(HttpStatusCode.ServiceUnavailable, fail("too many requests waiting"))
+                    call.respond(buildJsonObject { put("ok", true) })
                 }
                 /* The services beside OHpanel, for the status page */
                 get("/api/v1/services") {

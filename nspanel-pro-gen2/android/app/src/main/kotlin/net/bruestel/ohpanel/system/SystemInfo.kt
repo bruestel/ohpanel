@@ -49,6 +49,8 @@ data class Info(
     val transfer: net.bruestel.ohpanel.update.Transfer.State?,
     /** how OHpanel runs (PanelMode): "unset" until chosen, the page then asks */
     val setup: String,
+    /** openHAB as set, its state stream and items (the status page) */
+    val openhab: net.bruestel.ohpanel.openhab.OpenhabClient.Status,
 )
 
 @Serializable
@@ -133,7 +135,8 @@ class SystemInfo(private val context: Context, private val device: DeviceSetting
 
     fun startSampling(scope: kotlinx.coroutines.CoroutineScope) = cpuSampler.start(scope)
 
-    fun collect(https: Https, auth: net.bruestel.ohpanel.auth.WebAuth.State, transfer: net.bruestel.ohpanel.update.Transfer.State?, setup: String): Info {
+    fun collect(https: Https, auth: net.bruestel.ohpanel.auth.WebAuth.State, transfer: net.bruestel.ohpanel.update.Transfer.State?, setup: String,
+                openhab: net.bruestel.ohpanel.openhab.OpenhabClient.Status): Info {
         val am = context.getSystemService(ActivityManager::class.java)
         val mem = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
         val rt = Runtime.getRuntime()
@@ -183,6 +186,7 @@ class SystemInfo(private val context: Context, private val device: DeviceSetting
             auth = auth,
             transfer = transfer,
             setup = setup,
+            openhab = openhab,
         )
     }
 

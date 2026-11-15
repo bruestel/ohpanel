@@ -124,6 +124,7 @@ dependencies {
     implementation(libs.bouncycastle.pkix)
     implementation(libs.jmdns)
     implementation(libs.paho.mqttv5)
+    implementation(libs.okhttp)
     testImplementation(libs.junit)
 }
 

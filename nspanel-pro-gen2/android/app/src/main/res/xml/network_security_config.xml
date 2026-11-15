@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Plain http only to the panel itself: the eWeLink app's own server (127.0.0.1:8081, the start screen);
-     everything else as Android has it -->
+<!-- Plain http allowed: openHAB is reached over http as often as over https (its default, port 8080, is http), and the
+     eWeLink app's own server on the panel (127.0.0.1:8081) is http. https to openHAB with its own CA or a self-signed
+     certificate is trusted by OHpanel itself (openhab/OpenhabHttp: the CA stored on its openHAB page), not here. -->
 <network-security-config>
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">127.0.0.1</domain>
-        <domain includeSubdomains="false">localhost</domain>
-    </domain-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
 </network-security-config>

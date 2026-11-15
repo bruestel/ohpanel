@@ -15,6 +15,13 @@ export interface Info {
   transfer: { running: boolean; ended_ago_ms: number } | null
   /** how OHpanel runs (PanelMode.kt): "unset" until chosen, every page then asks */
   setup: PanelMode | 'unset' | 'pending'
+  /** openHAB as set (empty url: not set up), its state stream and items (OpenhabClient.kt) */
+  openhab: {
+    url: string; connected: boolean; last_error: string | null; version: string | null
+    subscribed: number; received: number; reconnects: number
+    tls: { protocol: string; full_handshakes: number; resumed: number; reused: number; session_age_s: number | null; renew_after_s: number } | null
+    http: string | null
+  }
   /** which panel (PanelModel.kt): model and generation by the eWeLink app's UIID; relays, proximity, display measured */
   panel: {
     model: string; generation: number; uiid: number | null; product_model: string | null; ewelink_name: string | null

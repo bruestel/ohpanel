@@ -11,7 +11,9 @@ import android.util.Log
 import java.net.Inet4Address
 import java.net.InetAddress
 import javax.jmdns.JmDNS
+import javax.jmdns.ServiceEvent
 import javax.jmdns.ServiceInfo
+import javax.jmdns.ServiceListener
 
 /**
  * <name>.local and the web interface (_https._tcp, _http._tcp) over mDNS, from a responder
@@ -69,6 +71,41 @@ class MdnsAnnouncer(private val context: Context, private val name: () -> String
             Log.i(TAG, "announcing $n.local at ${ip.hostAddress}")
         } catch (e: Exception) {
             Log.w(TAG, "mDNS not started", e)
+        }
+    }
+
+    /**
+     * The services of `type` (e.g. "_openhab-server._tcp.local.") the network answers for within `timeoutMs`, asked
+     * anew each time: a listener of its own sends the query (jmDNS's list() asks only the first time and from then on
+     * hands back what it collected then), and each service reported is resolved (its host, address and port).
+     */
+    fun browse(type: String, timeoutMs: Long): List<ServiceInfo> {
+        val j = synchronized(this) { jmdns } ?: return emptyList()
+        val resolved = java.util.concurrent.ConcurrentHashMap<String, ServiceInfo>()
+        val seen = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        val listener = object : ServiceListener {
+            override fun serviceAdded(e: ServiceEvent) {
+                if (seen.add(e.name)) runCatching { j.requestServiceInfo(e.type, e.name, true) }
+            }
+            override fun serviceRemoved(e: ServiceEvent) {}
+            override fun serviceResolved(e: ServiceEvent) {
+                val info = e.info ?: return
+                if (info.port > 0 && (info.inet4Addresses.isNotEmpty() || info.inet6Addresses.isNotEmpty())) resolved[e.name] = info
+            }
+        }
+        return try {
+            j.addServiceListener(type, listener)
+            Thread.sleep(timeoutMs)
+            // reported but not resolved in time: what the cache knows of it, if it is enough
+            for (name in seen) if (!resolved.containsKey(name)) {
+                j.getServiceInfo(type, name, false, 1)?.takeIf { it.port > 0 && it.inetAddresses.isNotEmpty() }?.let { resolved[name] = it }
+            }
+            resolved.values.toList()
+        } catch (e: Exception) {
+            Log.w(TAG, "mDNS browse $type", e)
+            resolved.values.toList()
+        } finally {
+            runCatching { j.removeServiceListener(type, listener) }
         }
     }
 

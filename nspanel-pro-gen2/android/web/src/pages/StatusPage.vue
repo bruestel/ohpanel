@@ -23,6 +23,27 @@ watch(info, (i) => {
   sample('ram', i.memory.available)
 })
 
+// as the ESP32 page's: not set up (no dot), online, offline with why
+const ohState = computed(() => {
+  const o = info.value?.openhab
+  if (!o?.url) return { dot: '' as const, text: 'not set up' }
+  return o.connected ? { dot: 'ok' as const, text: 'online' } : { dot: 'err' as const, text: 'offline' + (o.last_error ? ': ' + o.last_error : '') }
+})
+
+// as the ESP32's: how many of the subscribed items have a state yet, and how often the stream had to reconnect
+const ohItems = computed(() => {
+  const o = info.value?.openhab
+  if (!o?.url) return '–'
+  return o.received + ' of ' + o.subscribed + ' received' + (o.reconnects ? ' · ' + o.reconnects + ' reconnects' : '')
+})
+
+// how the panel talks to openHAB: the HTTP version, and over https the TLS version
+const ohProtocol = computed(() => {
+  const o = info.value?.openhab
+  if (!o?.http) return ''
+  return o.http + (o.tls?.protocol ? ' over ' + o.tls.protocol.replace('TLSv', 'TLS ') : '')
+})
+
 const STATE_TEXT: Record<string, string> = { connected: 'connected', disconnected: 'disconnected' }
 
 const cpu = computed(() => {
@@ -163,6 +184,18 @@ const adbOpen = computed(() => {
             :text="adbOpen ? 'on: a root shell for anyone in the network' : 'off'" /><template v-else>{{ dash }}</template></b>
           <span>ADB</span>
         </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>openHAB</h2>
+      <p class="sub">The openHAB the panel works with (set under Settings → openHAB), its event stream and items.</p>
+      <div class="stats">
+        <div class="stat"><b><DotText v-if="info" :state="ohState.dot" :text="ohState.text" /><template v-else>{{ dash }}</template></b><span>State</span></div>
+        <div class="stat"><b>{{ info?.openhab.url || dash }}</b><span>Address</span></div>
+        <div class="stat"><b>{{ info ? ohItems : dash }}</b><span>Items</span></div>
+        <div v-if="info?.openhab.version" class="stat"><b>{{ info.openhab.version }}</b><span>Version</span></div>
+        <div v-if="ohProtocol" class="stat"><b>{{ ohProtocol }}</b><span>Protocol</span></div>
       </div>
     </div>
 

@@ -27,6 +27,9 @@ import net.bruestel.ohpanel.panel.PanelConfig
 import net.bruestel.ohpanel.relay.Relays
 import net.bruestel.ohpanel.relay.RelayModes
 import net.bruestel.ohpanel.sensor.PanelSensors
+import net.bruestel.ohpanel.openhab.Openhab
+import net.bruestel.ohpanel.openhab.OpenhabClient
+import net.bruestel.ohpanel.openhab.OpenhabConfig
 import net.bruestel.ohpanel.sensor.ScreenSettings
 import net.bruestel.ohpanel.sensor.ScreenKeeper
 import net.bruestel.ohpanel.system.EwelinkBus
@@ -67,6 +70,10 @@ class WebService : Service() {
             // the eWeLink app's broker: the relays and the screen set through it
             val bus = EwelinkBus()
             val sensors = PanelSensors(applicationContext).also { it.start() }
+            // openHAB: its settings, finding and testing it, and its items (the state stream, commands)
+            val openhabConfig = OpenhabConfig(applicationContext)
+            val openhab = Openhab(announcer)
+            val openhabClient = OpenhabClient(openhabConfig, scope).also { it.start() }
             // the screen, driven by OHpanel as the ESP32's (when OHpanel is the interface, or so chosen)
             val keeper = ScreenKeeper(applicationContext, scope, ScreenSettings(applicationContext, bus), sensors, mode)
             val panel = PanelConfig(applicationContext, keeper).also { it.applyScreen() }
@@ -74,7 +81,7 @@ class WebService : Service() {
             // the relays, followed and switched through the eWeLink app
             val relays = Relays(scope, bus).also { it.start() }
             val web = WebServer(applicationContext, info, device, adb, Apps(applicationContext), Tls(applicationContext), WebAuth(applicationContext), setup, startScreen, panel, relays, RelayModes(applicationContext, relays.count),
-                sensors) {
+                sensors, openhabConfig, openhab, openhabClient) {
                 announcer.refresh()
                 server?.checkTls()   // the new name into the certificate
             }

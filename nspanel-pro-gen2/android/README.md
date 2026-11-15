@@ -7,6 +7,11 @@ like the firmware's. What is known about the panel itself: [docs/nspanel-pro-gen
 So far: the app with its icon and a start screen, and the web interface:
 
 - **Status**: device, relays (Gen2 only), network, security, the services beside OHpanel
+- **Settings → openHAB**: as the ESP32's page: openHAB in the network (mDNS, each server's https and certificate
+  checked), the address, no login or an API token (kept encrypted with a key in Android's keystore), for https the
+  public CAs, a CA of one's own or a self-signed certificate (its PEM kept by OHpanel, nothing installed in Android)
+  or no check, the host name check; Test connection, https offered where openHAB answers so too. The status page
+  says whether it answers
 - **Settings → Device**: the name (mDNS, <name>.local; the hostname the router sees is the firmware's), timezone and time server
 - **Settings → Security**: password protection (HTTP basic auth, as the ESP32's), https with the
   panel's own CA or yours, an own server certificate, "Always use https", more names
