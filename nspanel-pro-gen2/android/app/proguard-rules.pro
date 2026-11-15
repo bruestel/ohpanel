@@ -14,6 +14,9 @@
 # jmDNS (mDNS announcement)
 -keep class javax.jmdns.** { *; }
 -dontwarn javax.jmdns.**
+# the MQTT client (relay/RelayBus): its network modules found by ServiceLoader, its messages from a ResourceBundle
+-keep class org.eclipse.paho.mqttv5.** { *; }
+-dontwarn org.eclipse.paho.**
 
 # what the JVM libraries above refer to and Android does not have (never reached on the panel)
 -dontwarn org.slf4j.**

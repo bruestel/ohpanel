@@ -51,7 +51,13 @@ class PanelMode(private val context: Context) {
     val back: String get() = prefs.getString("back", BACK_NONE)!!
     val startScreen: Boolean get() = prefs.getBoolean("start_screen", false)
 
-    fun publish() { current.value = mode }
+    /** Taken once (migrate): until then nothing is set, nor asked. */
+    val decided: Boolean get() = prefs.contains("mode")
+
+    /** What /api/v1/info tells: "pending" until decided, so no page asks yet. */
+    val reported: String get() = if (decided) mode else "pending"
+
+    fun publish() { current.value = if (decided) mode else null }
 
     internal fun save(mode: String? = null, back: String? = null, startScreen: Boolean? = null) {
         prefs.edit().apply {
@@ -64,11 +70,13 @@ class PanelMode(private val context: Context) {
 
     /**
      * A version before this one (its settings without a mode): with OHpanel as the Home App it ran as the interface,
-     * its other settings kept. Else, and after a fresh install: unset.
+     * its other settings kept. Else, and after a fresh install: unset. Taken only once the eWeLink app's settings
+     * could be read (or are surely not there): a failed read early at boot is no answer. True once decided.
      */
-    fun migrate() {
-        if (prefs.contains("mode")) return
+    fun migrate(): Boolean {
+        if (decided) return true
         val home = EwelinkHome.get()
+        if (home == null && EwelinkConfig.present() != false) return false   // not readable yet: again later
         if (home == context.packageName) {
             val nav = context.getSharedPreferences("nav", Context.MODE_PRIVATE)
             val ewelink = context.getSharedPreferences("ewelink", Context.MODE_PRIVATE)
@@ -82,6 +90,8 @@ class PanelMode(private val context: Context) {
         } else {
             prefs.edit().putString("mode", UNSET).commit()
         }
+        publish()
+        return true
     }
 }
 
@@ -106,7 +116,7 @@ class PanelSetup(
 
     private val lock = Any()
 
-    fun state() = State(mode.mode, mode.back, startScreen.state(), ohpanelBack.state(), ewelinkBack.state())
+    fun state() = State(mode.reported, mode.back, startScreen.state(), ohpanelBack.state(), ewelinkBack.state())
 
     /** Chooses a mode, all its parts set; null when done, else why not. */
     fun choose(m: String): String? {
@@ -148,6 +158,7 @@ class PanelSetup(
      * (with custom `customHome`, when saved), in the same restart. While unset only OHpanel's own back button, off. Null when done or nothing to do.
      */
     fun apply(customHome: String? = null): String? = synchronized(lock) {
+        if (!mode.decided) return "not decided yet"
         val home = when (mode.mode) {
             PanelMode.INTERFACE -> context.packageName
             PanelMode.BESIDE -> EwelinkHome.EWELINK

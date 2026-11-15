@@ -162,7 +162,7 @@ private fun Choose(web: String?) {
     LaunchedEffect(Unit) {
         var shown: java.util.Locale? = null
         while (true) {          // changed in the eWeLink app meanwhile: taken over
-            val locale = withContext(Dispatchers.IO) { runCatching { PanelLocale.locale() }.getOrNull() }
+            val locale = withContext(Dispatchers.IO) { runCatching { PanelLocale.ewelink() }.getOrNull() }
             if (locale != null && locale != shown) {
                 shown = locale
                 res = PanelLocale.context(context, locale)

@@ -21,7 +21,15 @@ import net.bruestel.ohpanel.system.EwelinkStartScreen
 import net.bruestel.ohpanel.system.EwelinkBackButton
 import net.bruestel.ohpanel.system.OhpanelBackButton
 import net.bruestel.ohpanel.system.PanelMode
+import net.bruestel.ohpanel.system.Installer
 import net.bruestel.ohpanel.system.PanelSetup
+import net.bruestel.ohpanel.panel.PanelConfig
+import net.bruestel.ohpanel.relay.Relays
+import net.bruestel.ohpanel.relay.RelayModes
+import net.bruestel.ohpanel.sensor.PanelSensors
+import net.bruestel.ohpanel.sensor.ScreenSettings
+import net.bruestel.ohpanel.sensor.ScreenKeeper
+import net.bruestel.ohpanel.system.EwelinkBus
 import net.bruestel.ohpanel.system.SelfCompile
 import net.bruestel.ohpanel.system.Apps
 import net.bruestel.ohpanel.tls.Tls
@@ -56,7 +64,17 @@ class WebService : Service() {
             val ohpanelBack = OhpanelBackButton(applicationContext, mode)
             val setup = PanelSetup(applicationContext, mode, startScreen, EwelinkBackButton(mode), ohpanelBack)
             PanelMode.setup = setup
-            val web = WebServer(applicationContext, info, device, adb, Apps(applicationContext), Tls(applicationContext), WebAuth(applicationContext), setup, startScreen) {
+            // the eWeLink app's broker: the relays and the screen set through it
+            val bus = EwelinkBus()
+            val sensors = PanelSensors(applicationContext).also { it.start() }
+            // the screen, driven by OHpanel as the ESP32's (when OHpanel is the interface, or so chosen)
+            val keeper = ScreenKeeper(applicationContext, scope, ScreenSettings(applicationContext, bus), sensors, mode)
+            val panel = PanelConfig(applicationContext, keeper).also { it.applyScreen() }
+            keeper.start()
+            // the relays, followed and switched through the eWeLink app
+            val relays = Relays(scope, bus).also { it.start() }
+            val web = WebServer(applicationContext, info, device, adb, Apps(applicationContext), Tls(applicationContext), WebAuth(applicationContext), setup, startScreen, panel, relays, RelayModes(applicationContext, relays.count),
+                sensors) {
                 announcer.refresh()
                 server?.checkTls()   // the new name into the certificate
             }
@@ -76,9 +94,14 @@ class WebService : Service() {
             // -- nothing while unset. The start screen's image needs eWeLink's server, at boot up after OHpanel: tried
             // again for a while.
             scope.launch {
-                runCatching { mode.migrate() }.onFailure { Log.w(TAG, "mode", it) }
-                mode.publish()
+                // the panel's config: at the first start its language from the eWeLink app's (PanelConfig)
+                runCatching { panel.get() }.onFailure { Log.w(TAG, "panel config", it) }
+                // recorded as installed by Android's package installer: the eWeLink app's menu "Apps" lists it then
+                runCatching { Installer.ensure(applicationContext) }.onFailure { Log.w(TAG, "installer", it) }
                 for (i in 0 until 30) {
+                    // decided once the eWeLink app's settings can be read (early at boot root may not be ready)
+                    runCatching { mode.migrate() }.onFailure { Log.w(TAG, "mode", it) }
+                    mode.publish()
                     val problem = runCatching { setup.apply() }.getOrElse { it.message }
                     if (problem == null) break
                     Log.i(TAG, "setup: $problem")

@@ -14,8 +14,12 @@ export interface Info {
   /** an update running or just ended (update/Transfer.kt): followed then (transfer.ts) */
   transfer: { running: boolean; ended_ago_ms: number } | null
   /** how OHpanel runs (PanelMode.kt): "unset" until chosen, every page then asks */
-  setup: PanelMode | 'unset'
-  panel: { model: string; generation: number; relays: number; proximity: boolean; ram_mb: number; display: string }
+  setup: PanelMode | 'unset' | 'pending'
+  /** which panel (PanelModel.kt): model and generation by the eWeLink app's UIID; relays, proximity, display measured */
+  panel: {
+    model: string; generation: number; uiid: number | null; product_model: string | null; ewelink_name: string | null
+    relays: number; proximity: boolean; ram_mb: number; display: string
+  }
   uptime_s: number
   app_uptime_s: number
   system: {
@@ -61,9 +65,18 @@ export interface Info {
    fields go.) */
 let authReload = false
 export function reloadForLogin(delayMs = 0) {
-  if (authReload) return
+  if (authReload || pageGuard.dirty()) return   // unsaved panel changes: kept, as the ESP32 page keeps them
   authReload = true
-  window.setTimeout(() => location.reload(), delayMs)
+  window.setTimeout(() => reloadPage(), delayMs)
+}
+
+/* Unsaved panel changes (panel.ts): the page is not reloaded by itself then, and leaving it asks. */
+export const pageGuard = { dirty: () => false, reloading: false }
+
+/* The page loaded anew by the page itself (a new build, a login): no "leave the page?" question. */
+export function reloadPage() {
+  pageGuard.reloading = true
+  location.reload()
 }
 
 /* The API's address from location.origin, which never holds credentials: opened as http://admin:…@panel/,
@@ -128,7 +141,7 @@ export type PanelMode = 'interface' | 'beside' | 'custom'
 export type BackButton = 'ohpanel' | 'ewelink' | 'none'
 /* How OHpanel runs and its parts (PanelMode.kt) */
 export interface SetupState {
-  mode: PanelMode | 'unset'
+  mode: PanelMode | 'unset' | 'pending'
   /** the one back button */
   back: BackButton
   /** the eWeLink app's start screen black with OHpanel's logo: switched on, and in use */
@@ -237,4 +250,22 @@ export async function postJson<T>(path: string, body?: unknown): Promise<T> {
   const data = (await r.json().catch(() => ({}))) as T & { error?: string }
   if (!r.ok) throw new Error(data.error ?? `HTTP ${r.status}`)
   return data
+}
+
+/* How the eWeLink app drives the relays (RelayModes.kt) */
+export type PowerOn = 'off' | 'on' | 'stay'
+export interface RelayMode { pulse: boolean; pulse_ms: number; power_on: PowerOn; separated: boolean; thermostat?: string | null }
+export interface RelayModes { interlock: boolean; relays: RelayMode[] }
+
+/* A relay's modes in a few words, for the status page */
+export function describeMode(m: RelayModes, i: number): string {
+  const r = m.relays[i]
+  if (!r) return ''
+  const parts: string[] = []
+  if (r.thermostat) parts.push(`thermostat "${r.thermostat}"`)
+  if (m.interlock) parts.push('interlocked')
+  if (r.pulse) parts.push(`pulse ${r.pulse_ms >= 1000 ? (r.pulse_ms / 1000).toLocaleString('en') + ' s' : r.pulse_ms + ' ms'}`)
+  if (r.separated) parts.push('separated from its switch')
+  if (r.power_on !== 'off') parts.push(`after a power cut ${r.power_on === 'on' ? 'on' : 'as before'}`)
+  return parts.join(' · ')
 }

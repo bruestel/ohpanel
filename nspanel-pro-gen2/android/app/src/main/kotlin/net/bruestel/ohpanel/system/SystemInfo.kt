@@ -12,6 +12,7 @@ import android.provider.Settings
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import net.bruestel.ohpanel.BuildConfig
+import net.bruestel.ohpanel.relay.RelayFiles
 import net.bruestel.ohpanel.settings.DeviceSettings
 import java.io.File
 import java.net.Inet4Address
@@ -169,8 +170,8 @@ class SystemInfo(private val context: Context, private val device: DeviceSetting
                 appHeapMax = rt.maxMemory(),
             ),
             temperatureC = readText("/sys/class/thermal/thermal_zone0/temp")?.toDoubleOrNull()?.div(1000),
-            relays = (1..2).map { readText("/sys/class/st_relay/relay$it") ?: return@map null }
-                .takeIf { r -> r.all { it != null } }?.map { it == "1" },
+            relays = RelayFiles.numbers.map { RelayFiles.read(it) }
+                .takeIf { r -> r.isNotEmpty() && r.all { it != null } }?.map { it == true },
             net = net(),
             time = Time(
                 epochMs = System.currentTimeMillis(),

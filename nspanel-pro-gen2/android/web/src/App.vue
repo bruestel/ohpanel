@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { postJson, useInfo } from './api'
-import { follow, transfer } from './transfer'
+import { postJson, reloadPage, useInfo } from './api'
+import { follow, transfer, updating } from './transfer'
 import SetupDialog from './components/SetupDialog.vue'
+import { discardPanel, panel, panelDirty, savePanel } from './panel'
 import logoLight from '@logo/ohpanel-logo-nspanel-pro.svg?url'
 import logoDark from '@logo/ohpanel-logo-nspanel-pro-dark.svg?url'
 
@@ -16,6 +17,12 @@ const STATUS = {
   to: '/status',
   label: 'Status',
   icon: 'M11,9H13V7H11M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M11,17H13V11H11V17Z',
+}
+// the ESP32 page's
+const PANEL = {
+  to: '/panel',
+  label: 'Panel',
+  icon: 'M19,18H5V6H19M21,4H3C1.89,4 1,4.89 1,6V18A2,2 0 0,0 3,20H21A2,2 0 0,0 23,18V6C23,4.89 22.1,4 21,4M7,8H13V13H7V8M14,8H17V10H14V8M17,11V16H14V11H17M7,14H13V16H7V14Z',
 }
 // the ESP32 page's stethoscope
 const DIAGNOSTICS = {
@@ -70,23 +77,27 @@ const unset = computed(() => info.value?.setup === 'unset')
 // an update running, or ended a short while ago (also after the reload into the new version): followed in the navbar
 watch(() => info.value?.transfer, (t) => { if (t) follow() }, { immediate: true })
 // a new app installed meanwhile: this page is still the old one in memory -- load the new one
+// (with unsaved panel changes: once they are saved or discarded)
 let build = 0
+const newBuild = ref(false)
 watch(() => info.value?.build, (b) => {
   if (!b) return
-  if (build && b !== build) location.reload()
+  if (build && b !== build) newBuild.value = true
   build = b
 })
+watch([newBuild, panelDirty], ([n, dirty]) => { if (n && !dirty) reloadPage() })
 const secure = location.protocol === 'https:'
 const STATE_TEXT: Record<string, string> = { connected: 'connected', disconnected: 'disconnected' }
 const rebooting = ref(false)
 let uptimeAtReboot = 0
 const accountText = computed(() => {
   if (rebooting.value) return 'rebooting…'
+  if (error.value && updating.value) return 'updating…'
   if (error.value) return 'unreachable'
   const n = info.value?.net
   return n ? (STATE_TEXT[n.state] ?? n.state) : 'connecting…'
 })
-const accountDot = computed(() => (error.value ? 'err' : info.value?.net.state === 'connected' ? 'ok' : ''))
+const accountDot = computed(() => (error.value ? (updating.value ? 'warn' : 'err') : info.value?.net.state === 'connected' ? 'ok' : ''))
 // restarting the panel from anywhere, as the ESP32 page's button at the end of the device line
 async function reboot() {
   if (!confirm('Reboot the panel?')) return
@@ -117,6 +128,11 @@ const httpsUrl = computed(() => {
         <RouterLink :to="STATUS.to" custom v-slot="{ navigate, isActive }">
           <button type="button" :aria-selected="isActive" @click="navigate">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="STATUS.icon" /></svg>{{ STATUS.label }}
+          </button>
+        </RouterLink>
+        <RouterLink :to="PANEL.to" custom v-slot="{ navigate, isActive }">
+          <button type="button" :aria-selected="isActive" @click="navigate">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="PANEL.icon" /></svg>{{ PANEL.label }}
           </button>
         </RouterLink>
         <button class="group-head" :class="{ current: inSettings && !settingsOpen }" type="button"
@@ -153,7 +169,7 @@ const httpsUrl = computed(() => {
     </aside>
     <div class="scrim" @click="menuOpen = false"></div>
     <div class="view">
-      <header class="navbar">
+      <header class="navbar" :class="{ dirty: panelDirty || panel.error }">
         <div class="navin">
           <button class="menu-btn" type="button" aria-label="Menu" aria-controls="sidebar" @click="menuOpen = !menuOpen">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z" /></svg>
@@ -163,6 +179,15 @@ const httpsUrl = computed(() => {
           <div v-show="transfer.shown" class="xfer" :class="{ ok: transfer.state === 'ok', err: transfer.state === 'err' }" role="status" aria-live="polite">
             <div class="xt"><b>{{ transfer.what }}</b><span>{{ transfer.how }}</span></div>
             <div class="xb"><i :style="{ width: transfer.pct + '%' }"></i></div>
+          </div>
+          <!-- as the ESP32 page's: the panel's changes saved from here, whichever page shows -->
+          <div class="navright">
+            <div v-if="panelDirty || panel.error" class="savebar" :class="{ err: panel.error }" role="status" aria-live="polite">
+              <span class="dot warn" aria-hidden="true"></span>
+              <span id="sbText">{{ panel.error ? 'Not saved: ' + panel.error : 'Unsaved panel changes' }}</span>
+              <button class="b sec" type="button" :disabled="panel.busy" @click="discardPanel">Discard</button>
+              <button class="b" type="button" :disabled="panel.busy || (transfer.shown && transfer.state === 'run')" @click="savePanel">Save</button>
+            </div>
           </div>
         </div>
       </header>

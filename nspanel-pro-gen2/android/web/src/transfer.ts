@@ -1,4 +1,4 @@
-import { reactive } from 'vue'
+import { computed, reactive } from 'vue'
 
 /* An update of OHpanel in progress, shown in the navbar as the ESP32 page shows a transfer: on every open page, as
    the panel tells it (/api/v1/transfer) -- the upload's bytes, the install, the outcome for 20 s after the new
@@ -122,3 +122,7 @@ export function update(file: File, downgrade: boolean): Promise<string | null> {
     xhr.send(file)
   })
 }
+
+/* An update on its way (uploading, installing, the app starting again): the panel not answering for a moment is
+   expected then, also while its outcome shows (the page's next poll still to come) -- the pages show no error for it. */
+export const updating = computed(() => transfer.shown && transfer.state !== 'err')

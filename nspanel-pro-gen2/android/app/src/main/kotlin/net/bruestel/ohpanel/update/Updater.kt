@@ -7,6 +7,7 @@ import android.util.Log
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import net.bruestel.ohpanel.system.Root
+import net.bruestel.ohpanel.system.Installer
 import java.io.File
 import java.security.MessageDigest
 
@@ -74,11 +75,13 @@ class Updater(private val context: Context) {
     /** Installs the checked APK; this app is stopped by it -- when the call returns at all, it failed. */
     fun install(apk: File, downgrade: Boolean): String? {
         note("installing")
-        val cp = Root.run("cp ${Root.quote(apk.path)} $STAGED && chmod 644 $STAGED && chcon u:object_r:apk_data_file:s0 $STAGED 2>/dev/null; true")
+        val cp = Root.run("cp ${Root.quote(apk.path)} $STAGED && chmod 644 $STAGED && (chcon u:object_r:apk_data_file:s0 $STAGED 2>/dev/null || true)")
         if (!cp.ok) return fail("could not stage it: ${cp.output.take(200)}")
         Log.w(TAG, "installing ${describe(apk)}")
         // not incrementally: an APK pm reads from a file is installed whole (the incremental kind broke this panel)
-        val r = Root.run("pm install -r ${if (downgrade) "-d " else ""}$STAGED; rm -f $STAGED")
+        // with the installer recorded so far (none: the package installer): the eWeLink app's menu "Apps" lists it (Installer)
+        val installer = Installer.current(context) ?: Installer.PACKAGE_INSTALLER
+        val r = Root.run("pm install -r -i ${Root.quote(installer)} ${if (downgrade) "-d " else ""}$STAGED; rm -f $STAGED")
         apk.delete()
         // still here: Android did not take it
         return fail(r.output.trim().ifEmpty { "pm install: exit ${r.code}" })

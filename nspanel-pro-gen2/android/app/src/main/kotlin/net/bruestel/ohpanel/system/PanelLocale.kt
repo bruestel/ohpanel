@@ -17,8 +17,16 @@ object PanelLocale {
     private const val KEY = "LOCAL_SETTING_LANGUAGE_INFO"
 
     /** Reads a file as root: not on the main thread. */
-    fun locale(): Locale {
-        val tag = EwelinkConfig.read()?.let { EwelinkConfig.string(it, KEY) }?.let { info ->
+    fun locale(): Locale = ewelink() ?: Locale.getDefault()
+
+    /**
+     * The eWeLink app's language; Android's without the eWeLink app or without a language chosen there; null when
+     * its settings cannot be read now (root not ready early at boot): no answer to keep.
+     */
+    fun ewelink(): Locale? {
+        val xml = EwelinkConfig.read()
+            ?: return if (EwelinkConfig.present() == false) Locale.getDefault() else null
+        val tag = EwelinkConfig.string(xml, KEY)?.let { info ->
             runCatching { Json.parseToJsonElement(info).jsonObject["tag"]?.jsonPrimitive?.contentOrNull }.getOrNull()
         }
         return tag?.takeIf { it.isNotBlank() }?.let { Locale.forLanguageTag(it) } ?: Locale.getDefault()

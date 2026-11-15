@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { postJson, useAndroid, withHost, type AdbState, type BackButton, type SetupState } from '@/api'
 import DotText from '@/components/DotText.vue'
 import SetupDialog from '@/components/SetupDialog.vue'
+import RelayModesCard from '@/components/RelayModesCard.vue'
 
 /* Settings → Android: ADB over the network (kept by the app and set again at every start,
    so with OHpanel as the Home App the way in stays open) and the apps to start. */
@@ -60,6 +61,14 @@ async function launch(pkg: string, label: string, running = false) {
 }
 // all of them: on this firmware eWeLink, Termux and F-Droid are system apps too
 const apps = computed(() => android.value?.apps ?? [])
+// shown: OHpanel, the eWeLink app and apps installed besides; the firmware's other system apps behind a switch (kept
+// in this browser)
+const SHOWN = new Set(['net.bruestel.ohpanel', 'com.eWeLinkControlPanel'])
+const ALL_KEY = 'ohpanel.apps.all'
+const allApps = ref((() => { try { return localStorage.getItem(ALL_KEY) === '1' } catch { return false } })())
+watch(allApps, (v) => { try { localStorage.setItem(ALL_KEY, v ? '1' : '0') } catch { /* private window */ } })
+const shownApps = computed(() => (allApps.value ? apps.value : apps.value.filter((a) => SHOWN.has(a.package) || !a.system)))
+const hiddenCount = computed(() => apps.value.length - apps.value.filter((a) => SHOWN.has(a.package) || !a.system).length)
 
 const EWELINK = 'com.eWeLinkControlPanel'
 async function stop(pkg: string, label: string, warning: string | null) {
@@ -228,6 +237,36 @@ async function saveCustom() {
     </div>
 
     <div class="card">
+      <h2>Apps</h2>
+      <p class="sub">The apps on the panel that can be started. Start (or Open, while it runs) brings one to the front on the panel's screen, Stop ends
+        it (it starts again only when started, not at boot either). Not offered for OHpanel itself, the panel's own
+        tool (测试工具) and Termux:Boot, which starts SSH and the MQTT broker at boot.</p>
+      <div class="stats apps">
+        <div v-for="a in shownApps" :key="a.component" class="stat app">
+          <span class="who">
+            <img :src="`/api/v1/android/icon/${a.package}.png`" alt="" loading="lazy">
+            <span>{{ a.label }}<em v-if="a.package === android?.home_app" class="tag">home app</em><small>{{ a.package }}{{ a.version ? ` · ${a.version}` : '' }}{{ a.system ? ' · system' : '' }}</small></span>
+          </span>
+          <b>
+            <DotText :state="a.foreground ? 'ok' : a.running ? 'ok' : ''"
+              :text="a.foreground ? 'in front' : a.running ? 'running' : 'not running'" />
+            <button v-if="!a.no_stop" class="b sec" type="button" :disabled="starting !== null || !a.running"
+              @click="stop(a.package, a.label, a.stop_warning)">Stop</button>
+            <button class="b sec" type="button" :disabled="starting !== null || a.foreground"
+              @click="launch(a.package, a.label, a.running)">{{ starting === a.package ? '…' : a.running ? 'Open' : 'Start' }}</button>
+          </b>
+        </div>
+        <div v-if="!android" class="stat"><b>–</b><span>Apps</span></div>
+      </div>
+      <!-- a view, not a setting: where the list goes on, as the ESP32 page's "+ Add a page" -->
+      <button v-if="hiddenCount" class="more" type="button" :aria-expanded="allApps" @click="allApps = !allApps">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="allApps ? 'M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14L7.41,15.41Z' : 'M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z'" /></svg>
+        {{ allApps ? 'Hide the system apps' : `${hiddenCount} more: the firmware's system apps` }}
+      </button>
+      <span class="msg" :class="appMsg.cls">{{ appMsg.text }}</span>
+    </div>
+
+    <div class="card">
       <h2>ADB</h2>
       <p class="sub">Android's debugging over the network, for installing apps and a shell. This firmware asks for no
         authorization: while it is on, anyone in the network has a root shell on the panel. It is off unless switched
@@ -257,37 +296,17 @@ async function saveCustom() {
       </form>
     </div>
 
-    <div class="card">
-      <h2>Apps</h2>
-      <p class="sub">The apps on the panel that can be started. Start (or Open, while it runs) brings one to the front on the panel's screen, Stop ends
-        it (it starts again only when started, not at boot either). Not offered for OHpanel itself, the panel's own
-        tool (测试工具) and Termux:Boot, which starts SSH and the MQTT broker at boot.</p>
-      <div class="stats apps">
-        <div v-for="a in apps" :key="a.component" class="stat app">
-          <span class="who">
-            <img :src="`/api/v1/android/icon/${a.package}.png`" alt="" loading="lazy">
-            <span>{{ a.label }}<em v-if="a.package === android?.home_app" class="tag">home app</em><small>{{ a.package }}{{ a.version ? ` · ${a.version}` : '' }}{{ a.system ? ' · system' : '' }}</small></span>
-          </span>
-          <b>
-            <DotText :state="a.foreground ? 'ok' : a.running ? 'ok' : ''"
-              :text="a.foreground ? 'in front' : a.running ? 'running' : 'not running'" />
-            <button v-if="!a.no_stop" class="b sec" type="button" :disabled="starting !== null || !a.running"
-              @click="stop(a.package, a.label, a.stop_warning)">Stop</button>
-            <button class="b sec" type="button" :disabled="starting !== null || a.foreground"
-              @click="launch(a.package, a.label, a.running)">{{ starting === a.package ? '…' : a.running ? 'Open' : 'Start' }}</button>
-          </b>
-        </div>
-        <div v-if="!android" class="stat"><b>–</b><span>Apps</span></div>
-      </div>
-      <span class="msg" :class="appMsg.cls">{{ appMsg.text }}</span>
-    </div>
+    <RelayModesCard />
   </section>
 </template>
 
 <style scoped>
 section { display: grid; gap: 1rem }
 form .stats { margin-top: .25rem }
-.apps { margin: .5rem 0 }
+.apps { margin: .5rem 0 0 }
+.more { display: flex; align-items: center; gap: .3rem; margin: .4rem 0 .2rem; padding: .3rem 0; background: none;
+  border: none; color: var(--theme); font: 600 13px inherit; font-family: inherit; cursor: pointer }
+.more svg { width: 1.1rem; height: 1.1rem; fill: currentColor }
 .app { align-items: center }
 .app .who { display: flex; align-items: center; gap: .75rem; min-width: 0; flex: 1 }
 .app .who span { order: 0; flex: 1 }

@@ -19,7 +19,16 @@ object EwelinkConfig {
     private const val MAIN = "$PACKAGE/com.coolkit.nspanelpro.ui.activity.MainActivity"
     private const val FILE = "/data/data/$PACKAGE/shared_prefs/plain_config.xml"
 
-    /** The file's text, null when the eWeLink app is not there. */
+    /**
+     * Whether the eWeLink app's settings are there: true, false, or null when that cannot be told (root not ready,
+     * as early at boot) -- a decision taken once waits then.
+     */
+    fun present(): Boolean? {
+        if (!Root.run("true").ok) return null
+        return Root.runGlobal("test -f $FILE").ok
+    }
+
+    /** The file's text, null when the eWeLink app is not there (or it cannot be read). */
     fun read(): String? = Root.runGlobal("cat $FILE").takeIf { it.ok }?.output
 
     /** When it last changed (seconds), to read it again only then. */
@@ -68,8 +77,17 @@ object EwelinkConfig {
         // up again with them: it writes the whole file back from what it read, so this tells whether it read ours
         Thread.sleep(6000)
         val now = read() ?: return "the eWeLink app's settings could not be read again"
-        val lost = values.filter { (key, value) -> current(now, key) != value?.toString() }.keys
+        val lost = values.filter { (key, value) -> !same(current(now, key), value?.toString()) }.keys
         return if (lost.isEmpty()) null else "the eWeLink app kept its own values for $lost"
+    }
+
+    /** The same value; JSON the same however it is written (the eWeLink app writes its own back in its own form). */
+    private fun same(a: String?, b: String?): Boolean {
+        if (a == b) return true
+        if (a == null || b == null) return false
+        val ja = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(a) }.getOrNull() ?: return false
+        val jb = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(b) }.getOrNull() ?: return false
+        return ja == jb
     }
 
     private fun current(xml: String, key: String): String? =

@@ -7,6 +7,7 @@ import AndroidPage from './pages/AndroidPage.vue'
 import SecurityPage from './pages/SecurityPage.vue'
 import DiagnosticsPage from './pages/DiagnosticsPage.vue'
 import FirmwarePage from './pages/FirmwarePage.vue'
+import PanelPage from './pages/PanelPage.vue'
 import './style.css'
 
 /* Hash routes (#/status) as the ESP32 page has them (#status): the panel's
@@ -16,6 +17,7 @@ const router = createRouter({
   routes: [
     { path: '/', redirect: '/status' },
     { path: '/status', component: StatusPage, meta: { title: 'Status' } },
+    { path: '/panel', component: PanelPage, meta: { title: 'Panel' } },
     { path: '/device', component: DevicePage, meta: { title: 'Device' } },
     { path: '/security', component: SecurityPage, meta: { title: 'Security' } },
     { path: '/firmware', component: FirmwarePage, meta: { title: 'Firmware' } },

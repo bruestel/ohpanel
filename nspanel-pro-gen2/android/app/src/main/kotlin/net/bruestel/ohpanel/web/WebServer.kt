@@ -61,6 +61,10 @@ import net.bruestel.ohpanel.system.EwelinkHome
 import net.bruestel.ohpanel.system.EwelinkStartScreen
 import net.bruestel.ohpanel.system.PanelSetup
 import net.bruestel.ohpanel.system.PanelMode
+import net.bruestel.ohpanel.panel.PanelConfig
+import net.bruestel.ohpanel.relay.Relays
+import net.bruestel.ohpanel.relay.RelayModes
+import net.bruestel.ohpanel.sensor.PanelSensors
 import net.bruestel.ohpanel.system.Power
 import net.bruestel.ohpanel.system.Service
 import net.bruestel.ohpanel.system.Services
@@ -86,8 +90,15 @@ class WebServer(
     private val auth: WebAuth,
     private val setup: PanelSetup,
     private val startScreen: EwelinkStartScreen,
+    private val panel: PanelConfig,
+    private val relays: Relays,
+    private val relayModes: RelayModes,
+    private val sensors: PanelSensors,
     private val onNameChanged: () -> Unit,
 ) {
+    /** an update being received or installed (POST /api/v1/ota): one at a time */
+    private val otaBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+
     companion object {
         private const val TAG = "OHpanel.Web"
         const val HTTPS_PORT = 8443
@@ -140,7 +151,7 @@ class WebServer(
             }
             routing {
                 get("/api/v1/info") {
-                    call.respond(info.collect(Https(true, HTTPS_PORT, HTTP_PORT, tls.forceHttps), auth.state(), Transfer.state(context), setup.mode.mode))
+                    call.respond(info.collect(Https(true, HTTPS_PORT, HTTP_PORT, tls.forceHttps), auth.state(), Transfer.state(context), setup.mode.reported))
                 }
                 get("/api/v1/health") {
                     call.respond(mapOf("ok" to true))
@@ -168,6 +179,60 @@ class WebServer(
                     if (ntp != null && !device.setNtpServer(ntp))
                         return@post call.respond(HttpStatusCode.BadRequest, fail("invalid time server: $ntp"))
                     call.respond(buildJsonObject { put("ok", true) })
+                }
+                /* The panel's config, as the ESP32's (PanelConfig): the Panel page loads it and saves it whole */
+                get("/api/v1/panel") {
+                    // root reads (the eWeLink app's screen settings): not on the server's own threads
+                    call.respond(withContext(Dispatchers.IO) { panel.get() })
+                }
+                post("/api/v1/panel") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val body = body(call) ?: return@post call.respond(HttpStatusCode.BadRequest, fail("not a JSON object"))
+                    withContext(Dispatchers.IO) { panel.set(body) }?.let { return@post call.respond(HttpStatusCode.BadRequest, fail(it)) }
+                    call.respond(buildJsonObject { put("ok", true) })
+                }
+                /* The relays (Gen2): their state; ?after=<version> waits up to 25 s for the next change (the page
+                   follows them so) */
+                get("/api/v1/relays") {
+                    val after = call.request.queryParameters["after"]?.toLongOrNull()
+                    val st = if (after == null) relays.state() else relays.await(after, 25_000)
+                    call.respond(json.encodeToJsonElement(Relays.State.serializer(), st))
+                }
+                /* {"relay": 1 | 2, "on": true | false}: switched through the eWeLink app (its rules hold, it shows it) */
+                post("/api/v1/relays") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val body = body(call) ?: return@post call.respond(HttpStatusCode.BadRequest, fail("bad body"))
+                    val n = body["relay"]?.jsonPrimitive?.intOrNull
+                        ?: return@post call.respond(HttpStatusCode.BadRequest, fail("relay: 1 or 2"))
+                    val on = body["on"]?.jsonPrimitive?.booleanOrNull
+                        ?: return@post call.respond(HttpStatusCode.BadRequest, fail("on: true or false"))
+                    val problem = withContext(Dispatchers.IO) { relays.set(n, on) }
+                    if (problem != null) return@post call.respond(HttpStatusCode.BadGateway, fail(problem))
+                    call.respond(json.encodeToJsonElement(Relays.State.serializer(), relays.state()))
+                }
+                /* How the eWeLink app drives the relays (RelayModes): interlock, pulse, power-on, separation; the
+                   thermostats that use one */
+                get("/api/v1/relays/modes") {
+                    if (relays.count == 0) return@get call.respond(HttpStatusCode.NotFound, fail("no relays"))
+                    call.respond(json.encodeToJsonElement(RelayModes.Modes.serializer(), withContext(Dispatchers.IO) { relayModes.read() }))
+                }
+                /* {"interlock", "relays": [{"pulse", "pulse_ms", "power_on", "separated"}, ...]}: set, the eWeLink app
+                   restarted to take them */
+                post("/api/v1/relays/modes") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    if (relays.count == 0) return@post call.respond(HttpStatusCode.NotFound, fail("no relays"))
+                    val m = runCatching { json.decodeFromString(RelayModes.Modes.serializer(), call.receiveText()) }.getOrNull()
+                        ?: return@post call.respond(HttpStatusCode.BadRequest, fail("bad body"))
+                    val problem = withContext(Dispatchers.IO) { relayModes.set(m) }
+                    if (problem != null) return@post call.respond(HttpStatusCode.BadRequest, fail(problem))
+                    call.respond(json.encodeToJsonElement(RelayModes.Modes.serializer(), withContext(Dispatchers.IO) { relayModes.read() }))
+                }
+                /* What the panel senses and how its screen is (PanelSensors); ?after=<version> waits up to 25 s for
+                   the next change */
+                get("/api/v1/sensors") {
+                    val after = call.request.queryParameters["after"]?.toLongOrNull()
+                    val st = if (after == null) sensors.state() else sensors.await(after, 25_000)
+                    call.respond(json.encodeToJsonElement(PanelSensors.State.serializer(), st))
                 }
                 /* The services beside OHpanel, for the status page */
                 get("/api/v1/services") {
@@ -377,6 +442,18 @@ class WebServer(
                     call.response.header("Content-Disposition", "attachment; filename=\"$kind-$name.txt\"")
                     call.respondText(text, ContentType.Text.Plain)
                 }
+                /* {"kind": "tombstone" | "anr" | "pstore" | "all", "name"}: deletes a crash report; "all" without a name
+                   every tombstone and ANR */
+                post("/api/v1/diag/delete") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val body = body(call) ?: return@post call.respond(HttpStatusCode.BadRequest, fail("bad body"))
+                    val kind = body["kind"]?.jsonPrimitive?.contentOrNull
+                        ?: return@post call.respond(HttpStatusCode.BadRequest, fail("kind required"))
+                    val name = body["name"]?.jsonPrimitive?.contentOrNull
+                    val problem = withContext(Dispatchers.IO) { Diagnostics.delete(kind, name) }
+                    if (problem != null) return@post call.respond(HttpStatusCode.BadRequest, fail(problem))
+                    call.respond(withContext(Dispatchers.IO) { Diagnostics.overview() })
+                }
                 /* Updating OHpanel, as the ESP32's firmware update: the APK as the body (curl --data-binary @app.apk);
                    ?downgrade=1 for an older one. Checked, answered, then installed: the app stops for that and
                    starts again (UpdateReceiver); /ota/status tells the outcome. */
@@ -391,44 +468,63 @@ class WebServer(
                 }
                 post("/api/v1/ota") {
                     if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
-                    val downgrade = call.request.queryParameters["downgrade"] == "1"
-                    val apk = updater.incoming
-                    Transfer.upload(call.request.header(HttpHeaders.ContentLength)?.toLongOrNull() ?: 0)
-                    val size = withContext(Dispatchers.IO) {
-                        apk.parentFile?.mkdirs()
-                        var n = 0L
-                        call.receiveStream().use { input ->
-                            apk.outputStream().use { out ->
-                                val buf = ByteArray(64 * 1024)
-                                while (true) {
-                                    val r = input.read(buf)
-                                    if (r < 0) break
-                                    n += r
-                                    Transfer.received(n)
-                                    if (n > Updater.MAX_BYTES) break
-                                    out.write(buf, 0, r)
+                    // one at a time: they share the file the APK is received into
+                    if (!otaBusy.compareAndSet(false, true))
+                        return@post call.respond(HttpStatusCode.Conflict, fail("an update is running already"))
+                    var installing = false
+                    try {
+                        val downgrade = call.request.queryParameters["downgrade"] == "1"
+                        val apk = updater.incoming
+                        Transfer.upload(call.request.header(HttpHeaders.ContentLength)?.toLongOrNull() ?: 0)
+                        val size = try {
+                            withContext(Dispatchers.IO) {
+                                apk.parentFile?.mkdirs()
+                                var n = 0L
+                                call.receiveStream().use { input ->
+                                    apk.outputStream().use { out ->
+                                        val buf = ByteArray(64 * 1024)
+                                        while (true) {
+                                            val r = input.read(buf)
+                                            if (r < 0) break
+                                            n += r
+                                            Transfer.received(n)
+                                            if (n > Updater.MAX_BYTES) break
+                                            out.write(buf, 0, r)
+                                        }
+                                    }
                                 }
+                                n
+                            }
+                        } catch (e: Exception) {
+                            // broken off (the page closed, the network gone): not left "running" for every page
+                            apk.delete(); Transfer.failed("the upload broke off")
+                            throw e
+                        }
+                        if (size > Updater.MAX_BYTES) {
+                            apk.delete(); Transfer.failed("larger than 100 MB")
+                            return@post call.respond(HttpStatusCode.PayloadTooLarge, fail("larger than 100 MB"))
+                        }
+                        val problem = withContext(Dispatchers.IO) { updater.check(apk, downgrade) }
+                        if (problem != null) {
+                            apk.delete(); Transfer.failed(problem)
+                            return@post call.respond(HttpStatusCode.BadRequest, fail(problem))
+                        }
+                        Transfer.installing(context, updater.describe(apk) ?: "?")
+                        installing = true
+                        // after the answer: the install stops this app
+                        background.launch {
+                            try {
+                                delay(800)
+                                updater.install(apk, downgrade)?.let { Transfer.failed(it) }   // returns only when it failed
+                            } finally {
+                                otaBusy.set(false)
                             }
                         }
-                        n
-                    }
-                    if (size > Updater.MAX_BYTES) {
-                        apk.delete(); Transfer.failed("larger than 100 MB")
-                        return@post call.respond(HttpStatusCode.PayloadTooLarge, fail("larger than 100 MB"))
-                    }
-                    val problem = withContext(Dispatchers.IO) { updater.check(apk, downgrade) }
-                    if (problem != null) {
-                        apk.delete(); Transfer.failed(problem)
-                        return@post call.respond(HttpStatusCode.BadRequest, fail(problem))
-                    }
-                    Transfer.installing(context, updater.describe(apk) ?: "?")
-                    call.respond(buildJsonObject {
-                        put("ok", true); put("installing", updater.describe(apk) ?: "?"); put("bytes", size)
-                    })
-                    // after the answer: the install stops this app
-                    background.launch {
-                        delay(800)
-                        updater.install(apk, downgrade)?.let { Transfer.failed(it) }   // returns only when it failed
+                        call.respond(buildJsonObject {
+                            put("ok", true); put("installing", updater.describe(apk) ?: "?"); put("bytes", size)
+                        })
+                    } finally {
+                        if (!installing) otaBusy.set(false)
                     }
                 }
                 get("/api/{rest...}") {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { getApi } from '@/api'
-import { transfer, update } from '@/transfer'
+import { transfer, update, updating } from '@/transfer'
 import DotText from '@/components/DotText.vue'
 
 /* Settings → Firmware, as the ESP32 page's: the app running, and an update from an APK -- checked by the panel (this
@@ -58,7 +58,7 @@ async function install() {
       <h2>Firmware</h2>
       <p class="sub">OHpanel as it runs on the panel. An update comes as an APK of OHpanel, signed with the same key:
         the panel checks it, installs it and starts the app again; this page then loads the new version by itself.</p>
-      <div v-if="stError" class="msg err">{{ stError }}</div>
+      <div v-if="stError && !updating" class="msg err">{{ stError }}</div>
       <div class="stats">
         <div class="stat"><b>{{ st ? `${st.version} (build ${st.version_code})${st.debuggable ? ' · debug build' : ''}` : '–' }}</b><span>Running</span></div>
         <div class="stat"><b>{{ st ? when(st.installed) : '–' }}</b><span>Installed</span></div>

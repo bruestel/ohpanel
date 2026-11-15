@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { updating } from '@/transfer'
 import { computed, watch } from 'vue'
 import { daysLeft, fmtDay, useInfo, useServices, useTls, withHost } from '@/api'
 import { dash, fmtMb, fmtTime, fmtUptime, sortV6 } from '@/format'
@@ -6,6 +7,8 @@ import { sample } from '@/sparks'
 import DotText from '@/components/DotText.vue'
 import LiveStat from '@/components/LiveStat.vue'
 import SignalBars from '@/components/SignalBars.vue'
+import RelaysCard from '@/components/RelaysCard.vue'
+import SensorsCard from '@/components/SensorsCard.vue'
 
 /* The ESP32 page's Status, its rows and how it writes them: device, network,
    and here the relays (when the panel has them), security and the services beside OHpanel.
@@ -77,14 +80,15 @@ const adbOpen = computed(() => {
 
 <template>
   <section>
-    <p v-if="error" class="err-note">The panel does not answer: {{ error }}</p>
+    <p v-if="error && !updating" class="err-note">The panel does not answer: {{ error }}</p>
 
     <div class="card">
       <h2>Device</h2>
       <p class="sub">Running app and memory.</p>
       <div class="stats">
         <div class="stat"><b>{{ info ? `${info.version} (build ${info.version_code})` : dash }}</b><span>Version</span></div>
-        <div class="stat"><b>{{ info?.panel.model ?? dash }}</b><span>Panel</span></div>
+        <div class="stat"><b :title="info?.panel.uiid != null ? `eWeLink UIID ${info.panel.uiid}` : ''">{{ info?.panel.model ?? dash }}<small
+          v-if="info?.panel.product_model" class="pm">{{ info.panel.product_model }}</small></b><span>Panel</span></div>
         <div class="stat"><b>{{ info?.system.firmware ?? dash }}</b><span>Panel firmware</span></div>
         <div class="stat"><b>{{ info?.system.ewelink ?? dash }}</b><span>eWeLink app</span></div>
         <div class="stat"><b>{{ info ? `${info.system.android} (API ${info.system.sdk})` : dash }}</b><span>Android</span></div>
@@ -97,15 +101,9 @@ const adbOpen = computed(() => {
       </div>
     </div>
 
-    <div v-if="info?.relays" class="card">
-      <h2>Relays</h2>
-      <p class="sub">The panel's relays as they are switched.</p>
-      <div class="stats">
-        <div v-for="(on, i) in info.relays" :key="i" class="stat">
-          <b><DotText :state="on ? 'ok' : ''" :text="on ? 'on' : 'off'" /></b><span>Channel {{ i + 1 }}</span>
-        </div>
-      </div>
-    </div>
+    <RelaysCard />
+
+    <SensorsCard />
 
     <div class="card">
       <h2>Network</h2>
@@ -197,4 +195,5 @@ section { display: grid; gap: 1rem }
 .svc b { display: flex; align-items: center; gap: .75rem; justify-content: flex-end; flex-wrap: wrap }
 .svc .open { color: var(--theme); font-weight: 600; text-decoration: none }
 .svc .open::after { content: ' ↗' }
+.pm { display: block; color: var(--dim); font-size: 12px; font-weight: 400 }
 </style>

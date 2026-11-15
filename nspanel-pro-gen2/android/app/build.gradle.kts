@@ -7,6 +7,33 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+/*
+ * The build number (versionCode): the commits since the one that brought it in (1cc92c0, build 176), counted
+ * along this line -- so a build from a newer commit is a newer one to Android and to the update's check, whatever
+ * other branches hold. A shallow clone or one without that commit cannot count it: an error, not a number that
+ * would make the next update look older. Without git at all (a source archive): 1, with a warning.
+ */
+fun buildNumber(): Int {
+    val base = "1cc92c0271954b4c59773225b13863ee7a3951e0"
+    val baseNumber = 176
+    fun git(vararg args: String): String? = runCatching {
+        val p = ProcessBuilder(listOf("git") + args).directory(rootDir).redirectErrorStream(true).start()
+        val out = p.inputStream.bufferedReader().readText().trim()
+        if (p.waitFor() == 0) out else null
+    }.getOrNull()
+    if (git("--version") == null) {
+        logger.warn("OHpanel: no git, the build number is 1")
+        return 1
+    }
+    if (git("rev-parse", "--is-shallow-repository") == "true")
+        throw GradleException("OHpanel: a shallow clone, the build number cannot be counted (git fetch --unshallow)")
+    if (git("merge-base", "--is-ancestor", base, "HEAD") == null)
+        throw GradleException("OHpanel: commit $base is not in this history, the build number cannot be counted")
+    val since = git("rev-list", "--count", "$base..HEAD")?.toIntOrNull()
+        ?: throw GradleException("OHpanel: git rev-list failed, the build number cannot be counted")
+    return baseNumber + since
+}
+
 android {
     namespace = "net.bruestel.ohpanel"
     compileSdk = 37
@@ -16,12 +43,7 @@ android {
         // The NSPanel Pro runs Android 11 and will not get another one.
         minSdk = 30
         targetSdk = 30
-        // the build: the number of commits, so each build from a newer commit is a newer one to Android (and to the
-        // update's check), the web interface showing it as "build N"
-        versionCode = providers.exec {
-            commandLine("git", "rev-list", "--count", "HEAD")
-            isIgnoreExitValue = true
-        }.standardOutput.asText.map { it.trim().toIntOrNull() ?: 1 }.getOrElse(1)
+        versionCode = buildNumber()
         versionName = "0.1.0"
     }
 
@@ -101,6 +123,8 @@ dependencies {
     implementation(libs.ktor.serialization.json)
     implementation(libs.bouncycastle.pkix)
     implementation(libs.jmdns)
+    implementation(libs.paho.mqttv5)
+    testImplementation(libs.junit)
 }
 
 /* The web interface (../web, Vue + Vite) is built with npm and goes into the

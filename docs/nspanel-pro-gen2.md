@@ -85,10 +85,40 @@ The kernel logs each write (`relay1_value = 0`, `save do, relay1 = 0, relay2 = 1
   `{"relays": [{"outlet": 0, "separated": false, "switch": "off"}, …]}`.
 
 A write to the files from outside bypasses lock, interlock, pulse and
-separation: those exist only in the app. Whether the app notices such a write
-and shows it is not known yet.
+separation: those exist only in the app.
 
-The relays are **not** on MQTT (see below).
+### Switched through the app, over the internal MQTT broker
+
+The app's Home Assistant sync (`com.coolkit.syncdevicestoha`) listens on the
+panel's own broker (Termux's mosquitto, `127.0.0.1:1884`) also without a Home
+Assistant broker set up, with the user `app_dev_1` / `12345678` from its own
+code (the ACL lets it read and write `#`). A panel update sent there goes the
+way a touch on its screen goes (`OperatorUtil.changeDeviceStatus`): its rules
+hold, its screen, the cloud, Matter and Home Assistant show it (tried: the
+screen followed).
+
+    topic        bridge/system/update/information
+    payload      {"switches":[{"outlet":0,"switch":"on"}]}     outlet 0 = relay 1
+    MQTT 5, user properties reqSequence (any, unique) and reqClientId
+    answer       bridge/system/update-result/information
+                 {"switches":[{"outlet":0.0,"switch":"on"}],"received":true}
+
+Without the two user properties its handler fails (a `NullPointerException`
+in its log) and nothing switches. The same message takes `screen_state`,
+`screen_brightness`, `auto_brightness_state`, `proximity_wake`, `volume`,
+`microphone_mute`, `security_mode`, `permit_join`, `restart`
+(`NSPanelProUpdateParams`).
+
+`bridge/system/information/read` (`{}`) has it publish the panel's state on
+`bridge/system/information` (retained): the switches, screen, brightness,
+illuminance, proximity, volume, security mode. It publishes that on request
+only: a switch at the panel, in the phone app or by a rule sends nothing on
+the broker (tried).
+
+A change is seen in the kernel's log instead: the driver logs every write
+(`relay1_value = 1`), whoever made it. OHpanel follows it with `dmesg -w`
+(`/dev/kmsg`: each reader its own place, nothing taken from logd) and reads
+the files every few seconds besides (`relay/Relays.kt`, `relay/RelayBus.kt`).
 
 ## Services
 
@@ -117,7 +147,56 @@ the panel through it.
 The broker lets in no one anonymously: the users in its ACL are the app's and
 the bridge's. The Zigbee bridge ("cube", a Zigbee2MQTT fork run by pm2 under
 Termux, `$PREFIX/z2m/bridge-cube`) uses the base topic `zigbee2cube`. A
-capture on `lo` while switching the relays showed only keep-alive pings.
+capture on `lo` while switching the relays showed only keep-alive pings: the
+app does not publish a change on its own, but takes commands for the relays
+(see "Switched through the app, over the internal MQTT broker").
+
+## Proximity and light
+
+Two sensors, both Android's (`dumpsys sensorservice`; input devices `proximity` and
+`lightsensor-level`), readable by any app without root:
+
+| Sensor | Android type | Reports |
+|---|---|---|
+| Proximity, in front | `TYPE_PROXIMITY`, range 1 | **1 near, 0 far** -- the other way round from Android's rule (near below the range); the eWeLink app reads it so too (`proximity_detect`) |
+| Light | `TYPE_LIGHT` | a level Android calls lux; around 2300 indoors by day, falling when a hand shades it |
+
+No motion sensor (PIR): the proximity sensor tells someone close to the screen only. The
+eWeLink app listens to it to wake the screen (`ProximitySensorManager`, "Wake on approach"),
+to the light sensor only with its automatic brightness on; on its broker (`bridge/system/information`)
+`illuminance` stays 0.0 while it does not. OHpanel follows both itself (`sensor/PanelSensors.kt`,
+`GET /api/v1/sensors`), together with the screen's state: on or off, the backlight
+(`/sys/class/backlight/backlight/brightness`, 0..255), Android's automatic brightness and its
+`screen_off_timeout`.
+
+The eWeLink app's own screen settings (`LOCAL_SETTING_DISPLAY_INFO` in `plain_config.xml`):
+`{"brightness":45, "useAutomatic":false, "autoLockTime":300, "useProximityWake":true,
+"useScreenProtection":false, "screenDirection":1}`. Brightness, automatic brightness, wake on
+approach and the screen on or off it takes on its broker as the relays (`screen_brightness`,
+`auto_brightness_state`, `proximity_wake`, `screen_state`): it sets Android's brightness and keeps
+its own (tried). The time until the screen goes off it does not take there, but it follows
+Android's `screen_off_timeout`: set with `settings put system screen_off_timeout <ms>`, its
+`autoLockTime` changed at once, without a restart (tried). The screen saver neither.
+
+Android 11 keeps the brightness twice, `screen_brightness` (0..255) and
+`screen_brightness_float` (0..1, `(n - 1) / 254`). Once, of two changes three seconds apart, the
+second moved only the integer: the screen stayed at the first. OHpanel compares them after a
+change and sets the float should it be left behind (`sensor/ScreenSettings.kt`).
+
+**OHpanel driving the screen** (`sensor/ScreenKeeper.kt`; by default when OHpanel is the
+panel's interface): the eWeLink app's control held still (off never, no wake on approach, no
+automatic brightness); letting go changes nothing there, its settings are then set as wanted.
+Bright while in use, dimmed after a while without a touch, off at night, bright again when the
+night ends. A touch is read raw from the touch controller (`cat /dev/input/event1`, as root;
+`getevent` buffers its text into a pipe and the touch is seen late): it reports also with the
+screen asleep, and Android wakes on it by itself (tried). Off and on with Android's `SLEEP` and
+`WAKEUP` keys; the brightness written through Android's API (`WRITE_SETTINGS`, the app op given
+as root), as the eWeLink app maps 1..100 to 0..255 (`round(10 + 2.45 n)`: 45 -> 120, 55 -> 145,
+60 -> 157). A touch or someone coming close brightens at once (about a quarter second from the
+touch until the backlight is bright, Android ramping the last part), dimming and a change by the
+light fade over half a second. The proximity sensor fires every few seconds with someone moving
+nearby: as a touch it would keep the screen from dimming, so that is a choice, off by default
+here. By the light, the level that has held 3 s on a log scale from 10 to 2000.
 
 ## Temperature
 
@@ -272,15 +351,29 @@ Under `/data/data/com.eWeLinkControlPanel/` (owner `system`, root to read):
 **Telling the models apart.** Android names them all alike (`ro.product.model`
 `PX30_Android11`, manufacturer `rockchip`); only the eWeLink app knows its model: it is built
 per model with the UIID fixed (`VersionUtils.getCurrentVersion()`: `Sonoff_195`,
-`Sonoff_228`, `Sonoff_278`; also `Coolkit_203/219`, `Midea_229` for other brands), and its
-database has it (`devices.productModel`, here `SN-RK3326S-NSP86PR-01(278)`, name "NSPanel Pro
-Relay"; readable as root with the system's `/system/bin/sqlite3`).
+`Sonoff_228`, `Sonoff_278`), and its database has the panel itself as the device of type
+`device` in `devices` (`/data/data/com.eWeLinkControlPanel/databases/nspanelpro_database`, Room,
+WAL), also without an eWeLink account: `uiId` 278, `productModel` `SN-RK3326S-NSP86PR-01(278)`,
+`name` "NSPanel Pro Relay", `brandName` SONOFF here.
 
-| UIID | Model | Android | Told by |
-|---|---|---|---|
-| 195 | NSPanel Pro (Gen1, 86 box, 480x480) | 8.1 (API 27) | no relays, square screen |
-| 228 | NSPanel Pro 120 (Gen1) | 8.1 | no relays, screen not square |
-| 278 | NSPanel Pro Gen2 ("NSPanel Pro Relay") | 11 | two relays (`/sys/class/st_relay`), proximity sensor, 2 GB |
+OHpanel takes name and generation from that UIID alone (`system/PanelModel.kt`,
+`PanelNames`): read once per start of the app, read only, as root in init's mount namespace
+(`nsenter -t 1 -m`; an app's own `su` sees only its own `/data/data` on Android 11) with the
+system's `/system/bin/sqlite3`. Once read, the UIID is kept in OHpanel's settings, so the name
+stays should the eWeLink app's data go. Another UIID is shown as "Unknown (UIID n, product
+model)", none at all as "Unknown". `devices.name` comes from the eWeLink cloud and can be renamed
+there: the product model is what tells. What the panel has (the relays in `/sys/class/st_relay`,
+the proximity sensor, the display) is measured and decides what OHpanel offers, not the name.
+
+| UIID | Model | Android | Has | Source |
+|---|---|---|---|---|
+| 195 | NSPanel Pro (Gen1, 86 box, 480x480) | 8.1 (API 27) | no relays, square screen | eWeLink app build `Sonoff_195` |
+| 228 | NSPanel Pro 120 (Gen1) | 8.1 | no relays, screen not square | eWeLink app build `Sonoff_228` |
+| 278 | NSPanel Pro Gen2 ("NSPanel Pro Relay") | 11 | two relays, proximity sensor, 2 GB | build `Sonoff_278`; its database on the panel |
+| 203 | Coolkit_203, likely the Chinese version (not mapped) | ? | ? | unconfirmed: build, project and resource names in the eWeLink app 4.10.0 only |
+| 219 | Coolkit_219, "eWeLink Smart Panel" (not mapped) | ? | ? | unconfirmed: as above |
+| 229 | Midea_229, Midea's panel (not mapped) | ? | ? | unconfirmed: as above |
+| 223 | CAST, a tablet, no panel (not mapped) | ? | ? | unconfirmed: as above |
 
 Gen1 stays on Android 8.1 by Sonoff's support and community reports (4.x firmware
 changes the app and ROM layer, not the Android base); the eWeLink app 4.10.0 has

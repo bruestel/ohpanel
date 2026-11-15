@@ -17,6 +17,11 @@ import net.bruestel.ohpanel.system.Root
 object Diagnostics {
     private val FILE = Regex("^[A-Za-z0-9_.-]{1,80}$")
     private val DIRS = mapOf("tombstone" to "/data/tombstones", "anr" to "/data/anr", "pstore" to "/sys/fs/pstore")
+    private val DMESG = Regex("""^<(\d+)>\[\s*([\d.]+)\]\s?(.*)$""")
+    private val ESCAPED = Regex("""\\x[0-9a-fA-F]{2}""")
+
+    /** The boot counter of this start, once found: it does not change while the panel runs (the log rolls over). */
+    @Volatile private var bootCounter: Int? = null
 
     @Serializable
     data class Crash(val kind: String, val name: String, val time: Long, val size: Long, val process: String?)
@@ -41,19 +46,39 @@ object Diagnostics {
     data class Kernel(val lines: List<KernelLine>, val total: Int, val errors: Int, val warnings: Int)
 
     fun overview(): Overview {
-        val reason = Root.run("getprop sys.boot.reason").output.trim().ifEmpty { null }
-        val counter = Root.run("logcat -b all -d | grep -o 'user_reboot_count[^0-9]*[0-9]*' | tail -1").output
-            .trim().takeLast(3).filter { it.isDigit() }.toIntOrNull()
-        val incremental = Root.run("ls /data/incremental 2>/dev/null | wc -l").output.trim().toIntOrNull() ?: 0
+        val first = Root.run("getprop sys.boot.reason; ls /data/incremental 2>/dev/null | wc -l").output.lines()
+        val reason = first.getOrNull(0)?.trim()?.ifEmpty { null }
+        val incremental = first.getOrNull(1)?.trim()?.toIntOrNull() ?: 0
+        // the whole log searched once (1.5 s), then kept
+        val counter = bootCounter ?: Root.run("logcat -b all -d | grep -o 'user_reboot_count[^0-9]*[0-9]*' | tail -1").output
+            .trim().takeLast(3).filter { it.isDigit() }.toIntOrNull()?.also { bootCounter = it }
         return Overview(reason, SystemClock.elapsedRealtime() / 1000, counter, incremental, list("pstore"), list("tombstone") + list("anr"))
+    }
+
+    /**
+     * Deletes a crash report (a tombstone, an ANR, the kernel's report of a panic), or all of `kind` when `name` is
+     * null ("all": tombstones and ANRs). Null when done, else why not.
+     */
+    fun delete(kind: String, name: String?): String? {
+        val kinds = if (kind == "all") listOf("tombstone", "anr") else listOf(kind)
+        if (kinds.any { it !in DIRS }) return "kind: tombstone, anr, pstore or all"
+        if (name != null && (kind == "all" || !FILE.matches(name))) return "not a report: $name"
+        if (kind == "pstore" && name != null && !name.startsWith("dmesg-ramoops")) return "only the kernel's crash report"
+        val files = if (name != null) listOf("${DIRS.getValue(kind)}/$name")
+            else kinds.flatMap { k -> list(k).map { "${DIRS.getValue(k)}/${it.name}" } }
+        if (files.isEmpty()) return null
+        val r = Root.run("rm -f " + files.joinToString(" ") { Root.quote(it) })
+        return if (r.ok) null else "deleting failed: ${r.output.take(200)}"
     }
 
     /** The files of a kind, newest first, with the process each tells of. */
     private fun list(kind: String): List<Crash> {
         val dir = DIRS.getValue(kind)
         // name, mtime, size, and the process: a tombstone's ">>> name <<<", an ANR's "Cmd line:"
-        val script = """for f in $dir/*; do [ -f "${'$'}f" ] || continue; """ +
-            """p=${'$'}(grep -m1 -oE '>>> [^<]+ <<<|Cmd line: .*' "${'$'}f" 2>/dev/null | sed -E 's/^>>> | <<<${'$'}|^Cmd line: //g'); """ +
+        // (the kernel's reports name no process: not searched, 0.8 s for nothing)
+        val process = if (kind == "pstore") "p=; " else
+            """p=${'$'}(grep -m1 -oE '>>> [^<]+ <<<|Cmd line: .*' "${'$'}f" 2>/dev/null | sed -E 's/^>>> | <<<${'$'}|^Cmd line: //g'); """
+        val script = """for f in $dir/*; do [ -f "${'$'}f" ] || continue; """ + process +
             """echo "${'$'}(basename "${'$'}f")|${'$'}(stat -c %Y "${'$'}f")|${'$'}(stat -c %s "${'$'}f")|${'$'}p"; done"""
         return Root.run(script).output.lines().mapNotNull { l ->
             val p = l.split('|', limit = 4)
@@ -78,10 +103,10 @@ object Diagnostics {
      */
     fun kernel(all: Boolean, problems: Boolean, max: Int = 1500): Kernel {
         val parsed = Root.run("dmesg -r").output.lines().mapNotNull { l ->
-            val m = Regex("""^<(\d+)>\[\s*([\d.]+)\]\s?(.*)$""").find(l) ?: return@mapNotNull null
+            val m = DMESG.find(l) ?: return@mapNotNull null
             val pri = m.groupValues[1].toInt()
             // dmesg -r escapes control characters (tabs, carriage returns) as \xNN
-            val msg = m.groupValues[3].replace(Regex("""\\x[0-9a-fA-F]{2}"""), " ").trimEnd()
+            val msg = m.groupValues[3].let { if ("\\x" in it) it.replace(ESCAPED, " ") else it }.trimEnd()
             // the WiFi driver (AIC) writes its own info and trace lines at warning level: taken at its word
             val level = if ("(LOGINFO)" in msg || "(LOGTRACE)" in msg) 6 else pri % 8
             Triple(pri / 8, KernelLine(m.groupValues[2].toDouble(), level, msg), Unit)
