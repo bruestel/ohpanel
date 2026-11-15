@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DocLink from '@/components/DocLink.vue'
 import { updating } from '@/transfer'
 import { computed, onMounted } from 'vue'
 import { LANGUAGES, editDisplay, editScreen, loadPanelIfClean, panel } from '@/panel'
@@ -80,7 +81,7 @@ const language = computed({
 <template>
   <section>
     <div class="card">
-      <h2>Display</h2>
+      <h2>Display<DocLink path="docs/panel-config.md#display" /></h2>
       <p class="sub">How the panel's screen looks. The language was taken from the eWeLink app's at OHpanel's first
         start; it is OHpanel's own since, a change in the eWeLink app leaves it.</p>
       <p v-if="panel.loadError && !updating" class="msg err">Could not load the panel's settings: {{ panel.loadError }}</p>
@@ -92,7 +93,7 @@ const language = computed({
     </div>
 
     <div v-if="screen" class="card">
-      <h2>Screen</h2>
+      <h2>Screen<DocLink path="docs/panel-config.md#display" /></h2>
       <p class="sub">How bright it is in use and idle, and off at night: then a touch only wakes it. Each number
         can be kept in step with an openHAB item (a Dimmer or Number): a change there comes here, a change here
         goes there.</p>

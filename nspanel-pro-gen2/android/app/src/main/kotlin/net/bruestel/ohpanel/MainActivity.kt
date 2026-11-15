@@ -41,6 +41,15 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -79,7 +88,9 @@ private val Orange = Color(0xFFE64A19)
 /** The panel's text font, the one the ESP32's display has: Ubuntu Regular (res/font, its licence in assets/licenses/UFL.txt). */
 private val Ubuntu = FontFamily(Font(R.font.ubuntu_regular))
 private val UbuntuTypography = Typography().let { t ->
-    fun TextStyle.u() = copy(fontFamily = Ubuntu)
+    // no letter spacing of Material's own (0.5 sp on body text): the ESP32's display has none -- a whole IPv6 address
+    // fits its row so
+    fun TextStyle.u() = copy(fontFamily = Ubuntu, letterSpacing = 0.sp)
     t.copy(
         displayLarge = t.displayLarge.u(), displayMedium = t.displayMedium.u(), displaySmall = t.displaySmall.u(),
         headlineLarge = t.headlineLarge.u(), headlineMedium = t.headlineMedium.u(), headlineSmall = t.headlineSmall.u(),
@@ -193,36 +204,96 @@ private fun StartScreen(onStarted: () -> Unit) {
             Choose(if (server.running && ip != null) "https://$ip:${server.httpsPort}" else null)
             return@Box
         }
-        Column(Modifier.fillMaxWidth().offset(y = 216.dp).padding(start = 32.dp, end = 8.dp)) {
+        // each IPv6 address a row of its own, in the size of the others; three at most, so it all fits
+        val six = ip6.take(3).ifEmpty { listOf(t.undefined) }
+        val rowHeight = 30.dp
+        // the labels' column as wide as this language's widest label and a gap: the values as far left as they can
+        val measurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val labelWidth = remember(t) {
+            val widest = listOf("Firmware", t.device, "IPv4", "IPv6", "openHAB")
+                .maxOf { measurer.measure(it, TextStyle(fontFamily = Ubuntu, fontSize = 19.sp)).size.width }
+            with(density) { widest.toDp() } + 12.dp
+        }
+        // as the ESP32's boot page: the text at the top, its title's capitals as far below the top as the logo's
+        // bottom is above the bottom (34 px)
+        Column(Modifier.fillMaxWidth().offset(y = 26.dp).padding(start = 20.dp)) {
             Text(t.starting + " .".repeat(dots), color = Color.White, fontSize = 26.sp)
             Spacer(Modifier.height(12.dp))
-            InfoRow("Firmware", "${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})")
-            InfoRow(t.device, name)
-            InfoRow("IPv4", ip ?: t.undefined)
-            InfoRow("IPv6", ip6 ?: t.undefined)
+            InfoRow("Firmware", "${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", labelWidth, rowHeight)
+            InfoRow(t.device, name, labelWidth, rowHeight)
+            InfoRow("IPv4", ip ?: t.undefined, labelWidth, rowHeight)
+            six.forEachIndexed { i, a -> InfoRow(if (i == 0) "IPv6" else "", a, labelWidth, rowHeight) }
             InfoRow("openHAB", when {
                 openhab == null || openhab?.url.isNullOrEmpty() -> t.undefined
                 openhab?.connected == true -> t.connected
                 else -> t.connecting
-            }, color = if (openhab?.connected == true) Ok else Color.White)
+            }, labelWidth, rowHeight, color = if (openhab?.connected == true) Ok else Color.White)
         }
     }
 }
 
+/** Where the logo is: below the text, as the ESP32's boot page has it -- in the middle of the room the text leaves
+    (its rows end at about 279), so it does not sit lost at the bottom; the start window (res/drawable/splash.xml)
+    and the eWeLink app's start screen (EwelinkStartScreen) have it there too. A dp is a pixel here. */
+const val LOGO_LEFT = 97
+const val LOGO_TOP = 344
+
 /**
- * The logo, where the start window has it (a dp is a pixel here); while the panel starts its mark at work: the lines
- * on its little screen written in one after the other, its two buttons switching like relays. The mark's places in
- * its own units (64: the logo's height, logo/ohpanel-logo-nspanel-dark.svg).
+ * The logo, where the start window has it; while the panel starts it glows -- a warm light breathing behind it, now
+ * and then a shine passing over it -- and its mark is at work: the lines on its little screen written in one after
+ * the other, its two buttons switching like relays. The mark's places in its own units (64: the logo's height,
+ * logo/ohpanel-logo-nspanel-dark.svg).
  */
 @Composable
 private fun Logo(animated: Boolean) {
-    Box(Modifier.offset(97.dp, 132.dp).size(287.dp, 64.dp)) {
+    if (animated) return GlowingLogo()
+    // still (the setup's choice): no animation running unseen
+    Image(
+        painter = painterResource(R.drawable.logo),
+        contentDescription = "OHpanel for NSPanel Pro",
+        modifier = Modifier.offset(LOGO_LEFT.dp, LOGO_TOP.dp).size(287.dp, 64.dp),
+    )
+}
+
+@Composable
+private fun GlowingLogo() {
+    val glow = rememberInfiniteTransition(label = "glow")
+    val breath by glow.animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breath")
+    val shine by glow.animateFloat(0f, 1f, infiniteRepeatable(tween(4800, easing = LinearEasing), RepeatMode.Restart), label = "shine")
+    // the light behind it: an ellipse of the accent fading out, breathing
+    Canvas(Modifier.offset((LOGO_LEFT - 60).dp, (LOGO_TOP - 30).dp).size(407.dp, 124.dp)) {
+        val a = 0.10f + 0.22f * breath
+        scale(scaleX = size.width / size.height, scaleY = 1f) {
+            drawCircle(
+                Brush.radialGradient(listOf(Orange.copy(alpha = a), Orange.copy(alpha = a * 0.4f), Color.Transparent)),
+                radius = size.height / 2,
+            )
+        }
+    }
+    Box(
+        Modifier.offset(LOGO_LEFT.dp, LOGO_TOP.dp).size(287.dp, 64.dp)
+            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+            .drawWithContent {
+                drawContent()
+                // the shine: a band of light crossing the logo in the first third of each turn, on the logo only
+                val t = (shine * 3f).coerceAtMost(1f)
+                if (t >= 1f) return@drawWithContent
+                val x = -80f + (size.width + 160f) * t
+                drawRect(
+                    Brush.linearGradient(
+                        listOf(Color.Transparent, Color.White.copy(alpha = 0.55f), Color.Transparent),
+                        start = Offset(x - 40f, 0f), end = Offset(x + 40f, size.height),
+                    ),
+                    blendMode = BlendMode.SrcAtop,
+                )
+            },
+    ) {
         Image(
             painter = painterResource(R.drawable.logo),
             contentDescription = "OHpanel for NSPanel Pro",
             modifier = Modifier.fillMaxSize(),
         )
-        if (!animated) return@Box
         val p by rememberInfiniteTransition(label = "mark").animateFloat(
             0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart), label = "p",
         )
@@ -277,7 +348,8 @@ private fun Choose(web: String?) {
             busy = null
         }
     }
-    Column(Modifier.fillMaxWidth().offset(y = 214.dp).padding(horizontal = 40.dp)) {
+    // at the top, the logo below (as the start screen)
+    Column(Modifier.fillMaxWidth().offset(y = 26.dp).padding(horizontal = 40.dp)) {
         Text(res.getString(R.string.setup_title), color = Color.White, fontSize = 19.sp)
         Spacer(Modifier.height(10.dp))
         Choice(res.getString(R.string.setup_interface), res.getString(R.string.setup_interface_sub), busy == PanelMode.INTERFACE) { pick(PanelMode.INTERFACE) }
@@ -306,29 +378,34 @@ private fun Choice(title: String, sub: String, busy: Boolean, onClick: () -> Uni
 }
 
 @Composable
-private fun InfoRow(label: String, value: String, color: Color = Color.White) {
-    // the ESP32 boot page's proportions: rows a little more than one and a half times the text apart, the title
-    // one and a half rows above the first
-    Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Dim, fontSize = 19.sp, modifier = Modifier.width(112.dp), maxLines = 1)
-        // a long value (a global IPv6 address: 39 characters) smaller, so it fits the row
-        Text(
-            value, color = color, fontSize = if (value.length > 24) 16.sp else 19.sp, maxLines = 1, softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-        )
+private fun InfoRow(label: String, value: String, labelWidth: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.unit.Dp = 30.dp, color: Color = Color.White) {
+    // the ESP32 boot page's proportions
+    Row(Modifier.fillMaxWidth().height(height), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Dim, fontSize = 19.sp, modifier = Modifier.width(labelWidth), maxLines = 1)
+        Text(value, color = color, fontSize = 19.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/** The address to reach it by over IPv6: a unique local one first, else a global one; no link-local. */
-private fun ipv6(): String? = runCatching {
-    val all = NetworkInterface.getNetworkInterfaces().toList()
+/**
+ * Every IPv6 address of the network the panel is in: unique local ones first, then global ones (as Android lists
+ * them), link-local last -- of the interfaces with an address beyond link-local (not WiFi Direct's, say).
+ */
+private fun ipv6(): List<String> = runCatching {
+    NetworkInterface.getNetworkInterfaces().toList()
         .filter { it.isUp && !it.isLoopback }
+        .filter { i -> i.inetAddresses.toList().any { !it.isLinkLocalAddress } }
         .flatMap { it.inetAddresses.toList() }
         .filterIsInstance<Inet6Address>()
-        .filter { !it.isLinkLocalAddress }
+        .sortedBy { a ->
+            when {
+                a.isLinkLocalAddress -> 3
+                (a.address[0].toInt() and 0xfe) == 0xfc -> 0
+                else -> 1
+            }
+        }
         .map { it.hostAddress!!.substringBefore('%') }
-    all.firstOrNull { it.startsWith("fd") || it.startsWith("fc") } ?: all.firstOrNull()
-}.getOrNull()
+        .distinct()
+}.getOrElse { emptyList() }
 
 private fun ipv4(): String? = runCatching {
     NetworkInterface.getNetworkInterfaces().toList()

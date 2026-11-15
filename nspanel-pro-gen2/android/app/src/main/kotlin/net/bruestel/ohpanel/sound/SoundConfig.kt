@@ -63,6 +63,12 @@ class SoundConfig(private val openhab: OpenhabClient) {
         settings = next
     }
 
+    /**
+     * The stream open anew: the play item's state that comes again is one set while the panel was away from openHAB
+     * -- cleared, not played (as at the start), so a doorbell does not ring long after.
+     */
+    fun connected() { playKnown = false }
+
     /** the items it follows itself (the volumes' are PanelConfig's) */
     fun items(): List<String> = listOf(settings.playItem).filter { it.isNotEmpty() }
 

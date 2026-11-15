@@ -70,6 +70,9 @@ import net.bruestel.ohpanel.openhab.OpenhabClient
 import net.bruestel.ohpanel.openhab.OpenhabConfig
 import net.bruestel.ohpanel.openhab.ItemState
 import net.bruestel.ohpanel.openhab.ItemList
+import net.bruestel.ohpanel.maintenance.Backup
+import net.bruestel.ohpanel.BuildConfig
+import net.bruestel.ohpanel.system.PanelModel
 import net.bruestel.ohpanel.sound.SoundConfig
 import net.bruestel.ohpanel.system.Power
 import net.bruestel.ohpanel.system.Service
@@ -107,6 +110,12 @@ class WebServer(
     private val sound: SoundConfig,
     private val onNameChanged: () -> Unit,
 ) {
+    /** Settings → Maintenance: backup, restore, factory reset */
+    private val backup by lazy {
+        Backup(context, "${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", PanelModel.detect(context).model,
+            device, auth, openhabConfig, tls, panel, setup.mode, adb, setup)
+    }
+
     /** an update being received or installed (POST /api/v1/ota): one at a time */
     private val otaBusy = java.util.concurrent.atomic.AtomicBoolean(false)
 
@@ -443,6 +452,38 @@ class WebServer(
                     call.respond(buildJsonObject {
                         put("ok", true); put("enabled", st.enabled); put("has_password", st.hasPassword)
                     })
+                }
+                /* Everything OHpanel is set up with, as the ESP32's backup: ?panel=1 with the panel configuration,
+                   ?secrets=1 with the openHAB token and the web password's hash */
+                get("/api/v1/backup") {
+                    val p = call.request.queryParameters
+                    val b = withContext(Dispatchers.IO) { backup.make(p["panel"] == "1", p["secrets"] == "1") }
+                    call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"${device.name}-backup.json\"")
+                    call.respondText(json.encodeToString(JsonObject.serializer(), b), ContentType.Application.Json)
+                }
+                /* A backup back in (the ESP32's too): checked whole first, then stored; the panel reboots */
+                post("/api/v1/backup") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val b = body(call) ?: return@post call.respond(HttpStatusCode.BadRequest, fail("not an OHpanel backup"))
+                    when (val r = withContext(Dispatchers.IO) { backup.restore(b) }) {
+                        is Backup.Restored.Refused -> call.respond(HttpStatusCode.BadRequest, fail(r.why))
+                        is Backup.Restored.Done -> {
+                            call.respond(buildJsonObject {
+                                put("ok", true); put("restarting", true)
+                                put("skipped", JsonArray(r.skipped.map { JsonPrimitive(it) }))
+                            })
+                            background.launch { delay(1500); runCatching { Power.reboot() }.onFailure { Log.e(TAG, "reboot failed", it) } }
+                        }
+                    }
+                }
+                /* The wipe, the ESP32's factory reset (what goes: Backup.wipe); {"android": true} also undoes how OHpanel
+                   is set in Android; the panel reboots */
+                post("/api/v1/reset") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val android = (body(call)?.get("android") as? JsonPrimitive)?.booleanOrNull == true
+                    val problem = withContext(Dispatchers.IO) { backup.wipe(android) }
+                    call.respond(buildJsonObject { put("ok", problem == null); problem?.let { put("error", it) } })
+                    background.launch { delay(1000); runCatching { Power.reboot() }.onFailure { Log.e(TAG, "reboot failed", it) } }
                 }
                 post("/api/v1/restart") {
                     if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, mapOf("error" to "foreign origin"))

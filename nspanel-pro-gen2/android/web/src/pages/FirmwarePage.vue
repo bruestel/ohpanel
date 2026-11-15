@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DocLink from '@/components/DocLink.vue'
 import { computed, onMounted, ref } from 'vue'
 import { getApi } from '@/api'
 import { transfer, update, updating } from '@/transfer'
@@ -69,7 +70,7 @@ async function install() {
     </div>
 
     <div class="card">
-      <h2>Update</h2>
+      <h2>Update<DocLink path="nspanel-pro-gen2/android/README.md#update" /></h2>
       <p class="sub">An APK of OHpanel (app-release.apk). One signed with another key is refused: it would not install over
         this app. Also from a script: <code>curl -u user:password --data-binary @app-release.apk https://&lt;panel&gt;:8443/api/v1/ota</code></p>
       <label class="drop" :class="{ over, ok: fileOk, bad: file && !fileOk }" @dragover.prevent="over = true"

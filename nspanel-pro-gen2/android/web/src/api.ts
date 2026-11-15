@@ -88,7 +88,7 @@ export function reloadPage() {
 
 /* The API's address from location.origin, which never holds credentials: opened as http://admin:…@panel/,
    the browser refuses a fetch of a relative path (it would carry them). */
-function apiUrl(path: string): string {
+export function apiUrl(path: string): string {
   return location.origin + path
 }
 

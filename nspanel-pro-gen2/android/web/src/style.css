@@ -136,6 +136,14 @@ button.b:hover,a.b:hover{background:var(--theme);border-color:var(--theme)}
 button.b.sec,a.b.sec{color:var(--theme);background:transparent;border-color:var(--theme)}
 button.b.sec:hover,a.b.sec:hover{background:color-mix(in srgb,var(--theme) 10%,transparent)}
 button.b.danger{background:var(--err);border-color:var(--err);color:#fff}
+/* "Docs" beside a card's title (DocLink), as the ESP32 page has it */
+.doclink{float:right;font-size:12px;font-weight:400;color:var(--theme);text-decoration:none;margin-left:.5rem}
+.doclink:hover{text-decoration:underline}
+/* the file picker as the ESP32 page has it: its button as a secondary one */
+input[type=file]{font-size:13px;color:var(--dim);max-width:100%}
+input[type=file]::file-selector-button{appearance:none;height:2rem;padding:0 .9rem;margin-right:.6rem;font:inherit;
+  font-size:14px;font-weight:600;color:var(--theme);background:transparent;border:1px solid var(--theme);
+  border-radius:6px;cursor:pointer}
 button.b:disabled,button.b:disabled:hover{opacity:.45;cursor:default;background:var(--theme);border-color:var(--theme)}
 button.b.sec:disabled,button.b.sec:disabled:hover{background:transparent}
 a.b{display:inline-flex;align-items:center;text-decoration:none;box-sizing:border-box}

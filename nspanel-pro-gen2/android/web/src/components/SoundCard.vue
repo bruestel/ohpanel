@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DocLink from '@/components/DocLink.vue'
 import { computed, nextTick, reactive, ref } from 'vue'
 import { editSound, panel, type PanelCfg } from '@/panel'
 import {
@@ -192,7 +193,7 @@ const playStyle = (key: string) => ({ '--p': playing.key === key ? (playing.f * 
 
 <template>
   <div class="card">
-    <h2>Sound</h2>
+    <h2>Sound<DocLink path="docs/panel-config.md#display" /></h2>
     <p class="sub">The speaker: a tone for each touch that does something and one for each level of
       notification (by default info rising, warning falling, alert alarm), an item that plays a tone or a
       melody, and melodies of your own. Each

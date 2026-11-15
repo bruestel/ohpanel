@@ -22,6 +22,8 @@ class DeviceSettings(private val context: Context) {
         private const val TAG = "OHpanel.Device"
         private val NAME = Regex("^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$")
         private val HOST = Regex("^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
+        fun validName(n: String) = n.isEmpty() || NAME.matches(n)
+        fun validHost(h: String) = h.isEmpty() || HOST.matches(h)
         const val NAME_RULE = "1-32 characters, a-z 0-9 and dashes, not starting or ending with a dash"
 
         /** The ESP32 firmware's fallback, in place of Android's built-in ntp1.aliyun.com. */
@@ -48,6 +50,12 @@ class DeviceSettings(private val context: Context) {
         prefs.edit().putString("name", n).apply()
         return name
     }
+
+    /** The timezone chosen on the Device page (null: none chosen, Android's). */
+    val chosenTimeZone: String? get() = prefs.getString("tz", null)
+
+    /** The factory reset: the default name and time server, the timezone as Android has it. */
+    fun reset(): Boolean = prefs.edit().clear().commit()
 
     /** The network hostname as the firmware set it ("smart"): what the router shows. */
     fun hostname(): String? = Root.run("getprop net.hostname").output.trim().ifEmpty { null }

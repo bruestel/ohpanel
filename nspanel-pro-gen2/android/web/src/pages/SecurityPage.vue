@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DocLink from '@/components/DocLink.vue'
 import { computed, ref, watch } from 'vue'
 import { fmtDay, postJson, reloadForLogin, useInfo, useTls } from '@/api'
 import CertDialog from '@/components/CertDialog.vue'
@@ -233,7 +234,7 @@ const prefix64 = computed(() => {
 
     <div class="card">
       <div class="tlshead">
-        <h2>HTTPS</h2>
+        <h2>HTTPS<DocLink path="docs/install.md#a-server-certificate-of-your-own" /></h2>
         <span class="tlspill" :class="pill.cls"><span v-if="pill.dot" class="dot" :class="pill.dot" aria-hidden="true"></span>{{ pill.text }}</span>
       </div>
       <p class="sub">Encrypted access with a certificate from the panel's certificate authority (CA). Install the CA once

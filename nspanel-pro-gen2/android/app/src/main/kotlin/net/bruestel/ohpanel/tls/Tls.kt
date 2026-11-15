@@ -64,10 +64,11 @@ import java.util.concurrent.TimeUnit
  * suffixes and to private addresses, IPv4 and IPv6: trusting it lets it vouch for the panel, not for
  * any site on the internet -- should its key ever leave the panel.
  *
- * The CA is valid from 2025 to 2049, as the ESP32's. The server certificate is not: Apple's systems
- * refuse a server certificate valid for more than 825 days, even from a CA the user installed.
- * The panel has a clock it can trust (NTP), so it gets 820 days and is issued anew 30 days
- * before its end.
+ * The CA is valid from 2025 to 2049, as the ESP32's. The server certificate is not: 90 days from
+ * when it is issued, as the ESP32's (Apple's systems refuse one valid for more than 825 days, even
+ * from a CA the user installed; a short one is cheap -- the same key, signed by the panel's CA),
+ * issued anew 30 days before its end. A browser that trusts the CA notices nothing; one where the
+ * certificate was only accepted asks again. One issued before for longer (820 days) is kept until then.
  *
  * Kept in the app's own files (files/tls), which no Android backup takes (allowBackup false).
  */
@@ -75,7 +76,7 @@ class Tls(context: Context) {
     companion object {
         private const val TAG = "OHpanel.Tls"
         const val ALIAS = "ohpanel"
-        private const val SERVER_DAYS = 820L
+        private const val SERVER_DAYS = 90L
         private const val RENEW_DAYS = 30L
         private const val PEM_MAX = 4096          // the ESP32's limits
         private const val CHAIN_MAX = 8192
@@ -145,7 +146,7 @@ class Tls(context: Context) {
     /** "Always use https": the interface's page asked for over http is sent to https. Off unless set. */
     var forceHttps: Boolean
         get() = prefs.getBoolean("force", false)
-        set(on) { prefs.edit().putBoolean("force", on).apply() }
+        set(on) { prefs.edit().putBoolean("force", on).commit() }
 
     /** More names the panel goes by, and IPv6/IPv4 prefixes whose addresses the CA may vouch for. */
     val extraHosts: List<String> get() = prefs.getString("hosts", "").orEmpty().split(',').filter { it.isNotEmpty() }

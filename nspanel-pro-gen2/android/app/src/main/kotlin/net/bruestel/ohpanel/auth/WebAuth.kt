@@ -55,6 +55,28 @@ class WebAuth(context: Context) {
 
     fun state() = State(enabled, hasPassword, user)
 
+    /** The password's salt and hash (hex), as a backup carries them; null without a password. */
+    fun secret(): Pair<String, String>? =
+        if (hasPassword) prefs.getString("salt", "")!! to prefs.getString("hash", "")!! else null
+
+    /** A password from a backup -- the ESP32's too: the same derivation --; false when salt or hash is none. */
+    fun setHash(user: String, saltHex: String, hashHex: String): Boolean {
+        if (unhex(saltHex)?.size != SALT_LEN || unhex(hashHex)?.size != HASH_LEN) return false
+        val ok = prefs.edit().putString("user", user.trim().ifEmpty { DEFAULT_USER })
+            .putString("salt", saltHex.lowercase()).putString("hash", hashHex.lowercase()).commit()
+        forget()
+        return ok
+    }
+
+    /** Protection on or off (on only with a password); false when it cannot be. */
+    fun setEnabled(on: Boolean): Boolean {
+        if (on && !hasPassword) return false
+        return prefs.edit().putBoolean("enabled", on).commit().also { forget() }
+    }
+
+    /** The factory reset: no user, no password, no protection. */
+    fun reset(): Boolean = prefs.edit().clear().commit().also { forget() }
+
     /** Whether a request may pass: protection off, or its Authorization header right. */
     fun allows(authorization: String?): Boolean {
         if (!enabled) return true

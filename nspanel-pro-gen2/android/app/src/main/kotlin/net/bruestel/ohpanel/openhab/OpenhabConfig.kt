@@ -98,6 +98,9 @@ class OpenhabConfig(context: Context) {
         return Result.success(c)
     }
 
+    /** The factory reset: no openHAB. */
+    fun reset(): Boolean = prefs.edit().clear().commit()
+
     fun save(c: Cfg) {
         prefs.edit()
             .putString("url", c.url)

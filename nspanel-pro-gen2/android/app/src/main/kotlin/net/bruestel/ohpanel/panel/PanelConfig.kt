@@ -132,6 +132,19 @@ class PanelConfig(
      */
     fun get(): JsonObject = withScreen(stored())
 
+    /** The config as saved, for a backup. */
+    fun saved(): JsonObject = stored()
+
+    /** The wipe: the config gone (the first start's comes back), the screen let go as without one. */
+    fun reset(): Boolean = synchronized(lock) {
+        val ok = !file.exists() || file.delete()
+        keeper.configure(null, ScreenKeeper.Driven(), asUse = false)
+        ok
+    }
+
+    /** The eWeLink app's own screen settings, set where they live (the wipe gives them back). */
+    fun setEwelinkScreen(s: ScreenSettings.Screen): String? = keeper.settings.set(s)
+
     private fun stored(): JsonObject = synchronized(lock) {
         val read = if (!file.exists()) first() else runCatching { Json.parseToJsonElement(file.readText()).jsonObject }.getOrElse {
             Log.e(TAG, "panel.json does not parse: left as it is until saved anew", it)
@@ -167,6 +180,7 @@ class PanelConfig(
     fun applyScreen() {
         keeper.stateOf = { openhab.state(it)?.state }
         openhab.listen { item, st -> runCatching { itemChanged(item, st) }.onFailure { Log.w(TAG, "item $item", it) } }
+        openhab.onConnected { sound.connected() }
         val config = stored()
         val sc = screenOf(config)
         keeper.configure(controlOf(sc), driven(sc))
@@ -174,10 +188,14 @@ class PanelConfig(
         follow(config)
     }
 
+    /** the items of display.screen and the volumes (not the play item: SoundConfig's), whose changes are looked at */
+    @Volatile private var watched: Set<String> = emptySet()
+
     /** the items the config names (screen, sound): subscribed */
     private fun follow(config: JsonObject) {
-        val items = driven(screenOf(config)).items() + LINKED_ALL.map { numberIn(config, it).second } + sound.items()
-        openhab.want("panel", items.filter { it.isNotEmpty() })
+        val mine = (driven(screenOf(config)).items() + LINKED_ALL.map { numberIn(config, it).second }).filter { it.isNotEmpty() }
+        watched = mine.toSet()
+        openhab.want("panel", mine + sound.items())
     }
 
     /** The number of an item's state for a screen number: null while it has none (NULL, UNDEF, not a number). */
@@ -188,6 +206,8 @@ class PanelConfig(
      * ESP32's Engine::screen_item; the night's Switch looked at; the play item plays.
      */
     private fun itemChanged(item: String, st: ItemState) {
+        // every subscribed item's change comes here (the web interface's too): the config read only for its own
+        if (item !in watched) return sound.itemChanged(item, st)
         val night = synchronized(lock) {
             var config = stored()
             val v = numberOf(st)
@@ -210,26 +230,32 @@ class PanelConfig(
 
     /**
      * Saved from the page, as the ESP32's Engine::screen_config: a number with the same item as before that was
-     * changed here is sent to the item; else what openHAB says wins.
+     * changed here goes to the item (the commands, sent once it is saved); else what openHAB says wins.
      */
-    private fun linked(before: JsonObject, given: JsonObject): JsonObject {
+    private fun linked(before: JsonObject, given: JsonObject): Pair<JsonObject, List<Pair<String, String>>> {
         var out = given
+        val commands = mutableListOf<Pair<String, String>>()
         for (l in LINKED_ALL) {
             val (value, item) = numberIn(given, l)
             if (item.isEmpty()) continue
             val (was, wasItem) = numberIn(before, l)
             val known = numberOf(openhab.state(item))?.coerceIn(l.range)
             if (item == wasItem && value != was) {
-                if (known != value) openhab.command(item, value.toString())
+                if (known != value) commands += item to value.toString()
             } else if (known != null && known != value) out = withNumber(out, l, known)
         }
-        return out
+        return out to commands
     }
 
     /** Saves it as given; null when done, else why not. */
     fun set(given: JsonObject): String? {
         problem(given)?.let { return it }
-        val config = runCatching { linked(stored(), given) }.getOrElse { given }
+        // under the lock to the end: an item's number coming meanwhile is not overwritten by the one read before
+        return synchronized(lock) { save(given) }
+    }
+
+    private fun save(given: JsonObject): String? {
+        val (config, commands) = runCatching { linked(stored(), given) }.getOrElse { given to emptyList() }
         // display.screen: OHpanel's settings kept here, the eWeLink app's own set where they live when it drives
         val display = config["display"] as? JsonObject
         var rest = config
@@ -255,8 +281,13 @@ class PanelConfig(
                 }
             }
         }
-        return runCatching { synchronized(lock) { write(rest) } }.fold(
-            { Log.i(TAG, "saved: ${config.keys}"); follow(rest); null },
+        return runCatching { write(rest) }.fold(
+            {
+                Log.i(TAG, "saved: ${config.keys}")
+                follow(rest)
+                commands.forEach { (item, value) -> openhab.command(item, value) }
+                null
+            },
             { Log.e(TAG, "saving", it); "saving failed: ${it.message}" },
         )
     }

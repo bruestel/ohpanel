@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DocLink from '@/components/DocLink.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { getApi, postJson } from '@/api'
 
@@ -193,7 +194,7 @@ onMounted(async () => { await load(); scan() })
 <template>
   <section>
     <div class="card">
-      <h2>openHAB</h2>
+      <h2>openHAB<DocLink path="docs/install.md#connect-openhab" /></h2>
       <p class="sub">The panel reads item states from openHAB and sends commands to it through the REST API.</p>
 
       <div class="offer">

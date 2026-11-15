@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DocLink from '@/components/DocLink.vue'
 import { computed, ref, watch } from 'vue'
 import { postJson, useAndroid, withHost, type AdbState, type BackButton, type SetupState } from '@/api'
 import DotText from '@/components/DotText.vue'
@@ -159,7 +160,7 @@ async function saveCustom() {
 <template>
   <section>
     <div v-if="android?.home_app !== null" class="card">
-      <h2>How OHpanel runs</h2>
+      <h2>How OHpanel runs<DocLink path="nspanel-pro-gen2/android/README.md#how-ohpanel-runs" /></h2>
       <p class="sub">As the panel's interface, or beside the eWeLink app, which then stays the panel's interface: the
         choice sets the Home app, the eWeLink app's start screen and the back button, and sets them again at every
         start. With Custom each is set alone, below. <template v-if="unset">Not chosen yet: until then OHpanel changes
@@ -267,7 +268,7 @@ async function saveCustom() {
     </div>
 
     <div class="card">
-      <h2>ADB</h2>
+      <h2>ADB<DocLink path="docs/nspanel-pro-gen2.md#adb" /></h2>
       <p class="sub">Android's debugging over the network, for installing apps and a shell. This firmware asks for no
         authorization: while it is on, anyone in the network has a root shell on the panel. It is off unless switched
         on here, and set so again at every start: on, it is there after a restart too; off, it also ends Android's

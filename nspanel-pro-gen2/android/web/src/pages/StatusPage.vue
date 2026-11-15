@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DocLink from '@/components/DocLink.vue'
 import { updating } from '@/transfer'
 import { computed, watch } from 'vue'
 import { daysLeft, fmtDay, useInfo, useServices, useTls, withHost } from '@/api'
@@ -146,7 +147,7 @@ const adbOpen = computed(() => {
     </div>
 
     <div class="card">
-      <h2>Security</h2>
+      <h2>Security<DocLink path="docs/install.md#a-server-certificate-of-your-own" /></h2>
       <p class="sub">How this page and the panel are protected; changed under <RouterLink to="/security">Security</RouterLink>.</p>
       <div class="stats">
         <div class="stat">
@@ -188,7 +189,7 @@ const adbOpen = computed(() => {
     </div>
 
     <div class="card">
-      <h2>openHAB</h2>
+      <h2>openHAB<DocLink path="docs/install.md#connect-openhab" /></h2>
       <p class="sub">The openHAB the panel works with (set under Settings → openHAB), its event stream and items.</p>
       <div class="stats">
         <div class="stat"><b><DotText v-if="info" :state="ohState.dot" :text="ohState.text" /><template v-else>{{ dash }}</template></b><span>State</span></div>

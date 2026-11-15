@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DocLink from '@/components/DocLink.vue'
 import { computed, onMounted, ref } from 'vue'
 import { getApi, postJson, type PowerOn, type RelayModes } from '@/api'
 
@@ -43,7 +44,7 @@ function discard() { if (saved.value) draft.value = JSON.parse(JSON.stringify(sa
 
 <template>
   <div v-if="!missing && draft" class="card">
-    <h2>Relays</h2>
+    <h2>Relays<DocLink path="docs/nspanel-pro-gen2.md#the-relays" /></h2>
     <p class="sub">How the eWeLink app drives the relays: it switches them, so its rules hold however they are switched
       (here, at the panel, in its app, by Matter or Home Assistant). Set here they are written where it keeps them and
       it restarts to take them (Zigbee, Matter and the relay rules pause for a few seconds); its phone app may show

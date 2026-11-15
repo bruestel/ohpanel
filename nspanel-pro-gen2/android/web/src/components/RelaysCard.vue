@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DocLink from '@/components/DocLink.vue'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { describeMode, getApi, type RelayModes } from '@/api'
 import { updating } from '@/transfer'
@@ -35,7 +36,7 @@ onBeforeUnmount(() => { alive = false })
 
 <template>
   <div v-if="st?.relays.length" class="card">
-    <h2>Relays</h2>
+    <h2>Relays<DocLink path="docs/nspanel-pro-gen2.md#the-relays" /></h2>
     <p class="sub">The panel's relays as they are, however they were switched: at the panel, in the eWeLink app, by its
       rules, Matter or Home Assistant. A change shows at once.</p>
     <div class="stats">

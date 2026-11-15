@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DocLink from '@/components/DocLink.vue'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { getApi } from '@/api'
 import { updating } from '@/transfer'
@@ -35,7 +36,7 @@ onBeforeUnmount(() => { alive = false })
 
 <template>
   <div v-if="st && (st.near !== null || st.lux !== null)" class="card">
-    <h2>Sensors</h2>
+    <h2>Sensors<DocLink path="docs/nspanel-pro-gen2.md#proximity-and-light" /></h2>
     <p class="sub">What the panel senses, as it changes. The proximity sensor tells someone close to the screen; the
       panel has no motion sensor.</p>
     <div class="stats">

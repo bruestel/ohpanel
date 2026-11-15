@@ -86,6 +86,10 @@ class OpenhabClient(private val config: OpenhabConfig, private val scope: Corout
     fun states(): Map<String, ItemState> = HashMap(cache)
     fun state(item: String): ItemState? = cache[item]
     fun listen(l: (item: String, state: ItemState) -> Unit) { listeners += l }
+
+    /** Told each time the stream is open anew (before the states of the subscription come again). */
+    fun onConnected(l: () -> Unit) { connectedListeners += l }
+    private val connectedListeners = CopyOnWriteArrayList<() -> Unit>()
     fun subscribedItems(): List<String> = synchronized(lock) { sent }
 
     fun status(): Status {
@@ -194,6 +198,7 @@ class OpenhabClient(private val config: OpenhabConfig, private val scope: Corout
                             subscribed = false
                             lastError = null
                             Log.i(TAG, "stream open (openHAB ${version ?: "?"}${if (cfg.url.startsWith("https:")) ", " + t.tls().protocol else ""})")
+                            connectedListeners.forEach { l -> runCatching { l() }.onFailure { Log.w(TAG, "a connection listener failed", it) } }
                             jobs.trySend(Job.Subscribe())
                         }
                     },

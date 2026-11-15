@@ -56,7 +56,7 @@ its 8082 by iptables), 8080, 8081, 8082. OHpanel takes
 
 - **8443**: https, a certificate from the panel's own CA (made on the first start, restricted to
   local names and private addresses) or yours; issued anew when a name is new and 30 days
-  before its end (820 days: Apple's systems refuse more than 825)
+  before its end (valid for 90 days, as the ESP32's)
 - **8888**: http, the same interface
 
 ## Build
