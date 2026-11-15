@@ -5,6 +5,7 @@ import android.util.Log
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
@@ -39,6 +40,15 @@ class PanelConfig(private val context: Context, private val keeper: ScreenKeeper
         )
         private val json = Json { prettyPrint = true; encodeDefaults = true; explicitNulls = false }
         private val lenient = Json { ignoreUnknownKeys = true }
+
+        private val languageNow = kotlinx.coroutines.flow.MutableStateFlow(LANGUAGES[0])
+        /** display.language as saved (the panel's own screen draws in it) */
+        val language: kotlinx.coroutines.flow.StateFlow<String> get() = languageNow
+
+        private fun publish(config: JsonObject) {
+            val code = ((config["display"] as? JsonObject)?.get("language") as? JsonPrimitive)?.contentOrNull
+            languageNow.value = code?.takeIf { it in LANGUAGES } ?: LANGUAGES[0]
+        }
     }
 
     private val file = File(context.filesDir, "panel.json")
@@ -51,11 +61,12 @@ class PanelConfig(private val context: Context, private val keeper: ScreenKeeper
     fun get(): JsonObject = withScreen(stored())
 
     private fun stored(): JsonObject = synchronized(lock) {
-        if (!file.exists()) return first()
-        runCatching { Json.parseToJsonElement(file.readText()).jsonObject }.getOrElse {
+        val config = if (!file.exists()) first() else runCatching { Json.parseToJsonElement(file.readText()).jsonObject }.getOrElse {
             Log.e(TAG, "panel.json does not parse: left as it is until saved anew", it)
             JsonObject(emptyMap())
         }
+        publish(config)
+        config
     }
 
     /** display.screen: OHpanel's settings and who drives, the eWeLink app's as it has them (or gets them back) */
@@ -156,5 +167,6 @@ class PanelConfig(private val context: Context, private val keeper: ScreenKeeper
             out.fd.sync()
         }
         Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        publish(config)
     }
 }

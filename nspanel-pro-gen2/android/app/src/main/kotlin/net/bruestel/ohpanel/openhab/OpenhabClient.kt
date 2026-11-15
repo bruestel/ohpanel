@@ -36,6 +36,10 @@ class OpenhabClient(private val config: OpenhabConfig, private val scope: Corout
         private const val BACKOFF_MAX_MS = 30_000L
         private const val IDLE_CHECK_MS = 5 * 60_000L
 
+        /** The one the service started (the panel's own screen asks it); null before. */
+        @Volatile var instance: OpenhabClient? = null
+            private set
+
         /** openHAB only takes these in an item name, and the name becomes part of a path: anything else is refused. */
         fun validName(name: String) = name.isNotEmpty() && name.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' }
     }
@@ -114,6 +118,7 @@ class OpenhabClient(private val config: OpenhabConfig, private val scope: Corout
     }
 
     fun start() {
+        instance = this
         scope.launch(Dispatchers.IO) { streamLoop() }
         scope.launch(Dispatchers.IO) { workerLoop() }
     }
