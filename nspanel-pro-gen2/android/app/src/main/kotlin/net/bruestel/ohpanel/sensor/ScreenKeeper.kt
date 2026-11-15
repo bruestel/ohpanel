@@ -54,8 +54,9 @@ class ScreenKeeper(
         private const val FADE_MS = 500
     }
 
+    /** off between these times (local) -- or, with `item`, while that Switch item is ON */
     @Serializable
-    data class Night(val from: String = "23:00", val to: String = "06:00")
+    data class Night(val from: String = "23:00", val to: String = "06:00", val item: String? = null)
 
     /** As the ESP32's display.screen, its defaults. */
     @Serializable
@@ -74,7 +75,17 @@ class ScreenKeeper(
         val night: Night? = null,
         /** someone coming close counts as a touch (with a proximity sensor) */
         @SerialName("wake_on_approach") val wakeOnApproach: Boolean = true,
-    )
+        /**
+         * The items kept in step with brightness, idle_brightness and idle_after (a Dimmer or Number; "" none): in
+         * the panel's config each such number is {"value", "item"} as the ESP32's (PanelConfig folds them so).
+         */
+        @SerialName("brightness_item") val brightnessItem: String = "",
+        @SerialName("idle_brightness_item") val idleBrightnessItem: String = "",
+        @SerialName("idle_after_item") val idleAfterItem: String = "",
+    ) {
+        /** the items it follows */
+        fun items(): List<String> = listOfNotNull(brightnessItem, idleBrightnessItem, idleAfterItem, night?.item).filter { it.isNotEmpty() }
+    }
 
     private val pm = context.getSystemService(PowerManager::class.java)
 
@@ -105,12 +116,21 @@ class ScreenKeeper(
     /** OHpanel drives it now. */
     val driving: Boolean get() = active
 
-    /** The page's choice and settings (PanelConfig). */
-    fun configure(control: String?, driven: Driven) {
+    /**
+     * The page's choice and settings (PanelConfig): seen at once, bright. A number an item changed (`asUse` false)
+     * is only taken: the screen as it is with it, no touch counted.
+     */
+    fun configure(control: String?, driven: Driven, asUse: Boolean = true) {
         chosen = control
         config = driven
-        use()   // seen at once, bright (and the loop woken)
+        if (asUse) use() else kick.trySend(Unit)
     }
+
+    /** An item's state as openHAB last told it (the night's Switch); set by PanelConfig. */
+    @Volatile var stateOf: (String) -> String? = { null }
+
+    /** The night's item changed: looked at now. */
+    fun nightChanged() { kick.trySend(Unit) }
 
     /** Wakes the loop: something changed (a touch, the settings). */
     private val kick = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
@@ -247,7 +267,7 @@ class ScreenKeeper(
     private fun Double.roundToIntSafe(): Int = Math.round(this).toInt()
 
     private fun msToNightChange(n: Night?): Long {
-        if (n == null) return Long.MAX_VALUE
+        if (n == null || n.item != null) return Long.MAX_VALUE   // an item's: told as it changes
         val from = runCatching { LocalTime.parse(n.from) }.getOrNull() ?: return Long.MAX_VALUE
         val to = runCatching { LocalTime.parse(n.to) }.getOrNull() ?: return Long.MAX_VALUE
         val now = LocalTime.now()
@@ -260,6 +280,7 @@ class ScreenKeeper(
 
     private fun atNight(n: Night?): Boolean {
         if (n == null) return false
+        if (n.item != null) return n.item.isNotEmpty() && stateOf(n.item) == "ON"
         val from = runCatching { LocalTime.parse(n.from) }.getOrNull() ?: return false
         val to = runCatching { LocalTime.parse(n.to) }.getOrNull() ?: return false
         val now = LocalTime.now()

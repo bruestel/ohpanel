@@ -1,0 +1,3088 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/bruestel/ohpanel/main/docs/panel-config.schema.json",
+  "title": "OHpanel panel configuration",
+  "description": "The panel configuration of OHpanel (docs/panel-config.md), version 1, for the ESP32 NSPanel and the NSPanel Pro alike: a configuration of one can be taken to the other. Members marked \"x-nspanel-pro\" are the NSPanel Pro's own; the ESP32 accepts and ignores them. What a schema cannot say is checked in code on both: a page that is opened exists, each page id once (not \"settings\", \"info\" only for type \"system\"), the swipe row's page types, a rule without a condition last, a thermostat's max above its min, each melody plays, a tone names a melody that exists.",
+  "type": "object",
+  "required": [
+    "version"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "display": {
+      "$ref": "#/$defs/display"
+    },
+    "home": {
+      "$ref": "#/$defs/home"
+    },
+    "swipe": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/pageRef"
+      },
+      "description": "the swipe row: page ids, \"home\" among them where it goes; the first is the start page"
+    },
+    "pages": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "$ref": "#/$defs/page"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "itemName": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_]+$",
+      "description": "an openHAB item name (A-Z a-z 0-9 _)"
+    },
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]([a-z0-9-]{0,22}[a-z0-9])?$",
+      "description": "1-24 characters a-z 0-9 -, not starting or ending with -"
+    },
+    "pageRef": {
+      "type": "string",
+      "description": "a page's id, \"settings\" or \"info\" (that it exists is checked in code)"
+    },
+    "clockTime": {
+      "type": "string",
+      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+      "description": "HH:MM"
+    },
+    "color": {
+      "type": "string",
+      "anyOf": [
+        {
+          "enum": [
+            "white",
+            "black",
+            "red",
+            "green",
+            "blue",
+            "yellow",
+            "brown",
+            "grey",
+            "light-grey",
+            "dark-grey",
+            "theme-accent",
+            "theme-text",
+            "theme-dim"
+          ]
+        },
+        {
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        }
+      ],
+      "description": "a palette color, a theme color or #rrggbb"
+    },
+    "themeColor": {
+      "type": "string",
+      "anyOf": [
+        {
+          "enum": [
+            "white",
+            "black",
+            "red",
+            "green",
+            "blue",
+            "yellow",
+            "brown",
+            "grey",
+            "light-grey",
+            "dark-grey"
+          ]
+        },
+        {
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        }
+      ],
+      "description": "a palette color or #rrggbb"
+    },
+    "icon": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]{1,64}$",
+      "description": "a Material Design Icons name such as desk-lamp"
+    },
+    "icons": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/icon"
+        },
+        {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/icon"
+          }
+        }
+      ],
+      "description": "an icon, or a list of 2 to 8 shown in turn"
+    },
+    "format": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 48,
+      "pattern": "^([^%]|%%|%unit%|%,?(\\.[0-6])?[fds])*$",
+      "description": "date, time, datetime, a pattern (%.1f, %d, %,.0f, %s, %unit%, %%) or a text"
+    },
+    "factor": {
+      "type": "number",
+      "not": {
+        "const": 0
+      },
+      "description": "a number other than 0 that multiplies the state first"
+    },
+    "decimals": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3
+    },
+    "blink": {
+      "type": "integer",
+      "minimum": 200,
+      "maximum": 2000,
+      "description": "ms on and off"
+    },
+    "threshold": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "string",
+          "pattern": "^@.+"
+        }
+      ],
+      "description": "a number or \"@key\" (a group member's metadata)"
+    },
+    "itemRef": {
+      "type": "object",
+      "properties": {
+        "item": {
+          "$ref": "#/$defs/itemName"
+        },
+        "format": {
+          "$ref": "#/$defs/format"
+        },
+        "factor": {
+          "$ref": "#/$defs/factor"
+        },
+        "decimals": {
+          "$ref": "#/$defs/decimals"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "item"
+      ]
+    },
+    "weatherRef": {
+      "type": "object",
+      "properties": {
+        "item": {
+          "$ref": "#/$defs/itemName"
+        },
+        "codes": {
+          "$ref": "#/$defs/slug"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "item"
+      ]
+    },
+    "onStates": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 32,
+          "minLength": 1
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1
+          }
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "propertyNames": {
+            "enum": [
+              "above",
+              "below",
+              "at_least",
+              "at_most"
+            ]
+          },
+          "additionalProperties": {
+            "type": "number"
+          }
+        }
+      ],
+      "description": "the state that counts as on, a list of 1 to 8, or a limit such as {\"above\": 7}"
+    },
+    "rule": {
+      "type": "object",
+      "properties": {
+        "below": {
+          "$ref": "#/$defs/threshold"
+        },
+        "above": {
+          "$ref": "#/$defs/threshold"
+        },
+        "at_most": {
+          "$ref": "#/$defs/threshold"
+        },
+        "at_least": {
+          "$ref": "#/$defs/threshold"
+        },
+        "equals": {
+          "type": "string"
+        },
+        "within_days": {
+          "type": "number"
+        },
+        "from": {
+          "$ref": "#/$defs/clockTime"
+        },
+        "until": {
+          "$ref": "#/$defs/clockTime"
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "blink": {
+          "$ref": "#/$defs/blink"
+        },
+        "icon": {
+          "$ref": "#/$defs/icon"
+        },
+        "icon_color": {
+          "$ref": "#/$defs/color"
+        },
+        "format": {
+          "$ref": "#/$defs/format"
+        },
+        "factor": {
+          "$ref": "#/$defs/factor"
+        }
+      },
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "color"
+          ]
+        },
+        {
+          "required": [
+            "blink"
+          ]
+        },
+        {
+          "required": [
+            "icon"
+          ]
+        },
+        {
+          "required": [
+            "icon_color"
+          ]
+        },
+        {
+          "required": [
+            "format"
+          ]
+        }
+      ],
+      "dependentSchemas": {
+        "below": {
+          "properties": {
+            "above": false,
+            "at_most": false,
+            "at_least": false,
+            "within_days": false,
+            "equals": false
+          }
+        },
+        "above": {
+          "properties": {
+            "below": false,
+            "at_most": false,
+            "at_least": false,
+            "within_days": false,
+            "equals": false
+          }
+        },
+        "at_most": {
+          "properties": {
+            "below": false,
+            "above": false,
+            "at_least": false,
+            "within_days": false,
+            "equals": false
+          }
+        },
+        "at_least": {
+          "properties": {
+            "below": false,
+            "above": false,
+            "at_most": false,
+            "within_days": false,
+            "equals": false
+          }
+        },
+        "within_days": {
+          "properties": {
+            "below": false,
+            "above": false,
+            "at_most": false,
+            "at_least": false,
+            "equals": false
+          }
+        },
+        "equals": {
+          "properties": {
+            "below": false,
+            "above": false,
+            "at_most": false,
+            "at_least": false,
+            "within_days": false
+          }
+        }
+      },
+      "description": "sets color, blink, icon, icon_color, format when its one condition matches (a rule without one: last)",
+      "dependentRequired": {
+        "from": [
+          "within_days"
+        ],
+        "until": [
+          "within_days"
+        ],
+        "factor": [
+          "format"
+        ]
+      }
+    },
+    "buttonRule": {
+      "type": "object",
+      "properties": {
+        "below": {
+          "$ref": "#/$defs/threshold"
+        },
+        "above": {
+          "$ref": "#/$defs/threshold"
+        },
+        "at_most": {
+          "$ref": "#/$defs/threshold"
+        },
+        "at_least": {
+          "$ref": "#/$defs/threshold"
+        },
+        "equals": {
+          "type": "string"
+        },
+        "within_days": {
+          "type": "number"
+        },
+        "from": {
+          "$ref": "#/$defs/clockTime"
+        },
+        "until": {
+          "$ref": "#/$defs/clockTime"
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "blink": {
+          "$ref": "#/$defs/blink"
+        },
+        "icon": {
+          "$ref": "#/$defs/icon"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "layout": {
+          "enum": [
+            "corner",
+            "center"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "active"
+          ]
+        },
+        {
+          "required": [
+            "layout"
+          ]
+        },
+        {
+          "required": [
+            "color"
+          ]
+        },
+        {
+          "required": [
+            "blink"
+          ]
+        },
+        {
+          "required": [
+            "icon"
+          ]
+        }
+      ],
+      "dependentSchemas": {
+        "below": {
+          "properties": {
+            "above": false,
+            "at_most": false,
+            "at_least": false,
+            "within_days": false,
+            "equals": false
+          }
+        },
+        "above": {
+          "properties": {
+            "below": false,
+            "at_most": false,
+            "at_least": false,
+            "within_days": false,
+            "equals": false
+          }
+        },
+        "at_most": {
+          "properties": {
+            "below": false,
+            "above": false,
+            "at_least": false,
+            "within_days": false,
+            "equals": false
+          }
+        },
+        "at_least": {
+          "properties": {
+            "below": false,
+            "above": false,
+            "at_most": false,
+            "within_days": false,
+            "equals": false
+          }
+        },
+        "within_days": {
+          "properties": {
+            "below": false,
+            "above": false,
+            "at_most": false,
+            "at_least": false,
+            "equals": false
+          }
+        },
+        "equals": {
+          "properties": {
+            "below": false,
+            "above": false,
+            "at_most": false,
+            "at_least": false,
+            "within_days": false
+          }
+        }
+      },
+      "description": "sets active, layout, color, blink, icon when its one condition matches (a rule without one: last)",
+      "dependentRequired": {
+        "from": [
+          "within_days"
+        ],
+        "until": [
+          "within_days"
+        ]
+      }
+    },
+    "lockRule": {
+      "type": "object",
+      "properties": {
+        "below": {
+          "$ref": "#/$defs/threshold"
+        },
+        "above": {
+          "$ref": "#/$defs/threshold"
+        },
+        "at_most": {
+          "$ref": "#/$defs/threshold"
+        },
+        "at_least": {
+          "$ref": "#/$defs/threshold"
+        },
+        "equals": {
+          "type": "string"
+        },
+        "locked": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "locked"
+          ]
+        }
+      ],
+      "dependentSchemas": {
+        "below": {
+          "properties": {
+            "above": false,
+            "at_most": false,
+            "at_least": false,
+            "equals": false
+          }
+        },
+        "above": {
+          "properties": {
+            "below": false,
+            "at_most": false,
+            "at_least": false,
+            "equals": false
+          }
+        },
+        "at_most": {
+          "properties": {
+            "below": false,
+            "above": false,
+            "at_least": false,
+            "equals": false
+          }
+        },
+        "at_least": {
+          "properties": {
+            "below": false,
+            "above": false,
+            "at_most": false,
+            "equals": false
+          }
+        },
+        "equals": {
+          "properties": {
+            "below": false,
+            "above": false,
+            "at_most": false,
+            "at_least": false
+          }
+        }
+      },
+      "description": "sets locked when its one condition matches (a rule without one: last)"
+    },
+    "valueStyle": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/rule"
+      }
+    },
+    "buttonStyle": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/buttonRule"
+      }
+    },
+    "field": {
+      "type": "object",
+      "properties": {
+        "item": {
+          "$ref": "#/$defs/itemName"
+        },
+        "format": {
+          "$ref": "#/$defs/format"
+        },
+        "factor": {
+          "$ref": "#/$defs/factor"
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "value_style": {
+          "$ref": "#/$defs/valueStyle"
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "item"
+          ]
+        },
+        {
+          "required": [
+            "text"
+          ]
+        }
+      ],
+      "dependentRequired": {
+        "value_style": [
+          "item"
+        ]
+      }
+    },
+    "leftField": {
+      "type": "object",
+      "properties": {
+        "item": {
+          "$ref": "#/$defs/itemName"
+        },
+        "format": {
+          "$ref": "#/$defs/format"
+        },
+        "factor": {
+          "$ref": "#/$defs/factor"
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "value_style": {
+          "$ref": "#/$defs/valueStyle"
+        },
+        "icon": {
+          "$ref": "#/$defs/icon"
+        },
+        "bg": {
+          "$ref": "#/$defs/color"
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "item"
+          ]
+        },
+        {
+          "required": [
+            "text"
+          ]
+        },
+        {
+          "required": [
+            "icon"
+          ]
+        }
+      ],
+      "dependentRequired": {
+        "value_style": [
+          "item"
+        ]
+      }
+    },
+    "statusIcon": {
+      "type": "object",
+      "properties": {
+        "item": {
+          "$ref": "#/$defs/itemName"
+        },
+        "icon": {
+          "$ref": "#/$defs/icons"
+        },
+        "interval": {
+          "type": "number",
+          "minimum": 200,
+          "maximum": 5000
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "show": {
+          "enum": [
+            "always",
+            "when_on"
+          ]
+        },
+        "on": {
+          "$ref": "#/$defs/onStates"
+        },
+        "blink": {
+          "$ref": "#/$defs/blink"
+        },
+        "value_style": {
+          "$ref": "#/$defs/valueStyle"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "icon"
+      ],
+      "if": {
+        "properties": {
+          "icon": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "icon"
+        ]
+      },
+      "then": {
+        "properties": {
+          "blink": false
+        }
+      }
+    },
+    "shortcut": {
+      "type": "object",
+      "properties": {
+        "item": {
+          "$ref": "#/$defs/itemName"
+        },
+        "icon": {
+          "$ref": "#/$defs/icons"
+        },
+        "interval": {
+          "type": "number",
+          "minimum": 200,
+          "maximum": 5000
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "show": {
+          "enum": [
+            "always",
+            "when_on"
+          ]
+        },
+        "on": {
+          "$ref": "#/$defs/onStates"
+        },
+        "blink": {
+          "$ref": "#/$defs/blink"
+        },
+        "value_style": {
+          "$ref": "#/$defs/valueStyle"
+        },
+        "open": {
+          "$ref": "#/$defs/pageRef"
+        },
+        "open_when_off": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "icon"
+      ],
+      "if": {
+        "properties": {
+          "icon": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "icon"
+        ]
+      },
+      "then": {
+        "properties": {
+          "blink": false
+        }
+      }
+    },
+    "relay": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "item": {
+          "$ref": "#/$defs/itemName"
+        },
+        "hidden": {
+          "type": "boolean"
+        },
+        "open": {
+          "$ref": "#/$defs/pageRef"
+        },
+        "relay": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "item": {
+                  "$ref": "#/$defs/itemName"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "item"
+              ]
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "if": {
+        "required": [
+          "open"
+        ]
+      },
+      "then": {
+        "properties": {
+          "item": false,
+          "relay": {
+            "not": {
+              "const": true
+            }
+          },
+          "hidden": {
+            "not": {
+              "const": true
+            }
+          }
+        }
+      }
+    },
+    "screen": {
+      "type": "object",
+      "properties": {
+        "brightness": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100
+                },
+                "item": {
+                  "$ref": "#/$defs/itemName"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "item"
+              ]
+            }
+          ],
+          "description": "1 to 100 (%), in use, or {\"value\", \"item\"}: the item (a Dimmer or Number) kept in step with it"
+        },
+        "idle_brightness": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "item": {
+                  "$ref": "#/$defs/itemName"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "item"
+              ]
+            }
+          ],
+          "description": "0 (off) to 100 (%), idle, or {\"value\", \"item\"}: the item (a Dimmer or Number) kept in step with it"
+        },
+        "idle_after": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3600
+                },
+                "item": {
+                  "$ref": "#/$defs/itemName"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "item"
+              ]
+            }
+          ],
+          "description": "0 (never) to 3600 (seconds), or {\"value\", \"item\"}: the item (a Dimmer or Number) kept in step with it"
+        },
+        "night": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "$ref": "#/$defs/clockTime"
+            },
+            "to": {
+              "$ref": "#/$defs/clockTime"
+            },
+            "item": {
+              "$ref": "#/$defs/itemName"
+            }
+          },
+          "additionalProperties": false,
+          "oneOf": [
+            {
+              "required": [
+                "item"
+              ],
+              "properties": {
+                "from": false,
+                "to": false
+              }
+            },
+            {
+              "required": [
+                "from",
+                "to"
+              ],
+              "properties": {
+                "item": false
+              }
+            }
+          ],
+          "description": "off at night: from .. to, or while a Switch item is ON"
+        },
+        "control": {
+          "enum": [
+            "ohpanel",
+            "ewelink"
+          ],
+          "x-nspanel-pro": true,
+          "description": "NSPanel Pro only: who drives the screen, OHpanel or the eWeLink app (default: OHpanel when it is the panel's interface). The ESP32 ignores it."
+        },
+        "auto_brightness": {
+          "type": "boolean",
+          "x-nspanel-pro": true,
+          "description": "NSPanel Pro only: the brightness in use by the light sensor, between brightness_dark and brightness_bright. The ESP32 ignores it."
+        },
+        "brightness_dark": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "x-nspanel-pro": true,
+          "description": "NSPanel Pro only: the brightness in use in the dark (auto_brightness). The ESP32 ignores it."
+        },
+        "brightness_bright": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "x-nspanel-pro": true,
+          "description": "NSPanel Pro only: the brightness in use by daylight (auto_brightness). The ESP32 ignores it."
+        },
+        "wake_on_approach": {
+          "type": "boolean",
+          "x-nspanel-pro": true,
+          "description": "NSPanel Pro only: someone coming close counts as a touch (the proximity sensor). The ESP32 ignores it."
+        }
+      },
+      "additionalProperties": false
+    },
+    "sound": {
+      "type": "object",
+      "properties": {
+        "touch": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "click",
+                "tick",
+                "beep",
+                "double",
+                "triple",
+                "rising",
+                "falling",
+                "ding-dong",
+                "alarm"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,23}$"
+            }
+          ],
+          "description": "a tone, none, or the name of a melody of display.sound.melodies (that it exists is checked in code)"
+        },
+        "touch_volume": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "item": {
+                  "$ref": "#/$defs/itemName"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "item"
+              ]
+            }
+          ],
+          "description": "0 (silent) to 100 (%), or {\"value\", \"item\"}: the item (a Dimmer or Number) kept in step with it"
+        },
+        "notifications": {
+          "type": "object",
+          "properties": {
+            "info": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "none",
+                    "click",
+                    "tick",
+                    "beep",
+                    "double",
+                    "triple",
+                    "rising",
+                    "falling",
+                    "ding-dong",
+                    "alarm"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_-]{0,23}$"
+                }
+              ],
+              "description": "a tone, none, or the name of a melody of display.sound.melodies (that it exists is checked in code)"
+            },
+            "warning": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "none",
+                    "click",
+                    "tick",
+                    "beep",
+                    "double",
+                    "triple",
+                    "rising",
+                    "falling",
+                    "ding-dong",
+                    "alarm"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_-]{0,23}$"
+                }
+              ],
+              "description": "a tone, none, or the name of a melody of display.sound.melodies (that it exists is checked in code)"
+            },
+            "alert": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "none",
+                    "click",
+                    "tick",
+                    "beep",
+                    "double",
+                    "triple",
+                    "rising",
+                    "falling",
+                    "ding-dong",
+                    "alarm"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_-]{0,23}$"
+                }
+              ],
+              "description": "a tone, none, or the name of a melody of display.sound.melodies (that it exists is checked in code)"
+            }
+          },
+          "additionalProperties": false
+        },
+        "notification_volume": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "item": {
+                  "$ref": "#/$defs/itemName"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "item"
+              ]
+            }
+          ],
+          "description": "0 (silent) to 100 (%), or {\"value\", \"item\"}: the item (a Dimmer or Number) kept in step with it"
+        },
+        "play": {
+          "type": "object",
+          "properties": {
+            "item": {
+              "$ref": "#/$defs/itemName"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "item"
+          ]
+        },
+        "melodies": {
+          "type": "object",
+          "maxProperties": 8,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_-]{0,23}$",
+            "not": {
+              "enum": [
+                "none",
+                "click",
+                "tick",
+                "beep",
+                "double",
+                "triple",
+                "rising",
+                "falling",
+                "ding-dong",
+                "alarm"
+              ]
+            }
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "description": "melodies of one's own (RTTTL; that each plays is checked in code), at most 8"
+        }
+      },
+      "additionalProperties": false
+    },
+    "display": {
+      "type": "object",
+      "properties": {
+        "language": {
+          "enum": [
+            "en",
+            "de",
+            "fr",
+            "es",
+            "it",
+            "nl",
+            "pt",
+            "da",
+            "sv",
+            "nb",
+            "fi",
+            "bg",
+            "cs",
+            "el",
+            "et",
+            "ga",
+            "hr",
+            "hu",
+            "lt",
+            "lv",
+            "mt",
+            "pl",
+            "ro",
+            "sk",
+            "sl"
+          ]
+        },
+        "date_format": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "time_format": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "background": {
+          "$ref": "#/$defs/slug"
+        },
+        "theme": {
+          "type": "object",
+          "properties": {
+            "accent": {
+              "$ref": "#/$defs/themeColor"
+            },
+            "text": {
+              "$ref": "#/$defs/themeColor"
+            },
+            "dim": {
+              "$ref": "#/$defs/themeColor"
+            }
+          },
+          "additionalProperties": false
+        },
+        "texts": {
+          "type": "object",
+          "properties": {
+            "on": {
+              "type": "string",
+              "maxLength": 16
+            },
+            "off": {
+              "type": "string",
+              "maxLength": 16
+            },
+            "undefined": {
+              "type": "string",
+              "maxLength": 16
+            },
+            "never": {
+              "type": "string",
+              "maxLength": 16
+            },
+            "settings_title": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "restart": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "restart_confirm": {
+              "type": "string",
+              "maxLength": 32
+            },
+            "settings": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": {
+                "type": "string",
+                "maxLength": 32
+              }
+            },
+            "weekdays": {
+              "type": "array",
+              "minItems": 7,
+              "maxItems": 7,
+              "items": {
+                "type": "string",
+                "maxLength": 32
+              }
+            },
+            "weekdays_short": {
+              "type": "array",
+              "minItems": 7,
+              "maxItems": 7,
+              "items": {
+                "type": "string",
+                "maxLength": 32
+              }
+            },
+            "months": {
+              "type": "array",
+              "minItems": 12,
+              "maxItems": 12,
+              "items": {
+                "type": "string",
+                "maxLength": 32
+              }
+            },
+            "months_short": {
+              "type": "array",
+              "minItems": 12,
+              "maxItems": 12,
+              "items": {
+                "type": "string",
+                "maxLength": 32
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "home_after": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3600
+        },
+        "screen": {
+          "$ref": "#/$defs/screen"
+        },
+        "sound": {
+          "$ref": "#/$defs/sound"
+        },
+        "notifications": {
+          "type": "object",
+          "properties": {
+            "item": {
+              "$ref": "#/$defs/itemName"
+            },
+            "wake_and_keep_on": {
+              "enum": [
+                "info",
+                "warning",
+                "alert",
+                "never"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "item"
+          ]
+        },
+        "open_page": {
+          "type": "object",
+          "properties": {
+            "item": {
+              "$ref": "#/$defs/itemName"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "item"
+          ]
+        },
+        "current_page": {
+          "type": "object",
+          "properties": {
+            "item": {
+              "$ref": "#/$defs/itemName"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "item"
+          ]
+        },
+        "page_fade": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "cover_reveal": {
+          "enum": [
+            "dissolve",
+            "center",
+            "sharpen",
+            "wipe"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "home": {
+      "type": "object",
+      "properties": {
+        "relays": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/relay"
+              }
+            ]
+          }
+        },
+        "values": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "item": {
+                    "$ref": "#/$defs/itemName"
+                  },
+                  "icon": {
+                    "$ref": "#/$defs/icon"
+                  },
+                  "color": {
+                    "$ref": "#/$defs/color"
+                  },
+                  "format": {
+                    "$ref": "#/$defs/format"
+                  },
+                  "factor": {
+                    "$ref": "#/$defs/factor"
+                  },
+                  "decimals": {
+                    "$ref": "#/$defs/decimals"
+                  },
+                  "value_style": {
+                    "$ref": "#/$defs/valueStyle"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "item"
+                ]
+              }
+            ]
+          }
+        },
+        "indoor_temperature": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/itemRef"
+            }
+          ]
+        },
+        "outdoor_temperature": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/itemRef"
+            }
+          ]
+        },
+        "outdoor_high": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/itemRef"
+            }
+          ]
+        },
+        "outdoor_low": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/itemRef"
+            }
+          ]
+        },
+        "weather_icon": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/weatherRef"
+            }
+          ]
+        },
+        "weather_feed": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/weatherRef"
+            }
+          ]
+        },
+        "weather_page": {
+          "$ref": "#/$defs/pageRef"
+        },
+        "clock_page": {
+          "$ref": "#/$defs/pageRef"
+        },
+        "status_icons": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/statusIcon"
+              }
+            ]
+          }
+        },
+        "shortcuts": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/shortcut"
+              }
+            ]
+          }
+        },
+        "info": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "left": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "$ref": "#/$defs/leftField"
+                      }
+                    ]
+                  },
+                  "main": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "$ref": "#/$defs/field"
+                      }
+                    ]
+                  },
+                  "right": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "$ref": "#/$defs/field"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "button": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "icon": {
+          "$ref": "#/$defs/icon"
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "item": {
+          "$ref": "#/$defs/itemName"
+        },
+        "action": {
+          "enum": [
+            "toggle",
+            "command",
+            "open",
+            "none"
+          ]
+        },
+        "command": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "open": {
+          "$ref": "#/$defs/pageRef"
+        },
+        "value": {
+          "enum": [
+            "on_off",
+            "percent",
+            "none"
+          ]
+        },
+        "always_active": {
+          "type": "boolean"
+        },
+        "layout": {
+          "enum": [
+            "corner",
+            "center"
+          ]
+        },
+        "value_style": {
+          "$ref": "#/$defs/buttonStyle"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "icon"
+      ],
+      "dependentRequired": {
+        "value_style": [
+          "item"
+        ]
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "enum": [
+                  "toggle",
+                  "command"
+                ]
+              }
+            },
+            "required": [
+              "action"
+            ]
+          },
+          "then": {
+            "required": [
+              "item"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "const": "command"
+              }
+            },
+            "required": [
+              "action"
+            ]
+          },
+          "then": {
+            "required": [
+              "command"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "const": "open"
+              }
+            },
+            "required": [
+              "action"
+            ]
+          },
+          "then": {
+            "required": [
+              "open"
+            ]
+          }
+        }
+      ]
+    },
+    "row": {
+      "type": "object",
+      "properties": {
+        "item": {
+          "$ref": "#/$defs/itemName"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "icon": {
+          "$ref": "#/$defs/icon"
+        },
+        "badge": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9]{1,3}$"
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "value_color": {
+          "$ref": "#/$defs/color"
+        },
+        "value_style": {
+          "$ref": "#/$defs/valueStyle"
+        },
+        "format": {
+          "$ref": "#/$defs/format"
+        },
+        "factor": {
+          "$ref": "#/$defs/factor"
+        },
+        "wide": {
+          "type": "boolean"
+        },
+        "scroll": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "item"
+      ]
+    },
+    "feed": {
+      "type": "object",
+      "properties": {
+        "item": {
+          "$ref": "#/$defs/itemName"
+        },
+        "ask": {
+          "type": "boolean"
+        },
+        "timeout": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 120
+        },
+        "refresh": {
+          "anyOf": [
+            {
+              "const": 0
+            },
+            {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 3600
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "item"
+      ],
+      "if": {
+        "properties": {
+          "ask": {
+            "const": false
+          }
+        },
+        "required": [
+          "ask"
+        ]
+      },
+      "then": {
+        "properties": {
+          "refresh": {
+            "const": 0
+          },
+          "timeout": false
+        }
+      }
+    },
+    "day": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "day": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6
+        },
+        "icon": {
+          "$ref": "#/$defs/weatherRef"
+        },
+        "min": {
+          "$ref": "#/$defs/itemRef"
+        },
+        "max": {
+          "$ref": "#/$defs/itemRef"
+        },
+        "condition": {
+          "$ref": "#/$defs/itemRef"
+        },
+        "extras": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "icon": {
+                    "$ref": "#/$defs/icon"
+                  },
+                  "item": {
+                    "$ref": "#/$defs/itemName"
+                  },
+                  "label": {
+                    "type": "string",
+                    "maxLength": 16
+                  },
+                  "color": {
+                    "$ref": "#/$defs/color"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "icon",
+                  "item"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "day",
+        "icon"
+      ]
+    },
+    "page": {
+      "type": "object",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/slug"
+        },
+        "type": {
+          "enum": [
+            "buttons",
+            "entities",
+            "cover",
+            "light",
+            "media",
+            "weather",
+            "qr",
+            "system",
+            "media_favorites",
+            "thermostat",
+            "keypad"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "buttons"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/slug"
+              },
+              "type": true,
+              "title": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "buttons": {
+                "type": "array",
+                "maxItems": 8,
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/button"
+                    }
+                  ]
+                }
+              },
+              "group": {
+                "$ref": "#/$defs/itemName"
+              },
+              "metadata": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "icon": {
+                "$ref": "#/$defs/icon"
+              },
+              "color": {
+                "$ref": "#/$defs/color"
+              },
+              "value_style": {
+                "$ref": "#/$defs/buttonStyle"
+              },
+              "only_on": {
+                "type": "boolean"
+              }
+            },
+            "unevaluatedProperties": false,
+            "not": {
+              "required": [
+                "buttons",
+                "group"
+              ]
+            },
+            "dependentRequired": {
+              "metadata": [
+                "group"
+              ],
+              "label": [
+                "group"
+              ],
+              "icon": [
+                "group"
+              ],
+              "color": [
+                "group"
+              ],
+              "value_style": [
+                "group"
+              ],
+              "only_on": [
+                "group"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "entities"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/slug"
+              },
+              "type": true,
+              "title": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "rows": {
+                "type": "array",
+                "maxItems": 64,
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/row"
+                    }
+                  ]
+                }
+              },
+              "group": {
+                "$ref": "#/$defs/itemName"
+              },
+              "feed": {
+                "$ref": "#/$defs/feed"
+              },
+              "icon": {
+                "$ref": "#/$defs/icon"
+              },
+              "color": {
+                "$ref": "#/$defs/color"
+              },
+              "value_color": {
+                "$ref": "#/$defs/color"
+              },
+              "value_style": {
+                "$ref": "#/$defs/valueStyle"
+              },
+              "format": {
+                "$ref": "#/$defs/format"
+              },
+              "factor": {
+                "$ref": "#/$defs/factor"
+              },
+              "wide": {
+                "type": "boolean"
+              },
+              "scroll": {
+                "type": "boolean"
+              },
+              "style": {
+                "enum": [
+                  "list",
+                  "cards",
+                  "rows"
+                ]
+              },
+              "metadata": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 64
+              }
+            },
+            "unevaluatedProperties": false,
+            "oneOf": [
+              {
+                "required": [
+                  "rows"
+                ]
+              },
+              {
+                "required": [
+                  "group"
+                ]
+              },
+              {
+                "required": [
+                  "feed"
+                ]
+              }
+            ],
+            "dependentRequired": {
+              "metadata": [
+                "group"
+              ],
+              "label": [
+                "group"
+              ]
+            },
+            "allOf": [
+              {
+                "if": {
+                  "required": [
+                    "feed"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "value_style": false,
+                    "format": false,
+                    "factor": false
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "rows"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "icon": false,
+                    "value_style": false
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "cover"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/slug"
+              },
+              "type": true,
+              "title": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "icon": {
+                "$ref": "#/$defs/icon"
+              },
+              "item": {
+                "$ref": "#/$defs/itemName"
+              },
+              "group": {
+                "$ref": "#/$defs/itemName"
+              },
+              "hide_slider": {
+                "type": "boolean"
+              },
+              "commands": {
+                "type": "object",
+                "properties": {
+                  "item": {
+                    "$ref": "#/$defs/itemName"
+                  },
+                  "stop": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "open": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "close": {
+                    "type": "string",
+                    "maxLength": 32
+                  }
+                },
+                "additionalProperties": false
+              },
+              "live": {
+                "type": "boolean"
+              },
+              "style": {
+                "enum": [
+                  "shutter",
+                  "screen",
+                  "awning",
+                  "curtain",
+                  "garage",
+                  "gate"
+                ]
+              },
+              "reverse": {
+                "type": "boolean"
+              },
+              "presets": {
+                "type": "array",
+                "maxItems": 3,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "maxLength": 16
+                    },
+                    "position": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "label",
+                    "position"
+                  ]
+                }
+              },
+              "moving": {
+                "$ref": "#/$defs/itemRef"
+              },
+              "metadata": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "from": {
+                "enum": [
+                  "left",
+                  "right"
+                ]
+              }
+            },
+            "unevaluatedProperties": false,
+            "oneOf": [
+              {
+                "required": [
+                  "item"
+                ]
+              },
+              {
+                "required": [
+                  "group"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "light"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/slug"
+              },
+              "type": true,
+              "title": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "icon": {
+                "$ref": "#/$defs/icon"
+              },
+              "brightness": {
+                "$ref": "#/$defs/itemRef"
+              },
+              "color": {
+                "$ref": "#/$defs/itemRef"
+              },
+              "color_temperature": {
+                "$ref": "#/$defs/itemRef"
+              },
+              "min": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 20000
+              },
+              "max": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 20000
+              },
+              "reverse": {
+                "type": "boolean"
+              },
+              "live": {
+                "type": "boolean"
+              },
+              "unit": {
+                "enum": [
+                  "kelvin",
+                  "mired",
+                  "percent"
+                ]
+              },
+              "switch": {
+                "$ref": "#/$defs/itemRef"
+              }
+            },
+            "unevaluatedProperties": false,
+            "required": [
+              "brightness"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "media"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/slug"
+              },
+              "type": true,
+              "title": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "icon": {
+                "$ref": "#/$defs/icon"
+              },
+              "control": {
+                "$ref": "#/$defs/itemRef"
+              },
+              "mute": {
+                "$ref": "#/$defs/itemRef"
+              },
+              "volume": {
+                "$ref": "#/$defs/itemRef"
+              },
+              "track": {
+                "$ref": "#/$defs/itemRef"
+              },
+              "artist": {
+                "$ref": "#/$defs/itemRef"
+              },
+              "album": {
+                "$ref": "#/$defs/itemRef"
+              },
+              "art": {
+                "$ref": "#/$defs/itemRef"
+              },
+              "play": {
+                "$ref": "#/$defs/itemRef"
+              },
+              "uri": {
+                "$ref": "#/$defs/itemRef"
+              },
+              "favorites": {
+                "$ref": "#/$defs/pageRef"
+              },
+              "live": {
+                "type": "boolean"
+              },
+              "clock": {
+                "type": "boolean"
+              }
+            },
+            "unevaluatedProperties": false,
+            "required": [
+              "control"
+            ],
+            "dependentRequired": {
+              "favorites": [
+                "play"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "media_favorites"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/slug"
+              },
+              "type": true,
+              "title": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "stations": {
+                "type": "object",
+                "properties": {
+                  "item": {
+                    "$ref": "#/$defs/itemName"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "item"
+                ]
+              },
+              "player": {
+                "$ref": "#/$defs/pageRef"
+              }
+            },
+            "unevaluatedProperties": false,
+            "required": [
+              "stations"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "thermostat"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/slug"
+              },
+              "type": true,
+              "title": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "icon": {
+                "$ref": "#/$defs/icon"
+              },
+              "item": {
+                "$ref": "#/$defs/itemName"
+              },
+              "current": {
+                "$ref": "#/$defs/itemRef"
+              },
+              "heating": {
+                "$ref": "#/$defs/itemRef"
+              },
+              "cooling": {
+                "$ref": "#/$defs/itemRef"
+              },
+              "mode": {
+                "type": "object",
+                "properties": {
+                  "item": {
+                    "$ref": "#/$defs/itemName"
+                  },
+                  "value_style": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/lockRule"
+                    }
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "item"
+                ]
+              },
+              "modes": {
+                "type": "array",
+                "maxItems": 4,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "maxLength": 16
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 32
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "value"
+                  ]
+                }
+              },
+              "min": {
+                "type": "number",
+                "minimum": -100,
+                "maximum": 1000
+              },
+              "max": {
+                "type": "number",
+                "minimum": -100,
+                "maximum": 1000
+              },
+              "step": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 1000
+              },
+              "unit": {
+                "type": "string",
+                "maxLength": 6
+              },
+              "style": {
+                "enum": [
+                  "accent",
+                  "gradient"
+                ]
+              },
+              "curve": {
+                "enum": [
+                  0.25,
+                  0.5,
+                  0.75,
+                  1,
+                  1.5,
+                  2
+                ]
+              },
+              "switch": {
+                "type": "object",
+                "properties": {
+                  "item": {
+                    "$ref": "#/$defs/itemName"
+                  },
+                  "label": {
+                    "type": "string",
+                    "maxLength": 16
+                  },
+                  "icon": {
+                    "$ref": "#/$defs/icon"
+                  },
+                  "locked": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "item"
+                ]
+              }
+            },
+            "unevaluatedProperties": false,
+            "required": [
+              "item"
+            ],
+            "dependentRequired": {
+              "modes": [
+                "mode"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "keypad"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/slug"
+              },
+              "type": true,
+              "title": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "icon": {
+                "$ref": "#/$defs/icon"
+              },
+              "color": {
+                "$ref": "#/$defs/color"
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 32
+              },
+              "item": {
+                "$ref": "#/$defs/itemName"
+              },
+              "state": {
+                "type": "object",
+                "properties": {
+                  "item": {
+                    "$ref": "#/$defs/itemName"
+                  },
+                  "format": {
+                    "$ref": "#/$defs/format"
+                  },
+                  "factor": {
+                    "$ref": "#/$defs/factor"
+                  },
+                  "decimals": {
+                    "$ref": "#/$defs/decimals"
+                  },
+                  "icon": {
+                    "$ref": "#/$defs/icon"
+                  },
+                  "color": {
+                    "$ref": "#/$defs/color"
+                  },
+                  "value_style": {
+                    "$ref": "#/$defs/valueStyle"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "item"
+                ]
+              },
+              "result": {
+                "$ref": "#/$defs/itemRef"
+              },
+              "length": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8
+              },
+              "keys": {
+                "enum": [
+                  "digits",
+                  "phone"
+                ]
+              },
+              "buttons": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 4,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "maxLength": 16
+                    },
+                    "icon": {
+                      "$ref": "#/$defs/icon"
+                    },
+                    "action": {
+                      "enum": [
+                        "send",
+                        "toggle"
+                      ]
+                    },
+                    "item": {
+                      "$ref": "#/$defs/itemName"
+                    },
+                    "on": {
+                      "$ref": "#/$defs/onStates"
+                    },
+                    "command": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "code": {
+                      "type": "boolean"
+                    },
+                    "when": {
+                      "type": "string",
+                      "maxLength": 32
+                    },
+                    "show_when": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "label"
+                  ],
+                  "if": {
+                    "properties": {
+                      "action": {
+                        "const": "toggle"
+                      }
+                    },
+                    "required": [
+                      "action"
+                    ]
+                  },
+                  "then": {
+                    "required": [
+                      "item"
+                    ],
+                    "properties": {
+                      "command": false,
+                      "code": false,
+                      "when": false
+                    }
+                  },
+                  "else": {
+                    "properties": {
+                      "on": false
+                    }
+                  }
+                }
+              },
+              "stay": {
+                "type": "boolean"
+              }
+            },
+            "unevaluatedProperties": false,
+            "required": [
+              "buttons"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "not": {
+                    "required": [
+                      "item"
+                    ]
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "buttons": {
+                      "items": {
+                        "required": [
+                          "item"
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "not": {
+                    "required": [
+                      "state"
+                    ]
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "buttons": {
+                      "items": {
+                        "properties": {
+                          "show_when": false
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "weather"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "feed"
+                ],
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/slug"
+                  },
+                  "type": true,
+                  "title": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "feed": {
+                    "$ref": "#/$defs/weatherRef"
+                  }
+                },
+                "unevaluatedProperties": false
+              },
+              {
+                "required": [
+                  "days"
+                ],
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/slug"
+                  },
+                  "type": true,
+                  "title": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "days": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "items": {
+                      "$ref": "#/$defs/day"
+                    }
+                  }
+                },
+                "unevaluatedProperties": false
+              },
+              {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "feed"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "days"
+                      ]
+                    }
+                  ]
+                },
+                "required": [
+                  "day",
+                  "icon"
+                ],
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/slug"
+                  },
+                  "type": true,
+                  "title": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "day": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 6
+                  },
+                  "icon": {
+                    "$ref": "#/$defs/weatherRef"
+                  },
+                  "min": {
+                    "$ref": "#/$defs/itemRef"
+                  },
+                  "max": {
+                    "$ref": "#/$defs/itemRef"
+                  },
+                  "condition": {
+                    "$ref": "#/$defs/itemRef"
+                  },
+                  "extras": {
+                    "type": "array",
+                    "maxItems": 6,
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "icon": {
+                              "$ref": "#/$defs/icon"
+                            },
+                            "item": {
+                              "$ref": "#/$defs/itemName"
+                            },
+                            "label": {
+                              "type": "string",
+                              "maxLength": 16
+                            },
+                            "color": {
+                              "$ref": "#/$defs/color"
+                            }
+                          },
+                          "additionalProperties": false,
+                          "required": [
+                            "icon",
+                            "item"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                },
+                "unevaluatedProperties": false
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "qr"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/slug"
+              },
+              "type": true,
+              "title": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "caption": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  {
+                    "type": "array",
+                    "maxItems": 2,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 80
+                    }
+                  }
+                ]
+              },
+              "color": {
+                "$ref": "#/$defs/color"
+              },
+              "style": {
+                "enum": [
+                  "solid",
+                  "dots"
+                ]
+              },
+              "ecc": {
+                "enum": [
+                  "low",
+                  "medium",
+                  "quartile",
+                  "high"
+                ]
+              }
+            },
+            "unevaluatedProperties": false,
+            "required": [
+              "text"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "system"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/slug"
+              },
+              "type": true,
+              "title": {
+                "type": "string",
+                "maxLength": 64
+              }
+            },
+            "unevaluatedProperties": false
+          }
+        },
+        {
+          "if": {
+            "not": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "type": {
+                      "const": "system"
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "type": {
+                      "const": "cover"
+                    }
+                  },
+                  "required": [
+                    "item"
+                  ]
+                }
+              ]
+            }
+          },
+          "then": {
+            "required": [
+              "title"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

@@ -2,6 +2,8 @@
 import { updating } from '@/transfer'
 import { computed, onMounted } from 'vue'
 import { LANGUAGES, editDisplay, editScreen, loadPanelIfClean, panel } from '@/panel'
+import ItemField from '@/components/ItemField.vue'
+import SoundCard from '@/components/SoundCard.vue'
 
 /* The ESP32 page's Panel page: what the panel shows and how. So far its Display card, with the language. A change
    is saved from the navbar's bar (App.vue), as there. */
@@ -9,10 +11,16 @@ onMounted(() => { loadPanelIfClean() })
 
 // the screen (display.screen): driven by OHpanel as the ESP32's, or by the eWeLink app (its own settings under ewelink)
 interface EwelinkScreen { brightness: number; auto_brightness: boolean; wake_on_approach: boolean; off_after: number }
+/* a number of display.screen, as the ESP32's: plain, or {"value", "item"} with an item (a Dimmer or Number) kept in
+   step with it -- what openHAB says wins, a change here is sent to the item */
+type Linked = number | { value: number; item: string }
+type LinkedKey = 'brightness' | 'idle_brightness' | 'idle_after'
 interface Screen {
   control: 'ohpanel' | 'ewelink'; proximity: boolean; light: boolean
-  brightness: number; auto_brightness: boolean; brightness_dark: number; brightness_bright: number
-  idle_brightness: number; idle_after: number; night?: { from: string; to: string } | null
+  brightness: Linked; auto_brightness: boolean; brightness_dark: number; brightness_bright: number
+  idle_brightness: Linked; idle_after: Linked
+  // off at night by the clock, or while a Switch item is ON
+  night?: { from: string; to: string } | { item: string } | null
   wake_on_approach: boolean; ewelink?: EwelinkScreen
 }
 const screen = computed(() => panel.cfg?.display?.screen as Screen | undefined)
@@ -20,14 +28,47 @@ const NEVER = 2147483
 const OFF_AFTER: [number, string][] = [[15, '15 s'], [30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min'],
   [600, '10 min'], [1800, '30 min'], [NEVER, 'never']]
 // the ESP32's steps
-const IDLE_AFTER: [number, string][] = [[0, 'never'], [15, 'after 15 s'], [30, 'after 30 s'], [60, 'after 1 min (default)'],
-  [120, 'after 2 min'], [300, 'after 5 min'], [600, 'after 10 min']]
+const IDLE_AFTER: [number, string][] = [[0, 'never'], [15, '15 s'], [30, '30 s'], [60, '1 min (default)'],
+  [120, '2 min'], [300, '5 min'], [600, '10 min']]
 function editEwelink(key: keyof EwelinkScreen, value: unknown) {
   if (screen.value?.ewelink) editScreen('ewelink', { ...screen.value.ewelink, [key]: value })
 }
-function setNight(on: boolean) { editScreen('night', on ? { from: '23:00', to: '06:00' } : null) }
+function num(key: LinkedKey): number {
+  const raw = screen.value?.[key]
+  return typeof raw === 'object' && raw ? raw.value : raw ?? 0
+}
+function itemOf(key: LinkedKey): string {
+  const raw = screen.value?.[key]
+  return typeof raw === 'object' && raw ? raw.item ?? '' : ''
+}
+/* stored plain without an item, as {"value", "item"} with one */
+function setNum(key: LinkedKey, value: number, item = itemOf(key)) {
+  const it = item.trim()
+  editScreen(key, it ? { value, item: it } : value)
+}
+// an idle time an item set that is none of the steps stays choosable
+const idleSteps = computed(() => {
+  const v = num('idle_after')
+  return IDLE_AFTER.some(([s]) => s === v) ? IDLE_AFTER : IDLE_AFTER.concat([[v, `${v} s`]])
+})
+
+const nightMode = computed(() => {
+  const n = screen.value?.night
+  return !n ? '' : 'item' in n ? 'item' : 'time'
+})
+const nightTimes = computed(() => {
+  const n = screen.value?.night
+  return n && 'from' in n ? n : null
+})
+const nightItem = computed(() => {
+  const n = screen.value?.night
+  return n && 'item' in n ? n.item : ''
+})
+function setNight(mode: string) {
+  editScreen('night', mode === 'time' ? { from: '23:00', to: '06:00' } : mode === 'item' ? { item: '' } : null)
+}
 function editNight(key: 'from' | 'to', value: string) {
-  if (screen.value?.night) editScreen('night', { ...screen.value.night, [key]: value })
+  if (nightTimes.value) editScreen('night', { ...nightTimes.value, [key]: value })
 }
 
 const language = computed({
@@ -52,7 +93,9 @@ const language = computed({
 
     <div v-if="screen" class="card">
       <h2>Screen</h2>
-      <p class="sub">How bright the screen is and when it dims and goes off.</p>
+      <p class="sub">How bright it is in use and idle, and off at night: then a touch only wakes it. Each number
+        can be kept in step with an openHAB item (a Dimmer or Number): a change there comes here, a change here
+        goes there.</p>
       <label class="check"><input type="checkbox" role="switch" :checked="screen.control === 'ohpanel'"
         @change="editScreen('control', ($event.target as HTMLInputElement).checked ? 'ohpanel' : 'ewelink')">
         Driven by OHpanel</label>
@@ -72,10 +115,12 @@ const language = computed({
         <div v-if="!screen.auto_brightness || !screen.light" class="scrow">
           <span class="lbl">Brightness in use</span>
           <div class="slider">
-            <input type="range" min="1" max="100" :value="screen.brightness" aria-label="Brightness in use"
-              @input="editScreen('brightness', +($event.target as HTMLInputElement).value)">
-            <output>{{ screen.brightness }} %</output>
+            <input type="range" min="1" max="100" :value="num('brightness')" aria-label="Brightness in use"
+              @input="setNum('brightness', +($event.target as HTMLInputElement).value)">
+            <output>{{ num('brightness') }} %</output>
           </div>
+          <ItemField :model-value="itemOf('brightness')" types="Dimmer,Number" placeholder="openHAB item (optional)"
+            @update:model-value="setNum('brightness', num('brightness'), $event)" />
         </div>
         <template v-else>
           <div class="scrow">
@@ -98,27 +143,36 @@ const language = computed({
         <div class="scrow">
           <span class="lbl">Dimmed brightness</span>
           <div class="slider">
-            <input type="range" min="0" max="100" :value="screen.idle_brightness" aria-label="Dimmed brightness"
-              @input="editScreen('idle_brightness', +($event.target as HTMLInputElement).value)">
-            <output>{{ screen.idle_brightness === 0 ? 'off' : screen.idle_brightness + ' %' }}</output>
+            <input type="range" min="0" max="100" :value="num('idle_brightness')" aria-label="Dimmed brightness"
+              @input="setNum('idle_brightness', +($event.target as HTMLInputElement).value)">
+            <output>{{ num('idle_brightness') === 0 ? 'off' : num('idle_brightness') + ' %' }}</output>
           </div>
+          <ItemField :model-value="itemOf('idle_brightness')" types="Dimmer,Number" placeholder="openHAB item (optional)"
+            @update:model-value="setNum('idle_brightness', num('idle_brightness'), $event)" />
         </div>
-        <label>Dim after inactivity<select :value="screen.idle_after"
-          @change="editScreen('idle_after', +($event.target as HTMLSelectElement).value)">
-          <option v-for="[v, t] in IDLE_AFTER" :key="v" :value="v">{{ t }}</option>
-        </select></label>
         <div class="scrow">
-          <label>At night<select :value="screen.night ? 'time' : ''"
-            @change="setNight(($event.target as HTMLSelectElement).value === 'time')">
+          <label>Dim after inactivity<select :value="num('idle_after')"
+            @change="setNum('idle_after', +($event.target as HTMLSelectElement).value)">
+            <option v-for="[v, t] in idleSteps" :key="v" :value="v">{{ t }}</option>
+          </select></label>
+          <ItemField :model-value="itemOf('idle_after')" types="Dimmer,Number" placeholder="openHAB item (optional)"
+            @update:model-value="setNum('idle_after', num('idle_after'), $event)" />
+        </div>
+        <div class="scrow">
+          <label>Night<select :value="nightMode"
+            @change="setNight(($event.target as HTMLSelectElement).value)">
             <option value="">not off at night</option>
             <option value="time">off at night, from .. to</option>
+            <option value="item">off while an openHAB Switch is ON</option>
           </select></label>
-          <div v-if="screen.night" class="night">
-            <input type="time" :value="screen.night.from" aria-label="from"
+          <div v-if="nightTimes" class="night">
+            <input type="time" :value="nightTimes.from" aria-label="from"
               @change="editNight('from', ($event.target as HTMLInputElement).value)"> to
-            <input type="time" :value="screen.night.to" aria-label="to"
+            <input type="time" :value="nightTimes.to" aria-label="to"
               @change="editNight('to', ($event.target as HTMLInputElement).value)">
           </div>
+          <ItemField v-else-if="nightMode === 'item'" :model-value="nightItem" types="Switch"
+            placeholder="Switch item, e.g. Night" @update:model-value="editScreen('night', { item: $event.trim() })" />
         </div>
         <label v-if="screen.proximity" class="check"><input type="checkbox" role="switch" :checked="screen.wake_on_approach"
           @change="editScreen('wake_on_approach', ($event.target as HTMLInputElement).checked)">
@@ -146,6 +200,8 @@ const language = computed({
         </select></label>
       </div>
     </div>
+
+    <SoundCard v-if="panel.cfg" />
   </section>
 </template>
 

@@ -5,6 +5,8 @@
 
 #include "panel/Schema.h"
 
+#include <cJSON.h>
+
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -48,9 +50,50 @@ void expect_issue(const std::string &name, const std::string &json, const std::s
 
 std::string doc(const std::string &body) { return "{\"version\":1," + body + "}"; }
 
+/* The cases the ESP32 and the NSPanel Pro share (test/config/cases.json; the NSPanel Pro runs them against
+   docs/panel-config.schema.json): each valid one taken, each other refused with an issue at its path or below it. */
+void shared_cases() {
+  cJSON *cases = cJSON_Parse(read("test/config/cases.json").c_str());
+  if (!cJSON_IsArray(cases)) {
+    std::fprintf(stderr, "FAIL test/config/cases.json does not parse\n");
+    g_failures++;
+    return;
+  }
+  const auto under = [](const std::string &path, const std::string &at) {
+    return path == at || path.rfind(at + ".", 0) == 0 || path.rfind(at + "[", 0) == 0;
+  };
+  for (const cJSON *c = cases->child; c; c = c->next) {
+    const std::string name = cJSON_GetStringValue(cJSON_GetObjectItem(c, "name"));
+    std::string json;
+    if (const char *file = cJSON_GetStringValue(cJSON_GetObjectItem(c, "file"))) {
+      json = read(file);
+    } else {
+      char *text = cJSON_PrintUnformatted(cJSON_GetObjectItem(c, "config"));
+      json = text;
+      cJSON_free(text);
+    }
+    std::vector<panel::Issue> issues;
+    const bool valid = panel::validate(json, issues);
+    const char *at = cJSON_GetStringValue(cJSON_GetObjectItem(c, "issue"));
+    bool found = false;
+    for (const auto &i : issues)
+      found = found || (at && under(i.path, at));
+    const bool ok = cJSON_IsTrue(cJSON_GetObjectItem(c, "valid")) ? valid : !valid && found;
+    if (!ok) {
+      std::fprintf(stderr, "FAIL shared case %s: expected %s%s%s, got:\n", name.c_str(), at ? "an issue at \"" : "valid",
+                   at ? at : "", at ? "\"" : "");
+      for (const auto &i : issues)
+        std::fprintf(stderr, "    %s: %s\n", i.path.c_str(), i.message.c_str());
+      g_failures++;
+    }
+  }
+  cJSON_Delete(cases);
+}
+
 }  // namespace
 
 int main() {
+  shared_cases();
   const std::string office = read("test/host/data/office.json");
   expect_valid("office example", office);
   expect_valid("minimal", "{\"version\":1}");

@@ -76,6 +76,23 @@ export function editScreen(key: string, value: unknown) {
   panel.error = ''
 }
 
+/* display.sound changed by `change`, as the ESP32 page's editSound: what is left empty is left out */
+export function editSound(change: (so: PanelCfg) => void) {
+  if (!panel.cfg) return
+  const display = { ...(panel.cfg.display ?? {}) }
+  const so: PanelCfg = { ...(display.sound ?? {}) }
+  change(so)
+  if (so.notifications && !Object.keys(so.notifications).length) delete so.notifications
+  if (so.melodies && !Object.keys(so.melodies).length) delete so.melodies
+  if (Object.keys(so).length) display.sound = so
+  else delete display.sound
+  const cfg = { ...panel.cfg }
+  if (Object.keys(display).length) cfg.display = display
+  else delete cfg.display
+  panel.cfg = cfg
+  panel.error = ''
+}
+
 export async function savePanel() {
   if (!panel.cfg) return
   // what is sent is what counts as saved: a change made while it is on its way stays unsaved

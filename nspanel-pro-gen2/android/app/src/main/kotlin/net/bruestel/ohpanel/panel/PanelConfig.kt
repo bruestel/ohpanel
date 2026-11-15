@@ -10,6 +10,10 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import net.bruestel.ohpanel.system.PanelLocale
+import net.bruestel.ohpanel.openhab.ItemState
+import net.bruestel.ohpanel.openhab.OpenhabClient
+import net.bruestel.ohpanel.sound.SoundConfig
+import kotlinx.serialization.json.intOrNull
 import net.bruestel.ohpanel.sensor.ScreenSettings
 import net.bruestel.ohpanel.sensor.ScreenKeeper
 import java.io.File
@@ -29,10 +33,22 @@ import java.nio.file.StandardCopyOption
  * idle_brightness, idle_after, night, wake_on_approach, ...; kept here), and `ewelink` {brightness, auto_brightness,
  * wake_on_approach, off_after}: the eWeLink app's own, which live in it and Android (ScreenSettings) -- read from there,
  * set there when the eWeLink app drives (while OHpanel drives they are held, and not touched as it lets go).
+ *
+ * As the ESP32's, brightness, idle_brightness and idle_after are each a number or {"value", "item"}: the item (a
+ * Dimmer or Number) kept in step with it -- what openHAB says wins (and is kept here), a change on the page is sent
+ * to the item. night is {"from", "to"} or {"item"}: off at night while that Switch item is ON. So are display.sound's
+ * touch_volume and notification_volume ([SoundConfig]: the tones, the play item, the melodies).
  */
-class PanelConfig(private val context: Context, private val keeper: ScreenKeeper) {
+class PanelConfig(
+    private val context: Context,
+    private val keeper: ScreenKeeper,
+    private val openhab: OpenhabClient,
+    private val sound: SoundConfig,
+) {
     companion object {
         private const val TAG = "OHpanel.Panel"
+        /** the configuration's version, the ESP32's (docs/panel-config.schema.json) */
+        const val VERSION = 1
         /** the ESP32's languages (its texts: src/Texts), in its order; the first is the default */
         val LANGUAGES = listOf(
             "en", "de", "fr", "es", "it", "nl", "pt", "da", "sv", "nb", "fi", "bg", "cs", "el", "et", "ga",
@@ -44,6 +60,62 @@ class PanelConfig(private val context: Context, private val keeper: ScreenKeeper
         private val languageNow = kotlinx.coroutines.flow.MutableStateFlow(LANGUAGES[0])
         /** display.language as saved (the panel's own screen draws in it) */
         val language: kotlinx.coroutines.flow.StateFlow<String> get() = languageNow
+
+        /** display.screen's numbers that can have an item */
+        private val LINKED = listOf("brightness" to (1..100), "idle_brightness" to (0..100), "idle_after" to (0..3600))
+
+        /** {"value", "item"} of the ESP32's config as ScreenKeeper.Driven has them: the number, and <key>_item */
+        private fun flatten(sc: JsonObject): JsonObject {
+            val out = sc.toMutableMap()
+            for ((k, _) in LINKED) {
+                val v = sc[k] as? JsonObject ?: continue
+                out.remove(k)
+                v["value"]?.let { out[k] = it }
+                v["item"]?.let { out[k + "_item"] = it }
+            }
+            return JsonObject(out)
+        }
+
+        /** ScreenKeeper.Driven as the ESP32's config has it: a number with an item as {"value", "item"}, the night by
+            an item as {"item"} */
+        private fun fold(d: JsonObject): JsonObject {
+            val out = d.toMutableMap()
+            for ((k, _) in LINKED) {
+                val item = (out.remove(k + "_item") as? JsonPrimitive)?.contentOrNull.orEmpty()
+                if (item.isNotEmpty()) out[k] = buildJsonObject { d[k]?.let { put("value", it) }; put("item", item) }
+            }
+            val night = d["night"] as? JsonObject
+            val nightItem = (night?.get("item") as? JsonPrimitive)?.contentOrNull
+            if (nightItem != null) out["night"] = buildJsonObject { put("item", nightItem) }
+            return JsonObject(out)
+        }
+
+        /** a number of display.<parent> that can be kept in step with an item: its range and default */
+        private data class Linked(val parent: String, val key: String, val range: IntRange, val dflt: Int)
+        private val LINKED_ALL = listOf(
+            Linked("screen", "brightness", 1..100, 85), Linked("screen", "idle_brightness", 0..100, 60),
+            Linked("screen", "idle_after", 0..3600, 60),
+            Linked("sound", "touch_volume", 0..100, SoundConfig.TOUCH_VOLUME),
+            Linked("sound", "notification_volume", 0..100, SoundConfig.NOTIFICATION_VOLUME),
+        )
+
+        private fun partOf(config: JsonObject, parent: String) = (config["display"] as? JsonObject)?.get(parent) as? JsonObject
+
+        /** a linked number's value and item ("" none) as the config has it */
+        private fun numberIn(config: JsonObject, l: Linked): Pair<Int, String> = when (val v = partOf(config, l.parent)?.get(l.key)) {
+            is JsonObject -> ((v["value"] as? JsonPrimitive)?.intOrNull ?: l.dflt) to ((v["item"] as? JsonPrimitive)?.contentOrNull.orEmpty())
+            is JsonPrimitive -> (v.intOrNull ?: l.dflt) to ""
+            else -> l.dflt to ""
+        }
+
+        /** the config with a linked number's value set, its item kept */
+        private fun withNumber(config: JsonObject, l: Linked, value: Int): JsonObject {
+            val part = partOf(config, l.parent).orEmpty()
+            val old = part[l.key]
+            val now = if (old is JsonObject) JsonObject(old + ("value" to JsonPrimitive(value))) else JsonPrimitive(value)
+            val display = (config["display"] as? JsonObject).orEmpty() + (l.parent to JsonObject(part + (l.key to now)))
+            return JsonObject(config + ("display" to JsonObject(display)))
+        }
 
         private fun publish(config: JsonObject) {
             val code = ((config["display"] as? JsonObject)?.get("language") as? JsonPrimitive)?.contentOrNull
@@ -61,10 +133,12 @@ class PanelConfig(private val context: Context, private val keeper: ScreenKeeper
     fun get(): JsonObject = withScreen(stored())
 
     private fun stored(): JsonObject = synchronized(lock) {
-        val config = if (!file.exists()) first() else runCatching { Json.parseToJsonElement(file.readText()).jsonObject }.getOrElse {
+        val read = if (!file.exists()) first() else runCatching { Json.parseToJsonElement(file.readText()).jsonObject }.getOrElse {
             Log.e(TAG, "panel.json does not parse: left as it is until saved anew", it)
             JsonObject(emptyMap())
         }
+        // the schema's version, which a config saved before it came lacks
+        val config = if ("version" in read) read else JsonObject(mapOf("version" to JsonPrimitive(VERSION)) + read)
         publish(config)
         config
     }
@@ -74,7 +148,7 @@ class PanelConfig(private val context: Context, private val keeper: ScreenKeeper
         val sc = runCatching { (config["display"] as? JsonObject)?.get("screen") as? JsonObject }.getOrNull()
         val driven = driven(sc)
         val ewelink = runCatching { keeper.settings.read() }.getOrNull()
-        val screen = (json.encodeToJsonElement(ScreenKeeper.Driven.serializer(), driven) as JsonObject) +
+        val screen = fold(json.encodeToJsonElement(ScreenKeeper.Driven.serializer(), driven) as JsonObject) +
             ("control" to JsonPrimitive(keeper.control())) +
             ("proximity" to JsonPrimitive(keeper.hasProximity)) +
             ("light" to JsonPrimitive(keeper.hasLight)) +
@@ -84,35 +158,90 @@ class PanelConfig(private val context: Context, private val keeper: ScreenKeeper
     }
 
     private fun driven(sc: JsonObject?): ScreenKeeper.Driven =
-        sc?.let { runCatching { lenient.decodeFromJsonElement(ScreenKeeper.Driven.serializer(), it) }.getOrNull() } ?: ScreenKeeper.Driven()
+        sc?.let { runCatching { lenient.decodeFromJsonElement(ScreenKeeper.Driven.serializer(), flatten(it)) }.getOrNull() } ?: ScreenKeeper.Driven()
 
-    /** At the start: OHpanel's screen settings to the keeper. */
+    private fun screenOf(config: JsonObject) = (config["display"] as? JsonObject)?.get("screen") as? JsonObject
+    private fun controlOf(sc: JsonObject?) = (sc?.get("control") as? JsonPrimitive)?.contentOrNull
+
+    /** At the start: OHpanel's screen settings to the keeper, the sound's to it, their items followed. */
     fun applyScreen() {
-        val sc = (stored()["display"] as? JsonObject)?.get("screen") as? JsonObject
-        keeper.configure(sc?.get("control")?.let { (it as? JsonPrimitive)?.content }, driven(sc))
+        keeper.stateOf = { openhab.state(it)?.state }
+        openhab.listen { item, st -> runCatching { itemChanged(item, st) }.onFailure { Log.w(TAG, "item $item", it) } }
+        val config = stored()
+        val sc = screenOf(config)
+        keeper.configure(controlOf(sc), driven(sc))
+        sound.configure(partOf(config, "sound"))
+        follow(config)
+    }
+
+    /** the items the config names (screen, sound): subscribed */
+    private fun follow(config: JsonObject) {
+        val items = driven(screenOf(config)).items() + LINKED_ALL.map { numberIn(config, it).second } + sound.items()
+        openhab.want("panel", items.filter { it.isNotEmpty() })
+    }
+
+    /** The number of an item's state for a screen number: null while it has none (NULL, UNDEF, not a number). */
+    private fun numberOf(st: ItemState?): Int? = st?.takeIf { !it.undefined }?.numeric?.let { Math.round(it).toInt() }
+
+    /**
+     * An item changed in openHAB: a linked number takes its number (openHAB wins) and keeps it in the config, as the
+     * ESP32's Engine::screen_item; the night's Switch looked at; the play item plays.
+     */
+    private fun itemChanged(item: String, st: ItemState) {
+        val night = synchronized(lock) {
+            var config = stored()
+            val v = numberOf(st)
+            val changed = mutableSetOf<String>()
+            if (v != null) for (l in LINKED_ALL) {
+                val (now, it) = numberIn(config, l)
+                if (it != item) continue
+                val to = v.coerceIn(l.range)
+                if (to != now) { config = withNumber(config, l, to); changed += l.parent; Log.i(TAG, "display.${l.parent}.${l.key} = $to from $item") }
+            }
+            if (changed.isNotEmpty()) {
+                write(config)
+                if ("screen" in changed) screenOf(config).let { keeper.configure(controlOf(it), driven(it), asUse = false) }
+            }
+            driven(screenOf(config)).night?.item == item
+        }
+        if (night) keeper.nightChanged()
+        sound.itemChanged(item, st)
+    }
+
+    /**
+     * Saved from the page, as the ESP32's Engine::screen_config: a number with the same item as before that was
+     * changed here is sent to the item; else what openHAB says wins.
+     */
+    private fun linked(before: JsonObject, given: JsonObject): JsonObject {
+        var out = given
+        for (l in LINKED_ALL) {
+            val (value, item) = numberIn(given, l)
+            if (item.isEmpty()) continue
+            val (was, wasItem) = numberIn(before, l)
+            val known = numberOf(openhab.state(item))?.coerceIn(l.range)
+            if (item == wasItem && value != was) {
+                if (known != value) openhab.command(item, value.toString())
+            } else if (known != null && known != value) out = withNumber(out, l, known)
+        }
+        return out
     }
 
     /** Saves it as given; null when done, else why not. */
-    fun set(config: JsonObject): String? {
-        problem(config)?.let { return it }
+    fun set(given: JsonObject): String? {
+        problem(given)?.let { return it }
+        val config = runCatching { linked(stored(), given) }.getOrElse { given }
         // display.screen: OHpanel's settings kept here, the eWeLink app's own set where they live when it drives
         val display = config["display"] as? JsonObject
         var rest = config
         (display?.get("screen") as? JsonObject)?.let { sc ->
             val control = (sc["control"] as? JsonPrimitive)?.content ?: keeper.control()
             if (control != ScreenKeeper.OHPANEL && control != ScreenKeeper.EWELINK) return "display.screen.control: ohpanel or ewelink"
-            val driven = runCatching { lenient.decodeFromJsonElement(ScreenKeeper.Driven.serializer(), sc) }.getOrNull()
-                ?: return "display.screen: brightness, idle_brightness, idle_after, night {from, to}, wake_on_approach"
-            driven.night?.let { n ->
-                val ok = listOf(n.from, n.to).all { t -> Regex("^([01]\\d|2[0-3]):[0-5]\\d$").matches(t) }
-                if (!ok) return "display.screen.night: from and to as HH:MM"
-            }
-            if (driven.brightness !in 1..100 || driven.idleBrightness !in 0..100 || driven.idleAfter < 0 ||
-                driven.brightnessDark !in 1..100 || driven.brightnessBright !in 1..100)
-                return "display.screen: brightness, brightness_dark, brightness_bright 1..100, idle_brightness 0..100, idle_after from 0"
+            // checked by the schema already
+            val driven = runCatching { lenient.decodeFromJsonElement(ScreenKeeper.Driven.serializer(), flatten(JsonObject(sc - setOf("proximity", "light", "ewelink", "control")))) }.getOrNull()
+                ?: return "display.screen: not as the schema has it"
             // kept: OHpanel's settings, and the choice only when it is not the default
             val chosen = control.takeIf { it != keeper.defaultControl() }
-            val keep = (json.encodeToJsonElement(ScreenKeeper.Driven.serializer(), driven) as JsonObject) +
+            val keep = fold(json.encodeToJsonElement(ScreenKeeper.Driven.serializer(), driven) as JsonObject) +
                 (if (chosen != null) mapOf("control" to JsonPrimitive(chosen)) else emptyMap())
             rest = JsonObject(config + ("display" to JsonObject(display + ("screen" to JsonObject(keep)))))
             // the keeper first: letting go before the eWeLink app's own are set (it would set its brightness after)
@@ -127,19 +256,27 @@ class PanelConfig(private val context: Context, private val keeper: ScreenKeeper
             }
         }
         return runCatching { synchronized(lock) { write(rest) } }.fold(
-            { Log.i(TAG, "saved: ${config.keys}"); null },
+            { Log.i(TAG, "saved: ${config.keys}"); follow(rest); null },
             { Log.e(TAG, "saving", it); "saving failed: ${it.message}" },
         )
     }
 
-    private fun problem(config: JsonObject): String? {
-        val display = config["display"] ?: return null
-        val d = runCatching { display.jsonObject }.getOrNull() ?: return "display: an object"
-        val lang = d["language"] ?: return null
-        val code = (lang as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return "display.language: a string"
-        if (code !in LANGUAGES) return "display.language: one of ${LANGUAGES.joinToString(", ")}"
-        return null
+    /**
+     * As the ESP32 takes it: checked against docs/panel-config.schema.json and what a schema cannot say
+     * ([ConfigSchema]) -- what the page sends beside the config left out (display.screen's proximity and light, which
+     * it shows; ewelink, the eWeLink app's own settings, set where they live). The first issues, or null.
+     */
+    private fun problem(given: JsonObject): String? {
+        val display = given["display"] as? JsonObject
+        val screen = display?.get("screen") as? JsonObject
+        val config = if (screen == null) given else JsonObject(given + ("display" to JsonObject(display +
+            ("screen" to JsonObject(screen - setOf("proximity", "light", "ewelink"))))))
+        val issues = runCatching { schema.validate(config) }.getOrElse { return "checking failed: ${it.message}" }
+        if (issues.isEmpty()) return null
+        return issues.take(5).joinToString("; ") + if (issues.size > 5) " (and ${issues.size - 5} more)" else ""
     }
+
+    private val schema by lazy { ConfigSchema(context.assets.open("panel-config.schema.json").bufferedReader().readText()) }
 
     /**
      * The first start: the eWeLink app's language, if OHpanel has it; written, so it stays OHpanel's own. Its
@@ -151,6 +288,7 @@ class PanelConfig(private val context: Context, private val keeper: ScreenKeeper
             ?.let { if (it == "no" || it == "nn") "nb" else it }
             ?.takeIf { it in LANGUAGES && it != "en" }
         val config = buildJsonObject {
+            put("version", VERSION)
             if (lang != null) put("display", buildJsonObject { put("language", lang) })
         }
         if (locale == null) return config
@@ -168,5 +306,6 @@ class PanelConfig(private val context: Context, private val keeper: ScreenKeeper
         }
         Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         publish(config)
+        sound.configure(partOf(config, "sound"))
     }
 }

@@ -29,6 +29,8 @@ import net.bruestel.ohpanel.relay.RelayModes
 import net.bruestel.ohpanel.sensor.PanelSensors
 import net.bruestel.ohpanel.openhab.Openhab
 import net.bruestel.ohpanel.openhab.OpenhabClient
+import net.bruestel.ohpanel.openhab.ItemList
+import net.bruestel.ohpanel.sound.SoundConfig
 import net.bruestel.ohpanel.openhab.OpenhabConfig
 import net.bruestel.ohpanel.sensor.ScreenSettings
 import net.bruestel.ohpanel.sensor.ScreenKeeper
@@ -76,12 +78,14 @@ class WebService : Service() {
             val openhabClient = OpenhabClient(openhabConfig, scope).also { it.start() }
             // the screen, driven by OHpanel as the ESP32's (when OHpanel is the interface, or so chosen)
             val keeper = ScreenKeeper(applicationContext, scope, ScreenSettings(applicationContext, bus), sensors, mode)
-            val panel = PanelConfig(applicationContext, keeper).also { it.applyScreen() }
+            // the tones (display.sound): the speaker as the ESP32's buzzer
+            val sound = SoundConfig(openhabClient)
+            val panel = PanelConfig(applicationContext, keeper, openhabClient, sound).also { it.applyScreen() }
             keeper.start()
             // the relays, followed and switched through the eWeLink app
             val relays = Relays(scope, bus).also { it.start() }
             val web = WebServer(applicationContext, info, device, adb, Apps(applicationContext), Tls(applicationContext), WebAuth(applicationContext), setup, startScreen, panel, relays, RelayModes(applicationContext, relays.count),
-                sensors, openhabConfig, openhab, openhabClient) {
+                sensors, openhabConfig, openhab, openhabClient, ItemList(openhabConfig), sound) {
                 announcer.refresh()
                 server?.checkTls()   // the new name into the certificate
             }

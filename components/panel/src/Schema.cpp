@@ -261,7 +261,17 @@ class Validator {
   void screen_settings(const cJSON *s, const std::string &path) {
     if (!object(s, path))
       return;
-    allowed(s, path, {"brightness", "idle_brightness", "idle_after", "night"});
+    // the NSPanel Pro's own (docs/panel-config.schema.json, "x-nspanel-pro"): taken, so a configuration of one panel
+    // goes to the other, and ignored here -- who drives the screen, the brightness by the light sensor, the proximity
+    allowed(s, path, {"brightness", "idle_brightness", "idle_after", "night", "control", "auto_brightness",
+                      "brightness_dark", "brightness_bright", "wake_on_approach"});
+    one_of(s, "control", path, {"ohpanel", "ewelink"});
+    boolean(s, "auto_brightness", path);
+    boolean(s, "wake_on_approach", path);
+    for (const char *k : {"brightness_dark", "brightness_bright"})
+      if (const cJSON *v = cJSON_GetObjectItem(s, k);
+          v && (!cJSON_IsNumber(v) || v->valuedouble != v->valueint || v->valueint < 1 || v->valueint > 100))
+        fail(member(path, k), "must be 1 to 100 (%)");
     screen_number(s, "brightness", path, 1, 100, "1 to 100 (%)");
     screen_number(s, "idle_brightness", path, 0, 100, "0 (off) to 100 (%)");
     screen_number(s, "idle_after", path, 0, 3600, "0 (never) to 3600 (seconds)");

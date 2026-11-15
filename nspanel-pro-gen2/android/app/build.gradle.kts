@@ -125,6 +125,8 @@ dependencies {
     implementation(libs.jmdns)
     implementation(libs.paho.mqttv5)
     implementation(libs.okhttp)
+    // the panel config checked against docs/panel-config.schema.json, the one the ESP32 has too
+    implementation(libs.jsonschema)
     testImplementation(libs.junit)
 }
 
@@ -164,6 +166,27 @@ val buildWeb = tasks.register<BuildWeb>("buildWeb") {
     outputDir.set(layout.buildDirectory.dir("generated/web"))
 }
 
+/* The panel config's schema (docs/panel-config.schema.json, the one the ESP32's configuration follows too) goes into
+   the APK's assets as it is: the panel checks a config against it (panel/ConfigSchema.kt). */
+abstract class CopySchema : DefaultTask() {
+    @get:InputFile
+    abstract val schema: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        schema.get().asFile.copyTo(outputDir.get().asFile.resolve("panel-config.schema.json"), overwrite = true)
+    }
+}
+
+val copySchema = tasks.register<CopySchema>("copySchema") {
+    schema.set(rootProject.layout.projectDirectory.file("../../docs/panel-config.schema.json"))
+    outputDir.set(layout.buildDirectory.dir("generated/schema"))
+}
+
 extensions.getByType<ApplicationAndroidComponentsExtension>().onVariants { variant ->
     variant.sources.assets?.addGeneratedSourceDirectory(buildWeb, BuildWeb::outputDir)
+    variant.sources.assets?.addGeneratedSourceDirectory(copySchema, CopySchema::outputDir)
 }

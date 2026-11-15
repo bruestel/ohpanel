@@ -35,6 +35,41 @@ written can be set as well, see [Formatting values](#formatting-values).
   `swipe` refer to.
 - Strings shown on the display are cut to what the display field holds.
 
+## Schema
+
+[`panel-config.schema.json`](panel-config.schema.json) (JSON Schema 2020-12) describes the configuration for both
+panels, the ESP32 NSPanel and the NSPanel Pro: a configuration of one can be taken to the other. An editor that
+knows JSON Schema (VS Code, for one) completes and checks a file with it. The ESP32 checks a configuration with
+its own code (`components/panel/src/Schema.cpp`: a schema validator would not fit the panel); the NSPanel Pro
+checks it against the schema itself. What a schema cannot say both check in code: a page that is opened exists,
+each page id once (not `settings`; `info` only for the info page), the swipe row's page types, a rule without a
+condition last, a thermostat's `max` above its `min`, each melody plays, a tone names a melody that exists.
+
+The cases in [`test/config/cases.json`](../test/config/cases.json) run on both (`test/host/schema_test.cpp` and the
+NSPanel Pro's `ConfigSchemaTest`): each valid one taken, each other refused with an issue at its path. A change to
+the configuration goes to the schema, to `Schema.cpp` and into a case, so the two do not drift apart.
+
+## NSPanel Pro
+
+The NSPanel Pro takes the same configuration. Where it can do more or does it otherwise:
+
+| Member | |
+|---|---|
+| `display.screen.control` | `"ohpanel"` or `"ewelink"`: who drives the screen, OHpanel or the eWeLink app; by default OHpanel when it is the panel's interface |
+| `display.screen.auto_brightness` | the brightness in use by the light sensor, between `brightness_dark` (1 to 100, default 20) and `brightness_bright` (1 to 100, default 100) instead of `brightness` |
+| `display.screen.wake_on_approach` | someone coming close counts as a touch (the proximity sensor; default `true`) |
+
+These are marked `"x-nspanel-pro"` in the schema; the ESP32 takes them and ignores them.
+
+- **Sound:** the speaker instead of the buzzer. The tones and melodies are the same, as sine tones; the volume
+  is the panel's own, played as media, whose volume is at its top.
+- **So far** the NSPanel Pro uses `display.language`, `display.screen` and `display.sound` (the play item and the
+  web interface's ▶; the touch's and the notifications' tones once its own screen has them). The rest -- `home`,
+  `pages`, `swipe`, `display.notifications` and the others -- it takes and keeps, but does not show yet.
+- Its web interface reads `display.screen` with `proximity` and `light` (which sensors the panel has) and
+  `ewelink` (the eWeLink app's own screen settings, which live there): they are not part of the configuration
+  and are not kept.
+
 ## Top level
 
 | Member | Type | |

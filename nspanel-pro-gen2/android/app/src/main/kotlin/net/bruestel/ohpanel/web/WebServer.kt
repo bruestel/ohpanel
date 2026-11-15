@@ -69,6 +69,8 @@ import net.bruestel.ohpanel.openhab.Openhab
 import net.bruestel.ohpanel.openhab.OpenhabClient
 import net.bruestel.ohpanel.openhab.OpenhabConfig
 import net.bruestel.ohpanel.openhab.ItemState
+import net.bruestel.ohpanel.openhab.ItemList
+import net.bruestel.ohpanel.sound.SoundConfig
 import net.bruestel.ohpanel.system.Power
 import net.bruestel.ohpanel.system.Service
 import net.bruestel.ohpanel.system.Services
@@ -101,6 +103,8 @@ class WebServer(
     private val openhabConfig: OpenhabConfig,
     private val openhab: Openhab,
     private val openhabClient: OpenhabClient,
+    private val itemList: ItemList,
+    private val sound: SoundConfig,
     private val onNameChanged: () -> Unit,
 ) {
     /** an update being received or installed (POST /api/v1/ota): one at a time */
@@ -279,9 +283,24 @@ class WebServer(
                         put("servers", json.encodeToJsonElement(ListSerializer(Openhab.Found.serializer()), found))
                     })
                 }
-                /* openHAB's items: what is subscribed and the states that came; {"items": [...]} sets what the web
-                   interface (or a script) follows -- kept until OHpanel restarts --; a command or a state update */
+                /* openHAB's items for an item field, as the ESP32's: ?q=<words>&type=<types>&offset=<n>&refresh=1 --
+                   {"matches", "items": [{name, label, type}]} (50 at a time); 502 with the error when openHAB did not
+                   answer */
                 get("/api/v1/openhab/items") {
+                    val p = call.request.queryParameters
+                    val r = withContext(Dispatchers.IO) {
+                        itemList.search(p["q"].orEmpty(), p["type"].orEmpty(), p["offset"]?.toIntOrNull() ?: 0, p["refresh"] == "1")
+                    }
+                    r.fold({ f ->
+                        call.respond(buildJsonObject {
+                            put("matches", f.matches)
+                            put("items", json.encodeToJsonElement(ListSerializer(ItemList.Info.serializer()), f.items))
+                        })
+                    }, { call.respond(HttpStatusCode.BadGateway, buildJsonObject { put("error", it.message ?: "openHAB failed") }) })
+                }
+                /* the items subscribed and the states that came; POST /api/v1/openhab/items {"items": [...]} sets what
+                   the web interface (or a script) follows -- kept until OHpanel restarts --; a command or a state update */
+                get("/api/v1/openhab/states") {
                     val states = openhabClient.states()
                     call.respond(buildJsonObject {
                         put("subscribed", JsonArray(openhabClient.subscribedItems().map { JsonPrimitive(it) }))
@@ -310,6 +329,17 @@ class WebServer(
                         return@post call.respond(HttpStatusCode.BadRequest, fail("needs an item and a command or a state"))
                     val queued = if (command != null) openhabClient.command(item, command) else openhabClient.update(item, state!!)
                     if (!queued) return@post call.respond(HttpStatusCode.ServiceUnavailable, fail("too many requests waiting"))
+                    call.respond(buildJsonObject { put("ok", true) })
+                }
+                /* A tone on the panel, as the ESP32's: {"tone": a tone's name, an own melody's or a melody (RTTTL),
+                   "none" stops what plays; "volume": 1 to 100} -- the web interface's ▶ */
+                post("/api/v1/sound") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val b = body(call)
+                    val tone = (b?.get("tone") as? JsonPrimitive)?.contentOrNull.orEmpty()
+                    val volume = (b?.get("volume") as? JsonPrimitive)?.intOrNull ?: 50
+                    if (volume !in 1..100) return@post call.respond(HttpStatusCode.BadRequest, fail("volume: 1 to 100"))
+                    sound.play(tone, volume)?.let { return@post call.respond(HttpStatusCode.BadRequest, fail(it)) }
                     call.respond(buildJsonObject { put("ok", true) })
                 }
                 /* The services beside OHpanel, for the status page */
