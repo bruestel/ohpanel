@@ -130,11 +130,11 @@ p.sub{font-size:13px;color:var(--dim)}
 .stat span{order:-1;font-size:14px;color:var(--fg);flex:none}
 .stat b{font-weight:400;color:var(--dim);text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 
-button.b,a.b{appearance:none;height:2rem;padding:0 .9rem;font-size:14px;font-weight:600;cursor:pointer;
+button.b,a.b,label.b{appearance:none;height:2rem;padding:0 .9rem;font-size:14px;font-weight:600;cursor:pointer;
          color:#fff;background:var(--theme-shade);border:1px solid var(--theme-shade);border-radius:6px}
-button.b:hover,a.b:hover{background:var(--theme);border-color:var(--theme)}
-button.b.sec,a.b.sec{color:var(--theme);background:transparent;border-color:var(--theme)}
-button.b.sec:hover,a.b.sec:hover{background:color-mix(in srgb,var(--theme) 10%,transparent)}
+button.b:hover,a.b:hover,label.b:hover{background:var(--theme);border-color:var(--theme)}
+button.b.sec,a.b.sec,label.b.sec{color:var(--theme);background:transparent;border-color:var(--theme)}
+button.b.sec:hover,a.b.sec:hover,label.b.sec:hover{background:color-mix(in srgb,var(--theme) 10%,transparent)}
 button.b.danger{background:var(--err);border-color:var(--err);color:#fff}
 /* "Docs" beside a card's title (DocLink), as the ESP32 page has it */
 .doclink{float:right;font-size:12px;font-weight:400;color:var(--theme);text-decoration:none;margin-left:.5rem}

@@ -82,6 +82,13 @@ import androidx.compose.ui.graphics.lerp
 import net.bruestel.ohpanel.openhab.OpenhabClient
 import net.bruestel.ohpanel.panel.PanelConfig
 import net.bruestel.ohpanel.ui.BootTexts
+import net.bruestel.ohpanel.ui.VoiceTexts
+import net.bruestel.ohpanel.voice.VoiceAssistant
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.style.TextAlign
 
 private val Orange = Color(0xFFE64A19)
 
@@ -112,6 +119,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         OhpanelApp.startWebService(this)
+        VoiceAssistant.load(this)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Orange), typography = UbuntuTypography) {
                 Screen()
@@ -148,10 +156,65 @@ private fun Screen() {
     }
 }
 
-/** Home: empty for now. */
+/**
+ * Home: for now only what the voice assistant does -- what was said and its answer (each as text only when set: show_transcript, show_text), "listening" while it listens (the
+ * question it asked back above it); its glow (VoiceGlow) shows it over any app. A tap while it answers stops it.
+ */
 @Composable
 private fun Home() {
-    Box(Modifier.fillMaxSize().background(Color.Black))
+    val enabled by VoiceAssistant.enabled.collectAsState()
+    val state by VoiceAssistant.state.collectAsState()
+    // the answers as text, what was understood: each only when set (show_text, show_transcript)
+    val showText by VoiceAssistant.showText.collectAsState()
+    val showTranscript by VoiceAssistant.showTranscript.collectAsState()
+    val showStatus by VoiceAssistant.showStatus.collectAsState()
+    val language by PanelConfig.language.collectAsState()
+    val t = VoiceTexts.of(language)
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (!enabled) return@Box
+        val (upper, lower) = when (val s = state) {
+            is VoiceAssistant.State.Idle -> "" to ""
+            is VoiceAssistant.State.Listening -> (if (showText) s.prompt ?: "" else "") to (if (showStatus) t.listening else "")
+            is VoiceAssistant.State.Thinking -> (if (showTranscript) s.transcript ?: "" else "") to (if (showStatus) t.thinking else "")
+            is VoiceAssistant.State.Speaking -> (if (showTranscript) s.transcript else "") to (if (showText) s.reply else "")
+            is VoiceAssistant.State.Told -> "" to when (s.notice) {
+                VoiceAssistant.Notice.NOTHING_HEARD -> t.nothingHeard
+                VoiceAssistant.Notice.MIC_BUSY -> t.micBusy
+                VoiceAssistant.Notice.MIC_FAILED -> t.micFailed
+                VoiceAssistant.Notice.SERVER_UNREACHABLE -> t.serverUnreachable
+                VoiceAssistant.Notice.SERVER_FAILED -> t.serverFailed
+            }
+        }
+        val asked = showText && (state as? VoiceAssistant.State.Listening)?.prompt != null
+        // the genie on the screen: the text below him
+        val genie by net.bruestel.ohpanel.voice.VoiceGlow.genieShown.collectAsState()
+        Column(
+            Modifier.align(if (genie) Alignment.BottomCenter else Alignment.Center).fillMaxWidth()
+                .padding(start = 32.dp, end = 32.dp, bottom = if (genie) 26.dp else 0.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // the character answering, small above (the genie)
+            val persona = (state as? VoiceAssistant.State.Speaking)?.persona.orEmpty().takeIf { showText }.orEmpty()
+            if (persona.isNotEmpty()) {
+                Text(persona, color = Orange, fontSize = 13.sp, letterSpacing = 1.5.sp)
+                Spacer(Modifier.height(6.dp))
+            }
+            // the question asked back as large as an answer: its choices are to be read
+            Text(upper, color = if (asked) Color.White else Dim, fontSize = if (asked) 21.sp else 16.sp,
+                maxLines = if (asked) 4 else 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(if (asked) 14.dp else 6.dp))
+            val failed = (state as? VoiceAssistant.State.Told)?.notice.let { it != null && it != VoiceAssistant.Notice.NOTHING_HEARD }
+            Text(lower, color = if (failed) Err else if (asked) Dim else Color.White, fontSize = if (asked) 16.sp else 21.sp,
+                maxLines = 4, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            // an answer in another language than the display's: which one, small ("EN")
+            val spoken = (state as? VoiceAssistant.State.Speaking)?.language.orEmpty()
+            if (showText && spoken.isNotEmpty() && !spoken.equals(language.substringBefore('-').substringBefore('_'), ignoreCase = true)) {
+                Spacer(Modifier.height(10.dp))
+                Text(spoken.uppercase(), color = Dim, fontSize = 13.sp, letterSpacing = 1.5.sp,
+                    modifier = Modifier.border(1.dp, Dim, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
+            }
+        }
+    }
 }
 
 /**

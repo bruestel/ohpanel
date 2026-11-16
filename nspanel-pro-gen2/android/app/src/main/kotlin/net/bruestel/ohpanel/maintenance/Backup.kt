@@ -22,6 +22,8 @@ import net.bruestel.ohpanel.system.PanelMode
 import net.bruestel.ohpanel.system.PanelSetup
 import net.bruestel.ohpanel.sensor.ScreenSettings
 import net.bruestel.ohpanel.tls.Tls
+import net.bruestel.ohpanel.voice.OhpanelVoice
+import net.bruestel.ohpanel.voice.VoiceAssistant
 import java.util.TimeZone
 
 /**
@@ -86,6 +88,8 @@ class Backup(
             put("back", mode.back)
             put("start_screen", mode.startScreen)
             putJsonObject("adb") { put("enabled", adb.wanted); put("port", adb.port) }
+            // the voice assistant: its provider and its settings
+            put("voice", VoiceAssistant.configJson(context))
         }
         if (withPanel) put("panel", panel.saved())
     }
@@ -132,6 +136,12 @@ class Backup(
         if (back != null && back !in PanelMode.BACKS) return Restored.Refused("nspanel_pro.back: ohpanel, ewelink or none")
         val adbPort = (obj(pro?.get("adb"))?.get("port") as? JsonPrimitive)?.intOrNull
         if (adbPort != null) adb.portProblem(adbPort)?.let { return Restored.Refused("nspanel_pro.adb.port: $it") }
+        val voice = obj(pro?.get("voice"))
+        val voiceServer = str(voice?.get("server"))
+        val voiceVolume = (voice?.get("volume") as? JsonPrimitive)?.intOrNull
+        // a backup from before there was a choice: a server set is one's own voice server
+        val voiceProvider = voice?.let { str(it["provider"]) ?: if (!voiceServer.isNullOrBlank()) OhpanelVoice.id else "" }
+        VoiceAssistant.problem(voiceProvider, voiceServer, voiceVolume, str(voice?.get("context")))?.let { return Restored.Refused("nspanel_pro.voice.$it") }
 
         // the panel configuration first: its own check may still say no, and nothing has changed yet
         val p = obj(b["panel"])
@@ -156,6 +166,19 @@ class Backup(
         }
         if (m != null) mode.save(m, back, (pro?.get("start_screen") as? JsonPrimitive)?.booleanOrNull)
         obj(pro?.get("adb"))?.let { d -> adb.set((d["enabled"] as? JsonPrimitive)?.booleanOrNull, adbPort) }
+        if (voice != null) VoiceAssistant.setConfig(context, voiceProvider, voiceServer, str(voice["room"]), voiceVolume, str(voice["context"]),
+            str(voice["voice"]), str(voice["speaker"]), str(voice["wake_word"]), str(voice["wake_sensitivity"]),
+            str(voice["glow_effect"]), str(voice["glow_color"]),
+            (voice["glow_state_colors"] as? JsonPrimitive)?.booleanOrNull, (voice["glow_dim"] as? JsonPrimitive)?.booleanOrNull,
+            str(voice["voices"]), str(voice["persona"]), str(voice["server_ca"]), str(voice["tls_verify"]),
+            str(voice["timer_sound"]), (voice["timer_volume"] as? JsonPrimitive)?.intOrNull,
+            (voice["timer_rising"] as? JsonPrimitive)?.booleanOrNull, (voice["show_text"] as? JsonPrimitive)?.booleanOrNull,
+            str(voice["glow_thinking_color"]), str(voice["glow_speaking_color"]),
+            (voice["show_transcript"] as? JsonPrimitive)?.booleanOrNull, str(voice["say_item"]),
+            (voice["show_status"] as? JsonPrimitive)?.booleanOrNull,
+            str(voice["heard_tone"]), str(voice["wait_tone"]),
+            (voice["timer_ring_max"] as? JsonPrimitive)?.intOrNull)
+            ?.let { skipped += "the voice assistant ($it)" }
 
         // what only the ESP32 has
         if (str(obj(b["wifi"])?.get("ssid")).orEmpty().isNotEmpty())
@@ -185,6 +208,7 @@ class Backup(
         ok = openhab.reset() && ok
         ok = device.reset() && ok
         ok = panel.reset() && ok   // the screen let go too
+        ok = VoiceAssistant.reset(context) && ok
         runCatching { tls.clearServer() }.onFailure { ok = false }
         if (!ok) problems += "not all of OHpanel's settings could be erased"
         if (android) {

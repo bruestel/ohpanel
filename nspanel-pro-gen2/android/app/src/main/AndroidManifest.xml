@@ -11,6 +11,11 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- the microphone: the voice assistant's talk button (voice/VoiceAssistant) and a test recording
+         (voice/MicRecorder); granted by root -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- the voice assistant's glow over whatever app is in front (VoiceGlow): granted as root -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!-- the apps with a launcher entry, for Settings → Android (package visibility) -->
     <queries>

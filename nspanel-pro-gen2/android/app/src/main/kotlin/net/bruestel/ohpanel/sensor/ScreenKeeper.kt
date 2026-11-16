@@ -137,6 +137,15 @@ class ScreenKeeper(
 
     private fun use() { lastUse = System.currentTimeMillis(); kick.trySend(Unit) }
 
+    /**
+     * The voice assistant started (the wake word, the web page): as a touch where OHpanel drives the screen; else
+     * the screen at least on, the eWeLink app dimming it as it does.
+     */
+    fun voiceStarted() {
+        if (active) use()
+        else if (!pm.isInteractive) Root.run("input keyevent KEYCODE_WAKEUP")
+    }
+
     fun start() {
         scope.launch(Dispatchers.IO) { runCatching { settings.allowWriting() } }
         scope.launch(Dispatchers.IO) { while (true) { runCatching { followTouch() }.onFailure { Log.w(TAG, "touch", it) }; delay(5000) } }
@@ -184,7 +193,11 @@ class ScreenKeeper(
             while (true) {
                 if (input.read(buf) < 0) break
                 val now = System.currentTimeMillis()
-                if (now - last > 150) { last = now; use() }   // a touch is many events
+                if (now - last > 150) {   // a touch is many events
+                    last = now
+                    use()
+                    net.bruestel.ohpanel.voice.VoiceAssistant.touched()
+                }
             }
         } finally { p.destroy() }
     }

@@ -20,6 +20,7 @@ import io.ktor.server.response.respondBytes
 import io.ktor.server.request.header
 import io.ktor.server.request.receiveText
 import io.ktor.server.routing.RoutingCall
+import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
@@ -52,6 +53,9 @@ import kotlinx.coroutines.withContext
 import net.bruestel.ohpanel.system.Root
 import net.bruestel.ohpanel.diag.LogcatBuffer
 import net.bruestel.ohpanel.diag.Diagnostics
+import net.bruestel.ohpanel.voice.VoiceAssistant
+import net.bruestel.ohpanel.voice.VoiceToken
+import net.bruestel.ohpanel.voice.wake.WakeWord
 import net.bruestel.ohpanel.auth.WebAuth
 import io.ktor.server.application.ApplicationCallPipeline
 import io.ktor.server.request.path
@@ -602,6 +606,135 @@ class WebServer(
                     val problem = withContext(Dispatchers.IO) { Diagnostics.delete(kind, name) }
                     if (problem != null) return@post call.respond(HttpStatusCode.BadRequest, fail(problem))
                     call.respond(withContext(Dispatchers.IO) { Diagnostics.overview() })
+                }
+                /* Settings → Voice: the voice assistant's setup: {"provider": one of /api/v1/voice/providers (empty: off),
+                   "server": "http://host:port", "room", "volume": 0..100, "context": free text for the model, 500
+                   characters at most, "voice", "speaker"} */
+                get("/api/v1/voice/providers") {
+                    call.respond(VoiceAssistant.providersJson())
+                }
+                /* the wake words to choose ([{id, wake_word, cutoff, built_in}]) and what the listening does now
+                   ({model, listening, detections, last_detection, peak: the highest mean of the last seconds}) */
+                get("/api/v1/voice/wake/models") {
+                    call.respond(WakeWord.modelsJson(context))
+                }
+                get("/api/v1/voice/wake/state") {
+                    call.respond(WakeWord.stateJson())
+                }
+                get("/api/v1/voice/config") {
+                    call.respond(VoiceAssistant.configJson(context))
+                }
+                post("/api/v1/voice/config") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val body = body(call) ?: return@post call.respond(HttpStatusCode.BadRequest, fail("bad body"))
+                    VoiceAssistant.setConfig(context, body["provider"]?.jsonPrimitive?.contentOrNull, body["server"]?.jsonPrimitive?.contentOrNull,
+                        body["room"]?.jsonPrimitive?.contentOrNull, body["volume"]?.jsonPrimitive?.intOrNull,
+                        body["context"]?.jsonPrimitive?.contentOrNull, body["voice"]?.jsonPrimitive?.contentOrNull,
+                        body["speaker"]?.jsonPrimitive?.contentOrNull, body["wake_word"]?.jsonPrimitive?.contentOrNull,
+                        body["wake_sensitivity"]?.jsonPrimitive?.contentOrNull,
+                        body["glow_effect"]?.jsonPrimitive?.contentOrNull, body["glow_color"]?.jsonPrimitive?.contentOrNull,
+                        body["glow_state_colors"]?.jsonPrimitive?.booleanOrNull, body["glow_dim"]?.jsonPrimitive?.booleanOrNull,
+                        body["voices"]?.jsonPrimitive?.contentOrNull, body["persona"]?.jsonPrimitive?.contentOrNull,
+                        body["server_ca"]?.jsonPrimitive?.contentOrNull, body["tls_verify"]?.jsonPrimitive?.contentOrNull,
+                        body["timer_sound"]?.jsonPrimitive?.contentOrNull, body["timer_volume"]?.jsonPrimitive?.intOrNull,
+                        body["timer_rising"]?.jsonPrimitive?.booleanOrNull, body["show_text"]?.jsonPrimitive?.booleanOrNull,
+                        body["glow_thinking_color"]?.jsonPrimitive?.contentOrNull, body["glow_speaking_color"]?.jsonPrimitive?.contentOrNull,
+                        body["show_transcript"]?.jsonPrimitive?.booleanOrNull, body["say_item"]?.jsonPrimitive?.contentOrNull,
+                        body["show_status"]?.jsonPrimitive?.booleanOrNull,
+                        body["heard_tone"]?.jsonPrimitive?.contentOrNull, body["wait_tone"]?.jsonPrimitive?.contentOrNull,
+                        body["timer_ring_max"]?.jsonPrimitive?.intOrNull)
+                        ?.let { return@post call.respond(HttpStatusCode.BadRequest, fail(it)) }
+                    call.respond(VoiceAssistant.configJson(context))
+                }
+                /* the timer sounds ([{id, name}]) and one played once on the panel ({sound, volume}) */
+                get("/api/v1/voice/timer-sounds") {
+                    call.respond(kotlinx.serialization.json.JsonArray(net.bruestel.ohpanel.voice.TimerSounds.ALL.map { (id, name) ->
+                        buildJsonObject { put("id", id); put("name", name) } }))
+                }
+                post("/api/v1/voice/timer-sounds/preview") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val body = body(call) ?: return@post call.respond(HttpStatusCode.BadRequest, fail("bad body"))
+                    val sound = body["sound"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val volume = body["volume"]?.jsonPrimitive?.intOrNull ?: 80
+                    if (sound !in net.bruestel.ohpanel.voice.TimerSounds.ALL || volume !in 0..100)
+                        return@post call.respond(HttpStatusCode.BadRequest, fail("sound: one of the timer sounds, volume: 0 to 100"))
+                    net.bruestel.ohpanel.voice.VoiceTimers.preview(sound, volume)
+                    call.respond(buildJsonObject { put("ok", true) })
+                }
+                /* the glow shown on the panel a few seconds, as given ({glow_effect, glow_color, glow_state_colors,
+                   glow_dim, glow_thinking_color, glow_speaking_color}, not stored) or as set */
+                post("/api/v1/voice/glow/preview") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val body = body(call) ?: JsonObject(emptyMap())
+                    val effect = body["glow_effect"]?.jsonPrimitive?.contentOrNull
+                    val color = body["glow_color"]?.jsonPrimitive?.contentOrNull
+                    val thinking = body["glow_thinking_color"]?.jsonPrimitive?.contentOrNull
+                    val speaking = body["glow_speaking_color"]?.jsonPrimitive?.contentOrNull
+                    net.bruestel.ohpanel.voice.VoiceGlow.problem(effect, color, thinking, speaking)
+                        ?.let { return@post call.respond(HttpStatusCode.BadRequest, fail(it)) }
+                    val glow = net.bruestel.ohpanel.voice.VoiceGlow.instance
+                        ?: return@post call.respond(HttpStatusCode.ServiceUnavailable, fail("not running"))
+                    val set = net.bruestel.ohpanel.voice.VoiceGlow.look(context)
+                    glow.preview(net.bruestel.ohpanel.voice.VoiceGlow.Companion.Look(effect ?: set.effect, color ?: set.color,
+                        body["glow_state_colors"]?.jsonPrimitive?.booleanOrNull ?: set.stateColors,
+                        body["glow_dim"]?.jsonPrimitive?.booleanOrNull ?: set.dim,
+                        (effect ?: set.effect) == net.bruestel.ohpanel.voice.VoiceGlow.GENIE,
+                        thinking ?: set.thinkingColor, speaking ?: set.speakingColor))
+                    call.respond(buildJsonObject { put("ok", true) })
+                }
+                /* {server}: the CA an https voice server shows, for pairing ({pem, sha256, subject, not_after}); not trusted
+                   until stored as server_ca with the config */
+                post("/api/v1/voice/server-ca") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val body = body(call) ?: return@post call.respond(HttpStatusCode.BadRequest, fail("bad body"))
+                    val server = body["server"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val r = withContext(Dispatchers.IO) { runCatching { VoiceAssistant.fetchServerCa(server) } }
+                    r.fold({ call.respond(it) }, { call.respond(HttpStatusCode.BadGateway, fail(it.message ?: "no certificate")) })
+                }
+                /* the voice server as the panel reaches it: {ok, model, items} or {ok: false, error} */
+                get("/api/v1/voice/health") {
+                    call.respond(withContext(Dispatchers.IO) { VoiceAssistant.health(context) })
+                }
+                /* pairing with the voice server: a request its web interface approves (the code shown here):
+                   {token, code?, left?}; GET as it stands, DELETE given up */
+                post("/api/v1/voice/register") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val r = withContext(Dispatchers.IO) { runCatching { VoiceAssistant.pair(context); VoiceAssistant.pairing(context) } }
+                    r.fold({ call.respond(it) }, { call.respond(HttpStatusCode.BadGateway, fail(it.message ?: "the voice server failed")) })
+                }
+                get("/api/v1/voice/register") { call.respond(VoiceAssistant.pairing(context)) }
+                delete("/api/v1/voice/register") {
+                    if (!sameOrigin(call)) return@delete call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    VoiceToken.cancelPair()
+                    call.respond(VoiceAssistant.pairing(context))
+                }
+                /* {"text"}: a sentence (empty: a plain one) spoken by the panel in its voice, the voice server's for it
+                   (its /v1/tts: speech only, nothing switched) */
+                post("/api/v1/voice/preview") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val body = body(call) ?: return@post call.respond(HttpStatusCode.BadRequest, fail("bad body"))
+                    val text = body["text"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    if (text.length > VoiceAssistant.MAX_SAMPLE) return@post call.respond(HttpStatusCode.BadRequest, fail("text: ${VoiceAssistant.MAX_SAMPLE} characters at most"))
+                    val r = withContext(Dispatchers.IO) { runCatching { VoiceAssistant.preview(context, text) } }
+                    r.fold({ used -> call.respond(buildJsonObject { put("ok", true); put("voice", used) }) },
+                        { call.respond(HttpStatusCode.BadGateway, fail(it.message ?: "the voice server failed")) })
+                }
+                /* {"tone": "short" | "genie" | "quiet" | "breath" | "sparkle" | "musicbox"}: the feedback tone played on the panel at its volume */
+                post("/api/v1/voice/tone-preview") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val tone = body(call)?.get("tone")?.jsonPrimitive?.contentOrNull.orEmpty()
+                    if (!VoiceAssistant.previewTone(context, tone)) return@post call.respond(HttpStatusCode.BadRequest, fail("tone: short, genie, quiet, breath, sparkle or musicbox"))
+                    call.respond(buildJsonObject { put("ok", true) })
+                }
+                /* what the voice assistant does now: {state: idle | listening | thinking | speaking | told, ...} */
+                get("/api/v1/voice/state") {
+                    call.respond(VoiceAssistant.stateJson())
+                }
+                /* from here, as on the wake word: the panel listens (or ends listening, or stops its answer) */
+                post("/api/v1/voice/listen") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    VoiceAssistant.tap(context)
+                    call.respond(VoiceAssistant.stateJson())
                 }
                 /* Updating OHpanel, as the ESP32's firmware update: the APK as the body (curl --data-binary @app.apk);
                    ?downgrade=1 for an older one. Checked, answered, then installed: the app stops for that and

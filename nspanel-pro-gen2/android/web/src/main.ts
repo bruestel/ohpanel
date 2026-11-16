@@ -11,6 +11,7 @@ import PanelPage from './pages/PanelPage.vue'
 import OpenhabPage from './pages/OpenhabPage.vue'
 import MaintenancePage from './pages/MaintenancePage.vue'
 import HelpPage from './pages/HelpPage.vue'
+import VoicePage from './pages/VoicePage.vue'
 import './style.css'
 
 /* Hash routes (#/status) as the ESP32 page has them (#status): the panel's
@@ -22,6 +23,7 @@ const router = createRouter({
     { path: '/status', component: StatusPage, meta: { title: 'Status' } },
     { path: '/panel', component: PanelPage, meta: { title: 'Panel' } },
     { path: '/openhab', component: OpenhabPage, meta: { title: 'openHAB' } },
+    { path: '/voice', component: VoicePage, meta: { title: 'Voice assistant' } },
     { path: '/device', component: DevicePage, meta: { title: 'Device' } },
     { path: '/security', component: SecurityPage, meta: { title: 'Security' } },
     { path: '/firmware', component: FirmwarePage, meta: { title: 'Firmware' } },

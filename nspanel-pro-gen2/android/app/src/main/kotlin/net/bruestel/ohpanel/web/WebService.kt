@@ -60,6 +60,8 @@ class WebService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(NOTIFICATION_ID, notification())
         if (server == null) {
+            // the voice assistant as set: the wake word listened for from here, without the activity
+            net.bruestel.ohpanel.voice.VoiceAssistant.load(applicationContext)
             val device = DeviceSettings(applicationContext)
             val info = SystemInfo(applicationContext, device).also { it.startSampling(scope) }
             val announcer = MdnsAnnouncer(applicationContext) { device.name }.also { mdns = it }
@@ -76,12 +78,18 @@ class WebService : Service() {
             val openhabConfig = OpenhabConfig(applicationContext)
             val openhab = Openhab(announcer)
             val openhabClient = OpenhabClient(openhabConfig, scope).also { it.start() }
+            // an item the panel speaks (Settings → Voice)
+            net.bruestel.ohpanel.voice.SayItem.start(applicationContext, openhabClient)
             // the screen, driven by OHpanel as the ESP32's (when OHpanel is the interface, or so chosen)
             val keeper = ScreenKeeper(applicationContext, scope, ScreenSettings(applicationContext, bus), sensors, mode)
             // the tones (display.sound): the speaker as the ESP32's buzzer
             val sound = SoundConfig(openhabClient)
             val panel = PanelConfig(applicationContext, keeper, openhabClient, sound).also { it.applyScreen() }
             keeper.start()
+            // the voice assistant seen on the screen, over any app; the screen on when it starts
+            net.bruestel.ohpanel.voice.VoiceGlow(applicationContext, scope) { scope.launch { keeper.voiceStarted() } }.start()
+            // the voice server's timers: a countdown while they run, the whole screen while one rings
+            net.bruestel.ohpanel.voice.TimerOverlay(applicationContext, scope) { scope.launch { keeper.voiceStarted() } }.start()
             // the relays, followed and switched through the eWeLink app
             val relays = Relays(scope, bus).also { it.start() }
             val web = WebServer(applicationContext, info, device, adb, Apps(applicationContext), Tls(applicationContext), WebAuth(applicationContext), setup, startScreen, panel, relays, RelayModes(applicationContext, relays.count),

@@ -45,6 +45,8 @@ android {
         targetSdk = 30
         versionCode = buildNumber()
         versionName = "0.1.0"
+        // the panel's Android is 64 bit: the native libraries (TensorFlow Lite) for it only
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     // The release key lives in KeePassXC, not here: tools/release.sh takes it out for a build, into a directory in
@@ -127,6 +129,8 @@ dependencies {
     implementation(libs.okhttp)
     // the panel config checked against docs/panel-config.schema.json, the one the ESP32 has too
     implementation(libs.jsonschema)
+    // the wake word: microWakeWord's models (TensorFlow Lite)
+    implementation(libs.litert)
     testImplementation(libs.junit)
 }
 

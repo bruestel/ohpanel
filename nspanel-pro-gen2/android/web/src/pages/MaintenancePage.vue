@@ -48,6 +48,8 @@ async function picked(ev: Event) {
   if (b.auth) items.push('Password protection: ' + (b.auth.enabled ? 'on' : 'off') + (has(b.auth.hash) ? ', with the password' : ''))
   if (b.clock) items.push('Time: ' + (b.clock.tz_name || '') + (b.clock.ntp_server ? ', server ' + b.clock.ntp_server : ''))
   if (b.nspanel_pro) items.push('How OHpanel runs: ' + b.nspanel_pro.mode + (b.nspanel_pro.adb ? ', ADB ' + (b.nspanel_pro.adb.enabled ? 'on' : 'off') : ''))
+  const v = b.nspanel_pro?.voice
+  if (v?.provider || v?.server) items.push('Voice assistant: ' + [v.provider || 'ohpanel-voice', v.server].filter(Boolean).join(', '))
   if (b.wifi?.ssid) items.push('WiFi "' + b.wifi.ssid + '": not taken, the NSPanel Pro\'s network is set in Android')
   items.push(b.panel ? 'The panel configuration (' + ((b.panel.pages || []).length) + ' pages)' : 'No panel configuration (yours stays)')
   summary.value = items
@@ -118,7 +120,7 @@ async function reset() {
     <div class="card">
       <h2>Backup</h2>
       <p class="sub">Everything OHpanel is set up with, in one file: device name, password protection, openHAB, time,
-        https and how OHpanel runs (with ADB); ticked, also the panel configuration and the passwords. A backup of the
+        https, how OHpanel runs (with ADB) and the voice assistant; ticked, also the panel configuration and the passwords. A backup of the
         ESP32 NSPanel goes in too, and the other way round.</p>
       <label class="check"><input v-model="withPanel" type="checkbox" role="switch"> The panel configuration
         (pages, home screen, display)</label>
@@ -156,6 +158,7 @@ async function reset() {
         <li>the password protecting this page</li>
         <li>the openHAB connection and its token</li>
         <li>device name, timezone, time server</li>
+        <li>the voice assistant: its provider and settings</li>
         <li>an own server certificate (the panel's own CA stays)</li>
         <li><b>the panel configuration</b>: pages, home screen, display settings</li>
       </ul>
