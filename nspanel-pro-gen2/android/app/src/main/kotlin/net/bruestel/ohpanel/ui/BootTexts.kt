@@ -5,9 +5,24 @@ package net.bruestel.ohpanel.ui
  * components/app_display/texts.json: boot_starting, boot_device, boot_connected, boot_connecting, undefined) -- the
  * device's word in full where the ESP32's display had room for 8 letters only.
  */
-data class BootTexts(val starting: String, val device: String, val connected: String, val connecting: String, val undefined: String) {
+data class BootTexts(val starting: String, val device: String, val connected: String, val connecting: String, val undefined: String,
+                     /** the start's steps (the Pro's own): the network, openHAB's item states */
+                     val network: String = "Network", val items: String = "Items") {
     companion object {
-        fun of(language: String): BootTexts = ALL[language] ?: ALL.getValue("en")
+        fun of(language: String): BootTexts = (ALL[language] ?: ALL.getValue("en")).let { t ->
+            STEPS[language]?.let { (n, i) -> t.copy(network = n, items = i) } ?: t
+        }
+
+        private val STEPS = mapOf(
+            "de" to ("Netzwerk" to "Items"), "fr" to ("Réseau" to "Éléments"), "es" to ("Red" to "Elementos"),
+            "it" to ("Rete" to "Elementi"), "nl" to ("Netwerk" to "Items"), "pt" to ("Rede" to "Itens"),
+            "da" to ("Netværk" to "Elementer"), "sv" to ("Nätverk" to "Objekt"), "nb" to ("Nettverk" to "Elementer"),
+            "fi" to ("Verkko" to "Kohteet"), "bg" to ("Мрежа" to "Елементи"), "cs" to ("Síť" to "Položky"),
+            "el" to ("Δίκτυο" to "Στοιχεία"), "et" to ("Võrk" to "Elemendid"), "ga" to ("Líonra" to "Míreanna"),
+            "hr" to ("Mreža" to "Stavke"), "hu" to ("Hálózat" to "Elemek"), "lt" to ("Tinklas" to "Elementai"),
+            "lv" to ("Tīkls" to "Vienumi"), "mt" to ("Netwerk" to "Oġġetti"), "pl" to ("Sieć" to "Elementy"),
+            "ro" to ("Rețea" to "Elemente"), "sk" to ("Sieť" to "Položky"), "sl" to ("Omrežje" to "Elementi"),
+        )
 
         private val ALL = mapOf(
         "en" to BootTexts("Starting", "Device", "connected", "connecting...", "–"),

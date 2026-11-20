@@ -9,7 +9,7 @@ import androidx.compose.foundation.Image
 import net.bruestel.ohpanel.settings.DeviceSettings
 import java.net.Inet6Address
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.background
@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -49,7 +51,6 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -151,7 +152,7 @@ private object Boot {
 @Composable
 private fun Screen() {
     var home by remember { mutableStateOf(Boot.done) }
-    Crossfade(targetState = home, animationSpec = tween(500), label = "start") { atHome ->
+    Crossfade(targetState = home, animationSpec = tween(700, easing = FastOutSlowInEasing), label = "start") { atHome ->
         if (atHome) Home() else StartScreen(onStarted = { Boot.done = true; home = true })
     }
 }
@@ -234,28 +235,34 @@ private fun StartScreen(onStarted: () -> Unit) {
     var ip6 by remember { mutableStateOf(ipv6()) }
     var name by remember { mutableStateOf(device.name) }
     var openhab by remember { mutableStateOf(OpenhabClient.instance?.status()) }
-    var dots by remember { mutableIntStateOf(0) }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    // when each step began waiting (0: not waiting): a step waiting long says why
+    var netSince by remember { mutableLongStateOf(0L) }
+    var ohSince by remember { mutableLongStateOf(0L) }
+    var finishing by remember { mutableStateOf(false) }
     val mode by PanelMode.flow.collectAsState()
     val server by ServerState.flow.collectAsState()
     LaunchedEffect(Unit) {
         if (Boot.shownAt == 0L) Boot.shownAt = System.currentTimeMillis()
-        var tick = 0
         while (true) {          // a few times a second: the screen is to go as soon as it can
             delay(250)
-            tick++
-            if (tick % 2 == 0) dots = (dots + 1) % 4
             ip = ipv4()
             ip6 = ipv6()
             name = device.name
             val oh = OpenhabClient.instance?.status()
             openhab = oh
-            val now = System.currentTimeMillis()
+            now = System.currentTimeMillis()
             if (ip != null && Boot.joinedAt == 0L) Boot.joinedAt = now
             if (ip == null) Boot.joinedAt = 0L
+            netSince = if (ip == null) netSince.takeIf { it > 0 } ?: now else 0L
+            ohSince = if (ip != null && oh != null && oh.url.isNotEmpty() && !oh.connected) ohSince.takeIf { it > 0 } ?: now else 0L
             if (PanelMode.flow.value == PanelMode.UNSET || oh == null) continue
             val states = oh.url.isEmpty() || (oh.connected && oh.received * 10 >= oh.subscribed * 9)
             if (Boot.joinedAt > 0 && now - Boot.shownAt >= Boot.MIN_MS &&
                 (states || now - Boot.joinedAt >= Boot.MAX_AFTER_JOIN_MS)) {
+                // every step's mark seen a moment, then over to home
+                finishing = true
+                delay(450)
                 onStarted()
                 return@LaunchedEffect
             }
@@ -267,32 +274,94 @@ private fun StartScreen(onStarted: () -> Unit) {
             Choose(if (server.running && ip != null) "https://$ip:${server.httpsPort}" else null)
             return@Box
         }
-        // each IPv6 address a row of its own, in the size of the others; three at most, so it all fits
-        val six = ip6.take(3).ifEmpty { listOf(t.undefined) }
-        val rowHeight = 30.dp
-        // the labels' column as wide as this language's widest label and a gap: the values as far left as they can
-        val measurer = rememberTextMeasurer()
-        val density = LocalDensity.current
-        val labelWidth = remember(t) {
-            val widest = listOf("Firmware", t.device, "IPv4", "IPv6", "openHAB")
-                .maxOf { measurer.measure(it, TextStyle(fontFamily = Ubuntu, fontSize = 19.sp)).size.width }
-            with(density) { widest.toDp() } + 12.dp
+        val oh = openhab
+        val ohSet = oh != null && oh.url.isNotEmpty()
+        val net = if (ip != null) Step.DONE else Step.BUSY
+        val conn = when {
+            !ohSet -> Step.SKIPPED
+            oh!!.connected -> Step.DONE
+            net != Step.DONE -> Step.WAITING
+            ohSince > 0 && now - ohSince > STALLED_MS && oh.lastError != null -> Step.FAILED
+            else -> Step.BUSY
         }
-        // as the ESP32's boot page: the text at the top, its title's capitals as far below the top as the logo's
-        // bottom is above the bottom (34 px)
-        Column(Modifier.fillMaxWidth().offset(y = 26.dp).padding(start = 20.dp)) {
-            Text(t.starting + " .".repeat(dots), color = Color.White, fontSize = 26.sp)
-            Spacer(Modifier.height(12.dp))
-            InfoRow("Firmware", "${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", labelWidth, rowHeight)
-            InfoRow(t.device, name, labelWidth, rowHeight)
-            InfoRow("IPv4", ip ?: t.undefined, labelWidth, rowHeight)
-            six.forEachIndexed { i, a -> InfoRow(if (i == 0) "IPv6" else "", a, labelWidth, rowHeight) }
-            InfoRow("openHAB", when {
-                openhab == null || openhab?.url.isNullOrEmpty() -> t.undefined
-                openhab?.connected == true -> t.connected
+        val loaded = oh != null && oh.subscribed > 0 && oh.received * 10 >= oh.subscribed * 9
+        val items = when {
+            !ohSet -> Step.SKIPPED
+            conn != Step.DONE -> Step.WAITING
+            loaded || oh!!.subscribed == 0 || finishing -> Step.DONE
+            else -> Step.BUSY
+        }
+        // why it waits: the step that has waited long says so
+        val why = when {
+            netSince > 0 && now - netSince > STALLED_MS -> t.network + ": " + t.connecting
+            // Java's address as "/10.0.0.2:8443": without the slash
+            conn == Step.FAILED -> oh?.lastError?.replace(" /", " ")
+            else -> null
+        }
+        Column(Modifier.fillMaxWidth().offset(y = 26.dp).padding(horizontal = 20.dp)) {
+            Text(t.starting, color = Color.White, fontSize = 26.sp)
+            Spacer(Modifier.height(14.dp))
+            StepRow(net, t.network, ip ?: "")
+            StepRow(conn, "openHAB", when (conn) {
+                Step.DONE -> t.connected
+                Step.SKIPPED -> t.undefined
+                Step.WAITING -> ""
                 else -> t.connecting
-            }, labelWidth, rowHeight, color = if (openhab?.connected == true) Ok else Color.White)
+            })
+            StepRow(items, t.items, if (oh != null && items != Step.WAITING && items != Step.SKIPPED && oh.subscribed > 0) "${oh.received} / ${oh.subscribed}" else "",
+                progress = if (items == Step.BUSY && oh != null && oh.subscribed > 0) oh.received.toFloat() / oh.subscribed else null)
+            // the reason a step waits, in the error's color; room kept so nothing moves
+            Text(why.orEmpty(), color = Err, fontSize = 14.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 34.dp, top = 2.dp).height(36.dp))
+            Spacer(Modifier.height(10.dp))
+            // what it is, small: for whoever looks for it
+            DetailRow("Firmware", "${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})")
+            DetailRow(t.device, name)
+            DetailRow("IPv4", ip ?: t.undefined)
+            DetailRow("IPv6", ip6.firstOrNull() ?: t.undefined)
         }
+    }
+}
+
+/** A start step's state. */
+private enum class Step { WAITING, BUSY, DONE, FAILED, SKIPPED }
+/** a step this long without getting on: why, shown */
+private const val STALLED_MS = 5_000L
+
+/** A step: its mark (a spinner while busy, a tick, a cross, a dash), its name, what it says; a bar of how far. */
+@Composable
+private fun StepRow(step: Step, label: String, value: String, progress: Float? = null) {
+    Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+            when (step) {
+                Step.BUSY -> CircularProgressIndicator(Modifier.size(18.dp), color = Orange, strokeWidth = 2.dp)
+                Step.DONE -> Text("✓", color = Ok, fontSize = 20.sp)
+                Step.FAILED -> Text("✕", color = Err, fontSize = 18.sp)
+                Step.WAITING -> Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF3A3A3C)))
+                Step.SKIPPED -> Text("–", color = Dim, fontSize = 20.sp)
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(label, color = if (step == Step.WAITING || step == Step.SKIPPED) Dim else Color.White, fontSize = 20.sp,
+            modifier = Modifier.width(130.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (progress != null) {
+            LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)),
+                color = Orange, trackColor = Color(0xFF2C2C2E), drawStopIndicator = {})
+            Spacer(Modifier.width(10.dp))
+            Text(value, color = Dim, fontSize = 15.sp, maxLines = 1)
+        } else {
+            Text(value, color = if (step == Step.DONE) Ok else Dim, fontSize = 15.sp, maxLines = 1, softWrap = false,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+/** What the panel is, small and dim below the steps. */
+@Composable
+private fun DetailRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().height(24.dp).padding(start = 34.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Color(0xFF636366), fontSize = 16.sp, modifier = Modifier.width(92.dp), maxLines = 1)
+        Text(value, color = Dim, fontSize = 16.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -437,15 +506,6 @@ private fun Choice(title: String, sub: String, busy: Boolean, onClick: () -> Uni
     ) {
         Text(title, color = if (busy) Orange else Color.White, fontSize = 17.sp)
         Text(sub, color = Dim, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun InfoRow(label: String, value: String, labelWidth: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.unit.Dp = 30.dp, color: Color = Color.White) {
-    // the ESP32 boot page's proportions
-    Row(Modifier.fillMaxWidth().height(height), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Dim, fontSize = 19.sp, modifier = Modifier.width(labelWidth), maxLines = 1)
-        Text(value, color = color, fontSize = 19.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
 
