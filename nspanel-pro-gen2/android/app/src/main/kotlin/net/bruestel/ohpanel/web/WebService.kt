@@ -92,12 +92,24 @@ class WebService : Service() {
             net.bruestel.ohpanel.voice.TimerOverlay(applicationContext, scope) { scope.launch { keeper.voiceStarted() } }.start()
             // the relays, followed and switched through the eWeLink app
             val relays = Relays(scope, bus).also { it.start() }
+            // the panel's own screen: the items its configuration names, the relays' bars
+            net.bruestel.ohpanel.screen.ScreenItems.start(openhabClient, relays.takeIf { it.count > 0 }, sound, openhabConfig)
+            scope.launch { PanelConfig.current.collect { net.bruestel.ohpanel.screen.ScreenItems.follow(it) } }
             val web = WebServer(applicationContext, info, device, adb, Apps(applicationContext), Tls(applicationContext), WebAuth(applicationContext), setup, startScreen, panel, relays, RelayModes(applicationContext, relays.count),
                 sensors, openhabConfig, openhab, openhabClient, ItemList(openhabConfig), sound) {
                 announcer.refresh()
                 server?.checkTls()   // the new name into the certificate
             }
             server = web
+            // what the panel's own pages ask of it: the info page, the settings page
+            net.bruestel.ohpanel.screen.ScreenItems.panel = object : net.bruestel.ohpanel.screen.ScreenItems.Panel {
+                override fun info() = web.panelInfo()
+                override fun screenNumber(key: String) = panel.screenNumber(key)
+                override fun setScreenNumber(key: String, value: Int) { panel.setScreenNumber(key, value)?.let { Log.w(TAG, "screen $key: $it") } }
+                override fun restart() { scope.launch { kotlinx.coroutines.delay(300); runCatching { net.bruestel.ohpanel.system.Power.reboot() } } }
+                override fun wake() { scope.launch { keeper.voiceStarted() } }
+                override fun notifyTone(level: String) { Thread { runCatching { sound.notification(level) } }.start() }
+            }
             scope.launch {
                 runCatching { device.applyNtpServer() }.onFailure { Log.w(TAG, "time server", it) }
                 runCatching { device.applyTimeZone() }.onFailure { Log.w(TAG, "timezone", it) }

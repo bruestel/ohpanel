@@ -8,14 +8,15 @@ plugins {
 }
 
 /*
- * The build number (versionCode): the commits since the one that brought it in (1cc92c0, build 176), counted
- * along this line -- so a build from a newer commit is a newer one to Android and to the update's check, whatever
- * other branches hold. A shallow clone or one without that commit cannot count it: an error, not a number that
- * would make the next update look older. Without git at all (a source archive): 1, with a warning.
+ * The build number (versionCode): the commits since a base commit, counted along this line -- so a build from a
+ * newer commit is a newer one to Android and to the update's check, whatever other branches hold. The base is the
+ * merge of main after the branch's history was folded by topic (1bcb27f, build 213: the last before it was 212). A
+ * shallow clone or one without that commit cannot count it: an error, not a number that would make the next update
+ * look older. Without git at all (a source archive): 1, with a warning.
  */
 fun buildNumber(): Int {
-    val base = "1cc92c0271954b4c59773225b13863ee7a3951e0"
-    val baseNumber = 176
+    val base = "1bcb27f39700e5bcfb700741a51bf84d8571723d"
+    val baseNumber = 213
     fun git(vararg args: String): String? = runCatching {
         val p = ProcessBuilder(listOf("git") + args).directory(rootDir).redirectErrorStream(true).start()
         val out = p.inputStream.bufferedReader().readText().trim()
@@ -127,6 +128,7 @@ dependencies {
     implementation(libs.jmdns)
     implementation(libs.paho.mqttv5)
     implementation(libs.okhttp)
+    implementation(libs.zxing.core)
     // the panel config checked against docs/panel-config.schema.json, the one the ESP32 has too
     implementation(libs.jsonschema)
     // the wake word: microWakeWord's models (TensorFlow Lite)
@@ -190,7 +192,56 @@ val copySchema = tasks.register<CopySchema>("copySchema") {
     outputDir.set(layout.buildDirectory.dir("generated/schema"))
 }
 
+/* The display design the panel's own screen draws with, taken from where the ESP32's lives (one source for both):
+   the fonts (Ubuntu, the Material Design Icons), the icon names, the languages' texts, openHAB's icons, the weather
+   icons and their codes -- into the APK's assets under design/. The backgrounds at the panel's size are made by
+   nspanel-pro-gen2/tools/backgrounds.py (in src/main/assets/design/backgrounds). */
+abstract class CopyDesign : DefaultTask() {
+    @get:Internal
+    abstract val repo: DirectoryProperty
+
+    @get:Input
+    abstract val files: MapProperty<String, String>
+
+    @get:InputFiles
+    abstract val sources: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val out = outputDir.get().asFile.resolve("design")
+        out.deleteRecursively()
+        for ((from, to) in files.get()) {
+            val src = repo.get().asFile.resolve(from)
+            if (src.isDirectory) src.copyRecursively(out.resolve(to), overwrite = true)
+            else src.copyTo(out.resolve(to), overwrite = true)
+        }
+    }
+}
+
+val designFiles = mapOf(
+    "boards/nspanel/nextion/assets/fonts/Ubuntu-R.ttf" to "fonts/Ubuntu-R.ttf",
+    "boards/nspanel/nextion/assets/fonts/materialdesignicons-webfont.ttf" to "fonts/mdi.ttf",
+    "boards/nspanel/nextion/icons.json" to "icons.json",
+    "boards/nspanel/nextion/display-manifest-eu.json" to "manifest.json",
+    "boards/nspanel/nextion/weather-icons.json" to "weather-icons.json",
+    "boards/nspanel/nextion/assets/weather" to "weather",
+    "boards/nspanel/nextion/assets/weather-line-strong" to "weather-line-strong",
+    "components/app_display/texts.json" to "texts.json",
+    "components/app_display/openhab-icons.json" to "openhab-icons.json",
+)
+val copyDesign = tasks.register<CopyDesign>("copyDesign") {
+    val root = rootProject.layout.projectDirectory.dir("../..")
+    repo.set(root)
+    files.set(designFiles)
+    sources.from(designFiles.keys.map { root.file(it) })
+    outputDir.set(layout.buildDirectory.dir("generated/design"))
+}
+
 extensions.getByType<ApplicationAndroidComponentsExtension>().onVariants { variant ->
     variant.sources.assets?.addGeneratedSourceDirectory(buildWeb, BuildWeb::outputDir)
     variant.sources.assets?.addGeneratedSourceDirectory(copySchema, CopySchema::outputDir)
+    variant.sources.assets?.addGeneratedSourceDirectory(copyDesign, CopyDesign::outputDir)
 }

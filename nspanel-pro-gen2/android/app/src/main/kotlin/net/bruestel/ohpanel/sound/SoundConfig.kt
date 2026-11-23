@@ -36,7 +36,7 @@ class SoundConfig(private val openhab: OpenhabClient) {
     }
 
     data class Settings(
-        val touch: String = "",
+        val touch: String = "click",
         val touchVolume: Int = TOUCH_VOLUME,
         val notifications: Map<String, String> = emptyMap(),
         val notificationVolume: Int = NOTIFICATION_VOLUME,
@@ -52,7 +52,7 @@ class SoundConfig(private val openhab: OpenhabClient) {
     fun configure(s: JsonObject?) {
         val n = s?.get("notifications") as? JsonObject
         val next = Settings(
-            touch = str(s?.get("touch")).orEmpty(),
+            touch = str(s?.get("touch")) ?: "click",   // as the ESP32 0.27: the soft click by default, "none" silent
             touchVolume = volume(s?.get("touch_volume"), TOUCH_VOLUME),
             notifications = n?.mapNotNull { (k, v) -> str(v)?.let { k to it } }?.toMap().orEmpty(),
             notificationVolume = volume(s?.get("notification_volume"), NOTIFICATION_VOLUME),

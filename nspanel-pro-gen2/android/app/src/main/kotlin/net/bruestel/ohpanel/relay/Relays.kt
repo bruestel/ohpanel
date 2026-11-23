@@ -54,9 +54,18 @@ class Relays(private val scope: CoroutineScope, private val bus: EwelinkBus) {
 
     private fun read(): List<Boolean> = (1..count).map { RelayFiles.read(it) ?: false }
 
+    private val listeners = java.util.concurrent.CopyOnWriteArrayList<(State) -> Unit>()
+
+    /** Told every change (the panel's own screen: the relays' bars). */
+    fun listen(l: (State) -> Unit) { listeners += l }
+
     private fun update(relays: List<Boolean>) {
         val now = state.value
-        if (relays != now.relays) state.value = State(relays, now.version + 1)
+        if (relays != now.relays) {
+            val next = State(relays, now.version + 1)
+            state.value = next
+            listeners.forEach { it(next) }
+        }
     }
 
     fun start() {

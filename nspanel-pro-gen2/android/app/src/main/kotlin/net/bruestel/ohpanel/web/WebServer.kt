@@ -137,6 +137,9 @@ class WebServer(
     private val json = Json { encodeDefaults = true; explicitNulls = true }
 
     /** Starts both servers; again with a new certificate when the names or the CA changed (checkTls). */
+    /** The panel's state as the status page has it (the panel's own info page). */
+    fun panelInfo() = info.collect(Https(true, HTTPS_PORT, HTTP_PORT, tls.forceHttps), auth.state(), Transfer.state(context), setup.mode.reported, openhabClient.status())
+
     @Synchronized
     fun start() {
         val (material, _) = tls.ensure(TlsNames.current(context, device.name, tls, device.hostname()), device.name)

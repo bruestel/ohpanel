@@ -66,14 +66,25 @@ The NSPanel Pro takes the same configuration. Where it can do more or does it ot
 | `display.screen.control` | `"ohpanel"` or `"ewelink"`: who drives the screen, OHpanel or the eWeLink app; by default OHpanel when it is the panel's interface |
 | `display.screen.auto_brightness` | the brightness in use by the light sensor, between `brightness_dark` (1 to 100, default 20) and `brightness_bright` (1 to 100, default 100) instead of `brightness` |
 | `display.screen.wake_on_approach` | someone coming close counts as a touch (the proximity sensor; default `true`) |
+| `home.relay_style` | how home shows the relays (the Gen2 has two and no buttons for them): `label` (default) the ESP32's label with a bar under it, a touch on it switching; `pills`, `tiles` (icon, state and name), `switches` (a row with a switch): buttons to touch, lit while on; `none`: nothing, no label, no bar. A relay without an entry in `relays` shows as a button too, named by its number. The web interface's Panel page chooses it |
+| `home.relays[].icon` | the relay's icon on its pill, tile or row (default `power`) |
 
 These are marked `"x-nspanel-pro"` in the schema; the ESP32 takes them and ignores them.
 
 - **Sound:** the speaker instead of the buzzer. The tones and melodies are the same, as sine tones; the volume
   is the panel's own, played as media, whose volume is at its top.
-- **So far** the NSPanel Pro uses `display.language`, `display.screen` and `display.sound` (the play item and the
-  web interface's ▶; the touch's and the notifications' tones once its own screen has them). The rest -- `home`,
-  `pages`, `swipe`, `display.notifications` and the others -- it takes and keeps, but does not show yet.
+- **Its own screen** draws the whole configuration as the ESP32 draws its display: home (both styles), every page
+  type, the swipe row, the notifications, `open_page` and `current_page`, the settings and info pages -- in the same
+  design (the backgrounds made anew at its size, the same fonts and icons, the openHAB icons, the weather pictures),
+  rendered smoothly and with animations. Where it does otherwise:
+  - The screen is square (480 x 480): each part of a page stays as the design has it, the room a taller screen has
+    goes between them; lists, cards and sheets hold as many rows as fit.
+  - The hardware buttons' `open: next` / `previous` do nothing (it has no buttons); `page_fade` does nothing (the pages
+    slide).
+  - The info page shows the panel's model and its processor (load, temperature) where the ESP32 shows its display
+    design and its PSRAM; the IP card opens the network page as there.
+  - The media page's volume opens as a card over the player; `cover_reveal` animates the cover's appearing.
+  - A QR code takes the room the page has.
 - Its web interface reads `display.screen` with `proximity` and `light` (which sensors the panel has) and
   `ewelink` (the eWeLink app's own screen settings, which live there): they are not part of the configuration
   and are not kept.

@@ -66,6 +66,19 @@ export function editDisplay(key: string, value: unknown, fallback: unknown) {
   panel.error = ''
 }
 
+/* one member of home (left out when it is its default) */
+export function editHome(key: string, value: unknown, fallback?: unknown) {
+  if (!panel.cfg) return
+  const home = { ...((panel.cfg.home as Record<string, unknown>) ?? {}) }
+  if (value === fallback || value === undefined) delete home[key]
+  else home[key] = value
+  const cfg = { ...panel.cfg }
+  if (Object.keys(home).length) cfg.home = home
+  else delete cfg.home
+  panel.cfg = cfg
+  panel.error = ''
+}
+
 /* one member of display.screen (it lives in the eWeLink app and Android: the panel reads it for the page, sets it as
    it saves) */
 export function editScreen(key: string, value: unknown) {

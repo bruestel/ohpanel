@@ -63,7 +63,7 @@ class OpenhabClient(private val config: OpenhabConfig, private val scope: Corout
 
     private sealed class Job {
         data class Subscribe(val again: Boolean = false) : Job()
-        data class Send(val item: String, val value: String, val update: Boolean) : Job()
+        data class Send(val item: String, val value: String, val update: Boolean, val secret: Boolean = false) : Job()
     }
 
     private val lock = Any()
@@ -110,6 +110,9 @@ class OpenhabClient(private val config: OpenhabConfig, private val scope: Corout
 
     /** A command to the devices behind `item` (POST /rest/items/<item>). */
     fun command(item: String, value: String): Boolean = validName(item) && jobs.trySend(Job.Send(item, value, false)).isSuccess
+
+    /** A command whose value is not written to the log (a keypad's code, as the ESP32's secret_command). */
+    fun secretCommand(item: String, value: String): Boolean = validName(item) && jobs.trySend(Job.Send(item, value, false, secret = true)).isSuccess
 
     /** A state update of `item` alone, no device told (PUT .../state): what a sensor reports. */
     fun update(item: String, value: String): Boolean = validName(item) && jobs.trySend(Job.Send(item, value, true)).isSuccess
@@ -278,7 +281,7 @@ class OpenhabClient(private val config: OpenhabConfig, private val scope: Corout
             else OpenhabHttp.send(cfg, "POST", "/rest/items/${job.item}", "text/plain", job.value)
         val what = if (job.update) "state" else "command"
         if (r.status == 200 || r.status == 202) {
-            Log.i(TAG, "$what ${job.item} -> ${job.value}")
+            Log.i(TAG, "$what ${job.item} -> ${if (job.secret) "(not logged)" else job.value}")
             return
         }
         val why = when (r.status) {

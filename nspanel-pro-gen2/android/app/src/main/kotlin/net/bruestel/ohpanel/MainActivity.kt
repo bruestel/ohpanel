@@ -172,6 +172,8 @@ private fun Home() {
     val language by PanelConfig.language.collectAsState()
     val t = VoiceTexts.of(language)
     Box(Modifier.fillMaxSize().background(Color.Black)) {
+        // the panel's configuration drawn as the ESP32 draws its display
+        net.bruestel.ohpanel.screen.PanelScreen()
         if (!enabled) return@Box
         val (upper, lower) = when (val s = state) {
             is VoiceAssistant.State.Idle -> "" to ""
@@ -185,6 +187,11 @@ private fun Home() {
                 VoiceAssistant.Notice.SERVER_UNREACHABLE -> t.serverUnreachable
                 VoiceAssistant.Notice.SERVER_FAILED -> t.serverFailed
             }
+        }
+        // the assistant's words over the page: the page dimmed under them
+        androidx.compose.animation.AnimatedVisibility(upper.isNotEmpty() || lower.isNotEmpty(),
+            enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.7f)))
         }
         val asked = showText && (state as? VoiceAssistant.State.Listening)?.prompt != null
         // the genie on the screen: the text below him

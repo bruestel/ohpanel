@@ -1,0 +1,209 @@
+package net.bruestel.ohpanel.screen
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import net.bruestel.ohpanel.screen.Format.flag
+import net.bruestel.ohpanel.screen.Format.has
+import net.bruestel.ohpanel.screen.Format.int
+import net.bruestel.ohpanel.screen.Format.obj
+import net.bruestel.ohpanel.screen.Format.slot
+import net.bruestel.ohpanel.screen.Format.str
+import kotlin.math.roundToInt
+
+/** What a tile wants done, asked first where it has "confirm". */
+data class Ask(val page: JsonObject, val button: JsonObject, val item: String, val command: String)
+
+/**
+ * A button page (Engine::draw_buttons, EngineLists.cpp): its title, up to 8 tiles in two rows of four -- each an icon,
+ * its state and its name, a bar for a value in % (layout "corner"), or its icon large in the middle (layout
+ * "center") -- the page dots under them. A tile's colours follow its state, softly; a touch presses it in.
+ */
+@Composable
+fun ButtonsPage(c: Ctx, page: JsonObject, act: (Ask?, String?) -> Unit, sheetDots: (Pair<Int, Int>?) -> Unit) {
+    val g = LocalGeo.current
+    val margin = g.px(12f)
+    val gap = g.px(14f)
+    val tw = (g.w - 2 * margin - 3 * gap) / 4
+    val th = tw * 1.2f
+    // the grid between the title and the dots, its rows a gap apart
+    val top0 = g.px(30f)
+    val bottom0 = g.h - g.px(34f)
+    val rowGap = gap
+    val top = top0 + ((bottom0 - top0) - (2 * th + rowGap)) / 2
+    // its own buttons, or a group's members eight to a sheet (EngineLists.cpp button_raw)
+    val group = str(page, "group")
+    androidx.compose.runtime.LaunchedEffect(str(page, "id")) {
+        ScreenItems.askInfo(60)
+        if (group.isNotEmpty()) ScreenItems.askGroup(group, str(page, "metadata"))
+    }
+    val tiles: List<JsonObject?> = if (group.isEmpty()) (0 until 8).map { slot(page, "buttons", it) }
+        else groupRows(c, page, ScreenItems.groups["$group|${str(page, "metadata")}"])
+    val sheets = ((tiles.size + 7) / 8).coerceAtLeast(1)
+    val pager = androidx.compose.foundation.pager.rememberPagerState { sheets }
+    sheetDots(if (sheets > 1) pager.currentPage to sheets else null)
+    androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize()) { sheet ->
+        Box(Modifier.fillMaxSize()) {
+            for (i in 0 until 8) {
+                val b = tiles.getOrNull(sheet * 8 + i) ?: continue
+                if (!c.visible(b)) continue
+                val x = margin + (i % 4) * (tw + gap)
+                val y = top + (i / 4) * (th + rowGap)
+                Tile(c, page, b, x, y, tw, th, act)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.Tile(c: Ctx, page: JsonObject, b: JsonObject, x: Float, y: Float, w: Float, h: Float, act: (Ask?, String?) -> Unit) {
+    val g = LocalGeo.current
+    val t = c.theme
+    val style = c.styleOf(b)
+    val center = if (style.layout.isNotEmpty()) style.layout == "center" else str(b, "layout") == "center"
+    val action = str(b, "action", if (has(b, "open")) "open" else if (has(b, "item")) "toggle" else "none")
+    val st = c.stateOf(b)
+    val type = st?.type.orEmpty()
+    val value = str(b, "value", when {
+        type == "Percent" -> "percent"
+        type == "OnOff" || type == "OpenClosed" -> "on_off"
+        type.isEmpty() && action == "toggle" -> "on_off"
+        else -> "none"
+    })
+    val active = flag(b, "always_active") || (if (style.active >= 0) style.active == 1 else c.on(b))
+    val ring = t.ring && active && (has(b, "item") || flag(b, "always_active") || style.active == 1)
+    val anim = tween<Color>(220)
+    val bg by animateColorAsState((if (active) t.tileOn else t.tile).color(), anim, label = "tile")
+    val fg by animateColorAsState((if (active) t.tileOnText else t.tileDim).color(), anim, label = "name")
+    val iconColour by animateColorAsState((style.color ?: if (active) c.color(b, "color", t.litIcon(t.accent)) else t.dim).color(), anim, label = "icon")
+    val stateColour by animateColorAsState((style.color ?: if (active) t.stateOn else t.state).color(), anim, label = "state")
+    var text = ""
+    var percent = -1
+    if (value == "on_off") text = if (active) c.lang.on else c.lang.off
+    else if (value == "percent") {
+        val n = st?.numeric?.takeIf { !st.undefined }
+        if (n != null) percent = Math.round(n).toInt().coerceIn(0, 100)
+        text = if (n != null) "$percent %" else c.lang.undefined
+    }
+    val blinkOff = style.blink > 0 && frameNow(2, style.blink.coerceIn(200, 2000)) == 1
+    val icon = if (style.icon.isNotEmpty()) c.design.glyph(style.icon) else c.glyph(b)
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.94f else 1f, spring(dampingRatio = 0.55f, stiffness = 600f), label = "press")
+    val radius = g.dp(20f * 96f / 100f)
+    Box(
+        Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }.size(g.dpOf(w), g.dpOf(h)).scale(scale)
+            .clip(RoundedCornerShape(radius)).background(bg)
+            .then(if (ring) Modifier.border(g.dp(3f), t.accent.color(), RoundedCornerShape(radius)) else Modifier)
+            .clickable(press, indication = null) {
+                when (action) {
+                    "open" -> act(null, str(b, "open"))
+                    "toggle", "command" -> {
+                        val item = str(b, "item")
+                        if (item.isEmpty()) return@clickable
+                        val command = if (action == "toggle") c.toggleCommand(b) else str(b, "command")
+                        if (command.isNotEmpty()) act(Ask(page, b, item, command), null)
+                    }
+                }
+            },
+    ) {
+        if (center) {
+            if (!blinkOff) IconAt(icon, w / 2, h * 0.40f, Fonts.ICON48, iconColour)
+            TextMid(str(b, "label"), w / 2, h - g.px(17f), Fonts.TEXT[0], fg, Align.CENTER, maxWidth = w - g.px(12f))
+        } else {
+            if (!blinkOff) IconAt(icon, g.px(21.5f), g.px(23.5f), Fonts.ICON32, iconColour)
+            val pad = g.px(8f)
+            if (text.isNotEmpty()) TextMid(text, pad, h - g.px(44f), Fonts.TEXT[0], stateColour, maxWidth = w - 2 * pad)
+            TextMid(str(b, "label"), pad, h - g.px(26f), Fonts.TEXT[1], fg, maxWidth = w - 2 * pad)
+            if (percent >= 0) {
+                val track by animateColorAsState((if (active) t.trackOn else t.track).color(), anim, label = "track")
+                val fill = (style.color ?: t.accent).color()
+                val bw = w - 2 * pad
+                val p by animateFloatAsState(percent / 100f, tween(300), label = "bar")
+                Box(Modifier.offset { IntOffset(pad.roundToInt(), (h - g.px(14f)).roundToInt()) }.size(g.dpOf(bw), g.dp(4f)).background(track))
+                Box(Modifier.offset { IntOffset(pad.roundToInt(), (h - g.px(14f)).roundToInt()) }.size(g.dpOf(bw * p), g.dp(4f)).background(fill))
+            }
+        }
+    }
+}
+
+/**
+ * The question before a tile switches (EngineConfirm.cpp): the title, an icon, the question, Cancel and Yes; no answer
+ * within its timeout (default 30 s) goes back without switching. "{label}" and "{to}" in its texts filled in.
+ */
+@Composable
+fun ConfirmCard(c: Ctx, ask: Ask, done: (Boolean) -> Unit) {
+    val g = LocalGeo.current
+    val t = c.theme
+    val own = (ask.button["confirm"] ?: ask.page["confirm"]) as? JsonObject
+    val on = ask.command == "ON"; val off = ask.command == "OFF"
+    val to = if (on) c.lang.on else if (off) c.lang.off else ask.command
+    val label = str(ask.button, "label", str(ask.page, "title"))
+    fun fill(s: String) = s.replace("{label}", label).replace("{to}", to)
+    val title = fill(str(own, "title", label))
+    val text = if (has(own, "text")) fill(str(own, "text")) else if (on) c.lang.confirmOn else if (off) c.lang.confirmOff else c.lang.confirmDo
+    val yes = obj(own, "yes"); val no = obj(own, "no")
+    val timeout = (int(own, "timeout") ?: 30).coerceIn(5, 120)
+    LaunchedEffect(ask) { delay(timeout * 1000L); done(false) }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.65f)).pointerInput(Unit) { detectTapGestures { } }) {
+        val cw = g.w - 2 * g.px(20f)
+        val ch = g.px(230f)
+        val cx = (g.w - cw) / 2; val cy = (g.h - ch) / 2
+        Box(Modifier.offset { IntOffset(cx.roundToInt(), cy.roundToInt()) }.size(g.dpOf(cw), g.dpOf(ch))
+            .background(t.tile.color(), RoundedCornerShape(g.dp(18f)))) {
+            TextMid(title, g.px(18f), g.px(28f), Fonts.TEXT[3], t.tileText.color(), maxWidth = cw - g.px(36f))
+            val icon = str(own, "icon")
+            var y = g.px(if (icon.isEmpty()) 90f else 82f)
+            if (icon.isNotEmpty()) { IconAt(c.design.glyph(icon), cw / 2, y, Fonts.ICON48, c.color(own, "icon_color", t.text).color()); y += g.px(48f) }
+            TextMid(text, cw / 2, y, Fonts.TEXT[2], t.tileText.color(), Align.CENTER, maxWidth = cw - g.px(36f))
+            val bw = (cw - g.px(18f) * 3) / 2
+            val by = ch - g.px(18f) - g.px(44f)
+            Pill(g.px(18f), by, bw, g.px(44f), t.pill, t.tileText, str(no, "label", c.lang.confirmNo)) { done(false) }
+            Pill(g.px(18f) * 2 + bw, by, bw, g.px(44f), c.color(yes, "color", t.accent), 0xFFFFFFFF.toInt(), str(yes, "label", c.lang.confirmYes)) { done(true) }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.Pill(x: Float, y: Float, w: Float, h: Float, fill: Int, ink: Int, label: String, onClick: () -> Unit) {
+    val g = LocalGeo.current
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.95f else 1f, spring(dampingRatio = 0.6f), label = "pill")
+    Box(Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }.size(g.dpOf(w), g.dpOf(h)).scale(scale)
+        .background(fill.color(), RoundedCornerShape(50)).clickable(press, indication = null, onClick = onClick)) {
+        TextMid(label, w / 2, h / 2, Fonts.TEXT[2], ink.color(), Align.CENTER, maxWidth = w - h)
+    }
+}
+
+/** Whether it asks before switching: its own "confirm", else its page's; false or none: no. */
+fun asks(ask: Ask): Boolean {
+    val v = ask.button["confirm"] ?: ask.page["confirm"] ?: return false
+    return v is JsonObject || (v as? JsonPrimitive)?.content == "true"
+}

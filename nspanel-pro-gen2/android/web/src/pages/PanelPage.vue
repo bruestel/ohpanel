@@ -2,7 +2,8 @@
 import DocLink from '@/components/DocLink.vue'
 import { updating } from '@/transfer'
 import { computed, onMounted } from 'vue'
-import { LANGUAGES, editDisplay, editScreen, loadPanelIfClean, panel } from '@/panel'
+import { LANGUAGES, editDisplay, editHome, editScreen, loadPanelIfClean, panel } from '@/panel'
+import { useInfo } from '@/api'
 import ItemField from '@/components/ItemField.vue'
 import SoundCard from '@/components/SoundCard.vue'
 
@@ -72,6 +73,34 @@ function editNight(key: 'from' | 'to', value: string) {
   if (nightTimes.value) editScreen('night', { ...nightTimes.value, [key]: value })
 }
 
+/* The relays on home (home.relay_style, the NSPanel Pro's own: it has no buttons to switch them): how they show, and
+   each one's name and icon (home.relays[i].label / icon, the ESP32's entries) */
+const { info } = useInfo(10000)
+const relayCount = computed(() => info.value?.panel?.relays ?? 0)
+const RELAY_STYLES: [string, string, string][] = [
+  ['label', 'Label and bar', 'as on the ESP32 NSPanel: the name, a bar under it lit while on; tap the name to switch'],
+  ['pills', 'Pills', 'two round buttons with an icon, filled in the accent while on'],
+  ['tiles', 'Tiles', 'two tiles as on a button page: icon, state and name, white while on'],
+  ['switches', 'Switches', 'two rows with a switch at their end'],
+  ['none', 'Nothing', 'no labels, no bars, no buttons: the relays are switched elsewhere (openHAB, the eWeLink app)'],
+]
+interface RelayEntry { label?: string; icon?: string; [k: string]: unknown }
+const home = computed(() => (panel.cfg?.home ?? {}) as { relay_style?: string; relays?: (RelayEntry | null)[] })
+const relayStyle = computed({
+  get: () => home.value.relay_style ?? 'label',
+  set: (v: string) => editHome('relay_style', v, 'label'),
+})
+function relayAt(i: number): RelayEntry { return home.value.relays?.[i] ?? {} }
+function editRelay(i: number, key: 'label' | 'icon', value: string) {
+  const list = [...(home.value.relays ?? [])]
+  while (list.length <= i) list.push(null)
+  const e: RelayEntry = { ...(list[i] ?? {}) }
+  if (value.trim()) e[key] = value.trim()
+  else delete e[key]
+  list[i] = Object.keys(e).length ? e : null
+  while (list.length && list[list.length - 1] === null) list.pop()
+  editHome('relays', list.length ? list : undefined)
+}
 const language = computed({
   get: () => (panel.cfg?.display?.language as string | undefined) ?? 'en',
   set: (v: string) => editDisplay('language', v, 'en'),
@@ -92,6 +121,25 @@ const language = computed({
       </div>
     </div>
 
+    <div v-if="relayCount > 0 && panel.cfg" class="card">
+      <h2>Relays on home<DocLink path="docs/panel-config.md#home-screen" /></h2>
+      <p class="sub">The panel has no buttons for its relays: home shows them to switch them by touch, as you choose.</p>
+      <div class="styles">
+        <label v-for="[id, title, hint] in RELAY_STYLES" :key="id" class="style" :class="{ on: relayStyle === id }">
+          <input v-model="relayStyle" type="radio" name="relay_style" :value="id">
+          <span class="look" :class="id" aria-hidden="true"><i></i><i></i></span>
+          <b>{{ title }}</b><span class="hint">{{ hint }}</span>
+        </label>
+      </div>
+      <div v-if="relayStyle !== 'none'" class="screen wide">
+        <template v-for="i in relayCount" :key="i">
+          <label>Relay {{ i }}: name<input class="relay-name" :value="relayAt(i - 1).label ?? ''" maxlength="24" :placeholder="String(i)"
+            @change="editRelay(i - 1, 'label', ($event.target as HTMLInputElement).value)"></label>
+          <label v-if="relayStyle !== 'label'">Relay {{ i }}: icon<input class="relay-name" :value="relayAt(i - 1).icon ?? ''" placeholder="power"
+            @change="editRelay(i - 1, 'icon', ($event.target as HTMLInputElement).value)"></label>
+        </template>
+      </div>
+    </div>
     <div v-if="screen" class="card">
       <h2>Screen<DocLink path="docs/panel-config.md#display" /></h2>
       <p class="sub">How bright it is in use and idle, and off at night: then a touch only wakes it. Each number
@@ -207,6 +255,22 @@ const language = computed({
 </template>
 
 <style scoped>
+.relay-name { display: block; width: 100%; box-sizing: border-box; margin-top: .3rem; padding: .6rem .7rem; border: 0;
+  border-radius: 6px; background: var(--surface2); color: var(--fg); font: inherit }
+.styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .6rem; margin-bottom: .8rem }
+.style { display: grid; gap: .3rem; padding: .7rem; border: 1px solid var(--line); border-radius: 10px; cursor: pointer }
+.style.on { border-color: var(--theme); box-shadow: 0 0 0 1px var(--theme) }
+.style input { position: absolute; opacity: 0; pointer-events: none }
+.style .hint { font-size: 12px; color: var(--dim) }
+.look { display: flex; gap: 6px; height: 26px; align-items: flex-end }
+.look i { flex: 1; display: block }
+.look.label i { height: 3px; background: var(--theme) } .look.label i + i { background: var(--line) }
+.look.pills i { height: 22px; border-radius: 11px; background: var(--theme) } .look.pills i + i { background: var(--surface2) }
+.look.tiles i { height: 26px; border-radius: 6px; background: #fff; border: 1px solid var(--line) } .look.tiles i + i { background: var(--surface2) }
+.look.switches i { height: 22px; border-radius: 6px; background: var(--surface2); position: relative }
+.look.switches i::after { content: ""; position: absolute; right: 4px; top: 5px; width: 20px; height: 12px; border-radius: 6px; background: var(--theme) }
+.look.switches i + i::after { background: var(--line) }
+.look.none i { height: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 4px, transparent 4px 8px) }
 section { display: grid; gap: 1rem }
 .scrow { display: grid; gap: .35rem; min-width: 0 }
 .lbl { font-size: 13px; color: var(--dim) }

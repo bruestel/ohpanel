@@ -117,7 +117,12 @@ class PanelConfig(
             return JsonObject(config + ("display" to JsonObject(display)))
         }
 
+        private val configNow = kotlinx.coroutines.flow.MutableStateFlow(JsonObject(emptyMap()))
+        /** the configuration as saved: the panel's own screen draws it (screen/Screen.kt) */
+        val current: kotlinx.coroutines.flow.StateFlow<JsonObject> get() = configNow
+
         private fun publish(config: JsonObject) {
+            configNow.value = config
             val code = ((config["display"] as? JsonObject)?.get("language") as? JsonPrimitive)?.contentOrNull
             languageNow.value = code?.takeIf { it in LANGUAGES } ?: LANGUAGES[0]
         }
@@ -245,6 +250,22 @@ class PanelConfig(
             } else if (known != null && known != value) out = withNumber(out, l, known)
         }
         return out to commands
+    }
+
+    /**
+     * display.screen's number [key] (brightness, idle_brightness, idle_after) set on the panel itself (its settings
+     * page, as the ESP32's): kept as a change in the web interface is, and sent to its item.
+     */
+    fun setScreenNumber(key: String, value: Int): String? {
+        val l = LINKED_ALL.firstOrNull { it.parent == "screen" && it.key == key } ?: return "no such setting"
+        val config = synchronized(lock) { withNumber(stored(), l, value.coerceIn(l.range)) }
+        return set(config)
+    }
+
+    /** display.screen's number [key] as kept (its default without one). */
+    fun screenNumber(key: String): Int {
+        val l = LINKED_ALL.firstOrNull { it.parent == "screen" && it.key == key } ?: return 0
+        return numberIn(stored(), l).first.takeIf { partOf(stored(), "screen")?.containsKey(key) == true } ?: l.dflt
     }
 
     /** Saves it as given; null when done, else why not. */
