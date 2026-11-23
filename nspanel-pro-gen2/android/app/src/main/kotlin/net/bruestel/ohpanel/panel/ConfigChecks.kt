@@ -10,9 +10,10 @@ import net.bruestel.ohpanel.sound.Sound
 
 /**
  * What docs/panel-config.schema.json cannot say, checked as the ESP32's Schema.cpp checks it (its paths and words):
- * page ids (once each, not "settings", "info" only for the info page), a page that is opened exists, the swipe row's
- * page types, a rule without a condition last, a thermostat's max above its min, each melody plays, a tone names a
- * melody that exists. Run on a config the schema took.
+ * page ids (once each, not "settings", "next" or "previous", "info" only for the info page), a page that is opened
+ * exists (a relay's "next" / "previous" step through the swipe row), the swipe row's page types, a rule without a
+ * condition last, a thermostat's max above its min, each melody plays, a tone names a melody that exists. Run on a
+ * config the schema took.
  */
 class ConfigChecks(private val root: JsonObject) {
     private val issues = mutableListOf<ConfigSchema.Issue>()
@@ -27,7 +28,7 @@ class ConfigChecks(private val root: JsonObject) {
     companion object {
         private const val SETTINGS = "settings"
         private const val INFO = "info"
-        private val SWIPE_TYPES = setOf("buttons", "entities", "weather", "qr", "system", "thermostat", "keypad")
+        private val SWIPE_TYPES = setOf("buttons", "entities", "weather", "qr", "system", "thermostat", "keypad", "image")
         private val CONDITIONS = listOf("below", "above", "at_most", "at_least", "within_days", "equals")
     }
 
@@ -38,6 +39,8 @@ class ConfigChecks(private val root: JsonObject) {
             val type = str(obj(p)?.get("type"))
             when {
                 id == SETTINGS -> fail("pages[$i].id", "\"settings\" is the panel's settings page, which is built in")
+                id == "next" || id == "previous" ->
+                    fail("pages[$i].id", "\"$id\" is what a hardware button's \"open\" steps through the swipe row with")
                 id == INFO && type != "system" -> fail("pages[$i].id", "\"info\" is the panel's info page, which is built in (of type \"system\")")
                 !ids.add(id) -> fail("pages[$i].id", "\"$id\" is used by another page")
                 type != null -> types[id] = type
@@ -67,7 +70,11 @@ class ConfigChecks(private val root: JsonObject) {
     private fun home(h: JsonObject) {
         pageRef(h["weather_page"], "home.weather_page")
         pageRef(h["clock_page"], "home.clock_page")
-        arr(h["relays"])?.forEachIndexed { i, r -> pageRef(obj(r)?.get("open"), "home.relays[$i].open") }
+        // a hardware button's "next" / "previous": the swipe row's next page or the one before
+        arr(h["relays"])?.forEachIndexed { i, r ->
+            val open = obj(r)?.get("open")
+            if (str(open) != "next" && str(open) != "previous") pageRef(open, "home.relays[$i].open")
+        }
         arr(h["shortcuts"])?.forEachIndexed { i, r -> pageRef(obj(r)?.get("open"), "home.shortcuts[$i].open") }
     }
 

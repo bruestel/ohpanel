@@ -894,12 +894,16 @@ class Validator {
     allowed(h, path,
             {"relays", "values", "indoor_temperature", "outdoor_temperature", "outdoor_high", "outdoor_low",
              "weather_icon", "weather_page", "clock_page", "weather_feed",
-             "status_icons", "shortcuts", "info", "style"});
+             "status_icons", "shortcuts", "info", "style", "relay_style"});
     // its look: the clock top right (default), or large across the width with the shortcuts in a row
     one_of(h, "style", path, {"normal", "clock"});
+    // the NSPanel Pro's own (docs/panel-config.schema.json, "x-nspanel-pro"): how it shows the relays, which it has no
+    // buttons for -- taken, and ignored here
+    one_of(h, "relay_style", path, {"label", "pills", "tiles", "switches", "none"});
     slots(h, "relays", path, kMaxRelays, [&](const cJSON *e, const std::string &p) {
-      allowed(e, p, {"label", "item", "relay", "hidden", "open"});
+      allowed(e, p, {"label", "item", "relay", "hidden", "open", "icon"});   // icon: the NSPanel Pro's own
       string(e, "label", p, false, 24);
+      icon(e, p);
       optional_item(e, p);
       boolean(e, "hidden", p);
       // a button that opens a page (or the next or previous one in the swipe row): nothing else -- its relay is left
