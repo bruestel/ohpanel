@@ -36,7 +36,7 @@ from hmidiff import parse_page  # noqa: E402
 from hmipatch import Project  # noqa: E402
 
 # The pages the configuration fills; one template per page type.
-PAGES = ["home", "buttons", "entities", "entities_cards", "entities_rows", "cover", "covers", "light", "system",
+PAGES = ["home", "home_clock", "buttons", "entities", "entities_cards", "entities_rows", "cover", "covers", "light", "system",
          "media", "weather", "qr", "settings", "thermostat", "keypad"]
 
 # Object types that draw something: text, scrolling text, button, picture,
@@ -195,6 +195,14 @@ def png_uri(img, colors=32):
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
+def webp_uri(img, colors=32):
+    """As png_uri, as lossless WebP: a sixth smaller than the PNG (the firmware embeds it, its flash is short)."""
+    buf = io.BytesIO()
+    img.convert("RGBA").quantize(colors=colors, method=Image.Quantize.FASTOCTREE).convert("RGBA").save(
+        buf, "WEBP", lossless=True, quality=100, method=6)
+    return "data:image/webp;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
 def weather_sprite(folder, names):
     """The weather icons of a style in one picture: a row of `cols` each at home's size, few colours."""
     size, cols = compose.layout.WEATHER_HOME[2], 6
@@ -203,7 +211,7 @@ def weather_sprite(folder, names):
     for k, name in enumerate(names):
         icon = compose.fit_icon(Image.open(os.path.join(folder, name + ".png")).convert("RGBA"), size, size)
         sheet.alpha_composite(icon, ((k % cols) * size, (k // cols) * size))
-    return {"url": png_uri(sheet, 32), "cols": cols, "rows": rows, "names": names}
+    return {"url": webp_uri(sheet, 32), "cols": cols, "rows": rows, "names": names}
 
 
 def main():

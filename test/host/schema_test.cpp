@@ -105,6 +105,14 @@ int main() {
   expect_valid("button opens a page, relay on its item", relay_page(R"({"label":"Bus","open":"bus","relay":{"item":"R"}})"));
   expect_valid("button opens the settings", relay_page(R"({"label":"Set","open":"settings","relay":false})"));
   expect_issue("button opens no page", relay_page(R"({"label":"Bus","open":"nowhere"})"), "home.relays[0].open");
+  // ... or steps through the swipe row: "next", "previous" -- no page's id, and nothing a tile or the clock opens
+  expect_valid("button opens the next page", relay_page(R"({"label":"Next","open":"next"},{"label":"Back","open":"previous"})"));
+  expect_issue("next as a page id", doc(R"("pages":[{"id":"next","type":"entities","title":"x","rows":[{"item":"A"}]}])"),
+               "pages[0].id");
+  expect_issue("previous as a page id",
+               doc(R"("pages":[{"id":"previous","type":"entities","title":"x","rows":[{"item":"A"}]}])"), "pages[0].id");
+  expect_issue("shortcut opens next", doc(R"("home":{"shortcuts":[{"icon":"cog","open":"next"}]})"),
+               "home.shortcuts[0].open");
   // the weather from one item a rule writes as JSON: the page's days, home's weather block
   expect_valid("weather feed", doc(R"("pages":[{"id":"w","type":"weather","title":"x","feed":{"item":"Wx","codes":"bom"}}])"));
   expect_issue("weather feed and days", doc(R"("pages":[{"id":"w","type":"weather","title":"x","feed":{"item":"Wx"},"days":[]}])"),
@@ -300,6 +308,16 @@ int main() {
   expect_issue("thermostat switch locked not a boolean",
                doc(R"("pages":[{"id":"t","type":"thermostat","title":"x","item":"S","switch":{"item":"P","locked":1}}])"),
                "pages[0].switch.locked");
+  expect_valid("image page from an item", doc(R"("pages":[{"id":"c","type":"image","title":"Cam","item":"CamPic","pixel":2}],"swipe":["home","c"])"));
+  expect_valid("image page from an address",
+               doc(R"("pages":[{"id":"c","type":"image","title":"Cam","url":"http://cam/latest.jpg?h=320","refresh":5}])"));
+  expect_issue("image page without a picture", doc(R"("pages":[{"id":"c","type":"image","title":"Cam"}])"), "pages[0].item");
+  expect_issue("image page with item and url",
+               doc(R"("pages":[{"id":"c","type":"image","title":"Cam","item":"A","url":"/static/a.jpg"}])"), "pages[0].url");
+  expect_issue("image page url not an address",
+               doc(R"("pages":[{"id":"c","type":"image","title":"Cam","url":"cam/latest.jpg"}])"), "pages[0].url");
+  expect_issue("image page pixel out of range",
+               doc(R"("pages":[{"id":"c","type":"image","title":"Cam","item":"A","pixel":1}])"), "pages[0].pixel");
   expect_issue("thermostat modes without mode",
                doc(R"("pages":[{"id":"t","type":"thermostat","title":"x","item":"S","modes":[{"value":"a"}]}])"),
                "pages[0].modes");
@@ -355,6 +373,36 @@ int main() {
   expect_issue("keypad stay not bool", doc("\"pages\":[{\"id\":\"k\",\"type\":\"keypad\",\"title\":\"K\",\"item\":\"I\","
                                            "\"stay\":1,\"buttons\":[{\"label\":\"Off\"}]}]"), "pages[0].stay");
   expect_valid("open page", doc("\"display\":{\"open_page\":{\"item\":\"Panel_Page\"}}"));
+  // a tile's confirmation: true, false, or its own texts
+  const auto confirm_doc = [](const std::string &tile) {
+    return doc(R"("pages":[{"id":"t","type":"buttons","title":"x","buttons":[{"label":"A","icon":"lamp","item":"A")" + tile +
+               "}]}]");
+  };
+  expect_valid("tile asks", confirm_doc(R"(,"confirm":true)"));
+  expect_valid("tile asks its own", confirm_doc(R"(,"confirm":{"text":"Open {label}?","icon":"garage","yes":{"label":"Open","color":"red"},"no":{"label":"No"},"timeout":20})"));
+  expect_issue("tile asks a page id", confirm_doc(R"(,"confirm":"ask")"), "pages[0].buttons[0].confirm");
+  expect_issue("confirmation timeout", confirm_doc(R"(,"confirm":{"timeout":3})"), "pages[0].buttons[0].confirm.timeout");
+  expect_issue("confirmation no button colour", confirm_doc(R"(,"confirm":{"no":{"color":"red"}})"),
+               "pages[0].buttons[0].confirm.no.color");
+  expect_issue("confirmation unknown key", confirm_doc(R"(,"confirm":{"txt":"x"})"), "pages[0].buttons[0].confirm.txt");
+  expect_issue("no confirm page type", doc(R"("pages":[{"id":"ask","type":"confirm","title":"x"}])"), "pages[0].type");
+  expect_valid("media page with a stop item", doc(R"("pages":[{"id":"m","type":"media","title":"x","control":{"item":"P"},"stop":{"item":"S"}}])"));
+  expect_issue("media stop no item", doc(R"("pages":[{"id":"m","type":"media","title":"x","control":{"item":"P"},"stop":"S"}])"), "pages[0].stop");
+  // another item's state: a rule's ("item" in it), and "visible" (a sitemap's visibility) on indicators and tiles
+  expect_valid("rule on another item", doc(R"("home":{"shortcuts":[{"icon":"fire","item":"Heat_Mode","value_style":[{"item":"Burner","equals":"OFF","color":"grey"}]}]})"));
+  expect_valid("rules only on other items", doc(R"("home":{"shortcuts":[{"icon":"fire","value_style":[{"item":"Burner","equals":"ON","color":"red"}]}]})"));
+  expect_issue("rule on a bad item name", doc(R"("home":{"shortcuts":[{"icon":"fire","item":"A","value_style":[{"item":"a b","equals":"ON","color":"red"}]}]})"),
+               "home.shortcuts[0].value_style[0].item");
+  expect_valid("visible while on", doc(R"("home":{"status_icons":[{"icon":"fire","visible":{"item":"Burner"}}]})"));
+  expect_valid("visible on a condition", doc(R"("home":{"shortcuts":[{"icon":"fire","visible":{"item":"Power","above":100}}]})"));
+  expect_issue("visible without item", doc(R"("home":{"shortcuts":[{"icon":"fire","visible":{"equals":"ON"}}]})"), "home.shortcuts[0].visible.item");
+  expect_issue("visible two conditions", doc(R"("home":{"shortcuts":[{"icon":"fire","visible":{"item":"P","above":1,"below":5}}]})"), "home.shortcuts[0].visible");
+  expect_valid("tile visible", doc(R"("pages":[{"id":"t","type":"buttons","title":"x","buttons":[{"label":"A","icon":"lamp","item":"A","visible":{"item":"Burner","equals":"ON"}}]}])"));
+  expect_valid("home in the clock style", doc(R"("home":{"style":"clock"})"));
+  expect_issue("home in no such style", doc(R"("home":{"style":"big"})"), "home.style");
+  expect_valid("screen woken by an item", doc(R"("display":{"screen":{"wake":{"item":"Hall_Motion"}}})"));
+  expect_issue("screen woken by no item", doc(R"("display":{"screen":{"wake":{}}})"), "display.screen.wake.item");
+  expect_issue("screen woken by a name", doc(R"("display":{"screen":{"wake":"Hall_Motion"}})"), "display.screen.wake");
   expect_issue("open page without item", doc("\"display\":{\"open_page\":{}}"), "display.open_page.item");
   expect_issue("open page bad item", doc("\"display\":{\"open_page\":{\"item\":\"a b\"}}"), "display.open_page.item");
   expect_valid("current page", doc("\"display\":{\"current_page\":{\"item\":\"Panel_Shown\"}}"));

@@ -116,11 +116,15 @@ struct Callbacks {
   /* An item's label in openHAB (appoh::label), from the same cache: false while not known; asked of openHAB again
      when cached longer ago than `max_age_s` (< 0: never). */
   std::function<bool(const std::string &item, std::string &out, int max_age_s)> label;
+  /* An item's category in openHAB (its icon there: "icon": "openhab"); false while not known (it is fetched). */
+  std::function<bool(const std::string &item, std::string &out)> category;
   /* The state an item will most likely have soon (appoh::expect). */
   std::function<void(const std::string &item, const std::string &state)> expect;
   /* Loads a cover picture (cover_source) as size x size pixels, each scale
-     px large, corners rounded by radius px; on_cover tells when it came. */
-  std::function<void(const std::string &source, int size, int scale, int radius, Reveal reveal)> cover;
+     px large, corners rounded by radius px -- with fit_w and fit_h the whole picture as large as it fits in
+     that many pixels instead (the image page); on_cover tells when it came. */
+  std::function<void(const std::string &source, int size, int scale, int radius, Reveal reveal, int fit_w,
+                     int fit_h)> cover;
 };
 
 class Engine {
@@ -253,6 +257,12 @@ class Engine {
     int maxl = 0;   // the field's room in bytes (txt_maxl): a longer text the display cuts silently; 0: unknown
   };
   std::map<std::string, std::map<std::string, Fit>> fit_;
+  int clock_places_ = 0;
+  /* The badge fonts' pieces (the manifest's "badges": font -> piece -> px): a line badge in a field of its own
+     (rowN_badge, cardN_badge) is made as wide as the widest of its page. */
+  std::map<int, std::map<std::string, int>> badge_widths_;
+  std::string badge_glyphs(const std::string &chars, int font, int width) const;
+  int badge_width(const std::string &chars, int font) const;   // the clock style's shortcut places (home_clock's slotN_icon, the manifest's objects)
   struct Box {
     int x, y, w, h;
   };
@@ -336,6 +346,7 @@ class Engine {
   const std::vector<std::string> &swipe_row() const { return swipe_row_; }
   std::string start_page() const { return swipe_row_.front(); }   // the row's first: where "back" ends
   int sheets_of(const cJSON *page);   // a list's, the weather's, a cover group's sheets (else 1)
+  void step_row(bool forward);
   bool in_swipe_row() const;   // the page shown is in the swipe row (of more than one): its dots are the row's
   std::string sheet_dots(int sheets, int at) const;   // a dot a sheet, `at` full
   void make_swipe_row();   // swipe_row_ from the configuration (set_config)
@@ -361,6 +372,7 @@ class Engine {
   ScreenSettings screen_;                  // display.screen, with what its items say
   bool screen_known_ = false;              // a configuration was read (set_config) before
   bool asleep_ = false;                    // the black page of the night is shown
+  bool woken_ = false;                     // display.screen.wake's item holds the screen on
   int level_ = -1;                         // the brightness sent (dim=), -1: unknown
   std::map<std::string, int> remember_;    // screen numbers from items or the settings page, kept once they settle
   std::map<std::string, int> command_;     // ... and those of the settings page sent to their items then
@@ -467,6 +479,15 @@ class Engine {
   std::string value_of(const cJSON *ref, const cJSON *dflt = nullptr, const RuleStyle *style = nullptr) const;
   bool on(const cJSON *ref) const;
   bool shown(const cJSON *indicator) const;
+  /* "visible": {"item", condition?}: shown only while that item is on (or its condition holds), as a sitemap's
+     visibility; true without one. */
+  bool visible(const cJSON *ref) const;
+  std::function<bool(const std::string &, appoh::ItemState &)> lookup() const;
+  /* An icon's name as drawn: "openhab" the item's icon in openHAB (its category, the row's of a group member), by its
+     state (OhIcons.h); "" while not known or not in the table; any other name as it is. */
+  std::string icon_name(const cJSON *ref, const std::string &name) const;
+  const cJSON *button_raw(const cJSON *page, int i);
+  bool tile_shown_[8] = {};
   std::string toggle_command(const cJSON *ref) const;
   int picture(const std::string &slot, const std::string &name) const;
   int weather_pic(const cJSON *ref, const char *slot) const;
@@ -539,6 +560,7 @@ class Engine {
     bool have = false;       // raw holds one (else nothing came yet, or only "refresh")
     bool asked = false;      // asked since the page opened (or the screen woke)
     bool failed = false;     // asked, and no answer came in time
+    bool reported = false;   // raw's broken JSON said in the log
     Wait wait = Wait::None;
     int64_t since_ms = 0;    // asked then
     int64_t next_ms = 0;     // asked again then ("refresh")
@@ -578,6 +600,15 @@ class Engine {
   void draw_boot();
   void draw_home();
   void draw_clock();
+  void draw_big_clock(const std::string &time, const std::string &meridiem);
+  std::string clock_pending_, meridiem_pending_;   // the large clock to draw, once refresh is on (meridiem_tick)
+  void meridiem_tick();
+  /* Home's design page: "home_clock" in the clock style (home.style "clock", a design that has it), else "home". */
+  std::string home_page() const;
+  bool home_shown() const { return shown_ == "home" || shown_ == "home_clock"; }
+  std::vector<int> clock_slots_;   // the clock style's shortcut places: the shortcut each shows (-1: none)
+  void draw_home_shortcuts(const cJSON *home);
+  static std::string weather_glyph(const std::string &name);
   void draw_relays();
   void draw_buttons(const cJSON *page);
   void draw_button(const cJSON *page, int index);
@@ -784,7 +815,7 @@ class Engine {
   std::optional<Hint> hint_;
   // the cover: asked for, loaded, being drawn (in parts, from idle())
   void draw_art(const cJSON *page);
-  void draw_play(bool playing);
+  void draw_play(bool playing, bool stop);
   static constexpr int kSliderOff = 0x632C;      // a light's brightness slider filled while it is off: grey (100, 100, 100)
   static constexpr int kSymbol = 0x10C3;         // the play/pause symbol on its disc: near black (20, 24, 28)
   void draw_art_step();
@@ -822,6 +853,31 @@ class Engine {
   void draw_weather(const cJSON *page);
   void draw_qr(const cJSON *page);
   void draw_qr_code(const cJSON *page);
+  // the image page (EngineImage.cpp): a picture under the title, on the QR page's design
+  Box image_area() const;
+  /* A tile's confirmation (EngineConfirm.cpp): the question over the tile's page, its answer sends the command. */
+  struct Confirm {
+    std::shared_ptr<cJSON> own;  // its own texts ("confirm": {...}), none: the standard question
+    std::string item, command, label;
+    int64_t since_ms = 0;
+    bool drawn = false;          // on the display: touches come as points
+    Box yes{0, 0, 0, 0}, no{0, 0, 0, 0};
+  };
+  std::optional<Confirm> confirm_;
+  bool ask_confirm(const cJSON *page, const cJSON *button, const std::string &item, const std::string &command);
+  void draw_confirm();
+  void confirm_touch(int x, int y);
+  void close_confirm(bool yes);
+  void drop_confirm();
+  void confirm_tick();
+  std::string image_source(const cJSON *page) const;
+  int image_refresh_s(const cJSON *page) const;
+  void draw_image(const cJSON *page);
+  void draw_image_step();
+  void image_tick();
+  Box image_box_{0, 0, 0, 0};    // where the picture shown is drawn
+  uint32_t image_gen_ = 0;       // counts the pictures fetched again ("refresh"): their keys
+  int64_t image_loaded_ms_ = 0;  // when the last picture came (on_cover)
   void draw_code(const std::string &field, const std::string &text, const std::string &ecc, bool dots, int colour,
                  int pad);
   void draw_system(const cJSON *page);

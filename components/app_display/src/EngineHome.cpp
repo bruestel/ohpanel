@@ -63,8 +63,77 @@ void Engine::draw_boot() {
   }
 }
 
+/* The large clock with AM/PM (draw_clock): the time centred in the clock's field, AM/PM 6 px after its last digit --
+   level with the digits' top, both drawn here (the field itself hidden: the display repainted it whole on a change, AM/PM with it, a flicker
+   each minute), each only as wide as it is, on the page's background as it is there. A change of the hour's
+   digits (twice a day) clears where the two were. */
+void Engine::draw_big_clock(const std::string &time, const std::string &meridiem) {
+  const auto bx = boxes_.find(shown_);
+  const auto f = fit_.find(shown_);
+  if (bx == boxes_.end() || !bx->second.count("clock") || !bx->second.count("ampm") || f == fit_.end() ||
+      !f->second.count("clock"))
+    return;
+  const Box &c = bx->second.at("clock"), &m = bx->second.at("ampm");
+  const int font = f->second.at("clock").font;
+  const int digits = text_width(font, time), left = c.x + (c.w - digits) / 2, x = left + digits + 6;
+  // AM/PM as far as the relays' labels at the side (or the screen's edge): a two-digit hour's ends past the field
+  int right = display_size_.visible_w;
+  for (const char *label : {"relay1_label", "relay2_label"})
+    if (const auto r = bx->second.find(label); r != bx->second.end() && r->second.x > x)
+      right = std::min(right, r->second.x);
+  /* where even the widest time ("00:00") leaves no room for it there (the NSPanel US upright: 116 px digits), AM/PM
+     stands where the design has it, above the clock to the right -- in the one place all day */
+  const int need = text_width(2, meridiem) + 4, widest = text_width(font, "00:00");
+  const bool beside = c.x + (c.w - widest) / 2 + widest + 6 + need <= right;
+  const int mx = beside ? x : m.x, my = beside ? c.y : m.y;
+  const int mw = beside ? std::max(0, std::min(right - x, need)) : m.w;
+  const std::string key = std::to_string(left) + "," + std::to_string(digits) + "," + std::to_string(beside ? mw : 0) + "|" + time +
+                          "|" + meridiem;
+  std::string &drawn = drawn_["big_clock"];
+  if (drawn == key)
+    return;
+  const auto ground = [this](int xcen, int ycen) {
+    return bg_sent_ >= 0 ? std::to_string(bg_sent_) + "," + std::to_string(xcen) + "," + std::to_string(ycen) + ",0"
+                         : "0," + std::to_string(xcen) + "," + std::to_string(ycen) + ",3";
+  };
+  // where the two were, if the time takes another place now: cleared
+  int was_left = 0, was_end = 0;
+  const bool moved = !drawn.empty() && std::sscanf(drawn.c_str(), "%d,", &was_left) == 1 && was_left != left;
+  if (moved) {
+    int was_digits = 0, was_mw = 0;
+    std::sscanf(drawn.c_str(), "%d,%d,%d", &was_left, &was_digits, &was_mw);
+    was_end = std::min(right, was_left + was_digits + 6 + was_mw);
+    const int from = std::min(was_left, left), to = std::max(was_end, x + mw);
+    send("xstr " + std::to_string(from) + "," + std::to_string(c.y) + "," + std::to_string(to - from) + "," +
+         std::to_string(c.h) + ",2,0," + ground(0, 1) + ",\"\"");
+  }
+  drawn = key;
+  send("xstr " + std::to_string(left - 1) + "," + std::to_string(c.y) + "," + std::to_string(digits + 2) + "," +
+       std::to_string(c.h) + "," + std::to_string(font) + "," + std::to_string(theme_.text) + "," + ground(1, 1) +
+       ",\"" + nextion::quote(time) + "\"");
+  if (mw > 0)
+    // beside: its top level with the digits' (both fonts' ink starts 4 rows into the cell: fonts.py,
+    // zifont.cap_rows); above: as the design's field, at its bottom
+    send("xstr " + std::to_string(mx) + "," + std::to_string(my) + "," + std::to_string(mw) + "," +
+         std::to_string(m.h) + ",2," + std::to_string(theme_.text) + "," + ground(beside ? 0 : 0, beside ? 0 : 2) + ",\"" +
+         nextion::quote(meridiem) + "\"");
+}
+
+/* The large clock, once the page's refresh is on again (draw_clock). */
+void Engine::meridiem_tick() {
+  if (meridiem_pending_.empty() || refresh_paused_)
+    return;
+  if (shown_ == home_page())
+    draw_big_clock(clock_pending_, meridiem_pending_);
+  meridiem_pending_.clear();
+}
+
+std::string Engine::home_page() const {
+  return str(member(config_, "home"), "style") == "clock" && pages_.count("home_clock") ? "home_clock" : "home";
+}
+
 void Engine::draw_clock() {
-  if (shown_ != "home" || now_ == 0)
+  if (!home_shown() || now_ == 0)
     return;
   struct tm t;
   localtime_r(&now_, &t);
@@ -80,17 +149,31 @@ void Engine::draw_clock() {
      repaints all of its field when it changes: both are drawn again together
      -- with refreshing paused, the display draws them in their order, AM/PM
      last. Only with a 12-hour clock; hidden otherwise. */
-  const bool pause = ampm && !refresh_paused_;
-  if (pause)
-    send("ref_stop");
-  txt("clock", format_time(time_format, t, settings_.texts));
-  vis("ampm", ampm);
-  if (ampm) {
-    sent_.erase("ampm.txt");   // drawn again even if unchanged
-    txt("ampm", format_time("%p", t, settings_.texts));
+  const auto bx = boxes_.find(shown_);
+  const bool placed = ampm && bx != boxes_.end() && bx->second.count("clock") && bx->second.count("ampm");
+  if (placed) {
+    /* The large clock (home.style "clock") with AM/PM: drawn by the firmware (draw_big_clock), the design's fields
+       hidden -- once the page's refresh is on again (meridiem_tick, from idle()). */
+    vis("ampm", false);
+    vis("clock", false);
+    clock_pending_ = format_time(time_format, t, settings_.texts);
+    meridiem_pending_ = format_time("%p", t, settings_.texts);
+    if (!refresh_paused_)
+      meridiem_tick();
+  } else {
+    const bool pause = ampm && !refresh_paused_;
+    if (pause)
+      send("ref_stop");
+    vis("clock", true);   // (hidden while the large clock had AM/PM)
+    txt("clock", format_time(time_format, t, settings_.texts));
+    vis("ampm", ampm);
+    if (ampm) {
+      sent_.erase("ampm.txt");   // drawn again even if unchanged
+      txt("ampm", format_time("%p", t, settings_.texts));
+    }
+    if (pause)
+      send("ref_star");
   }
-  if (pause)
-    send("ref_star");
   /* A date wider than its field (long names: "%A, %e %B") in a smaller font first, two
      sizes down at most (26, 22, 18 px), only then shortened with "..." */
   const std::string date = format_time(settings_.date_format, t, settings_.texts);
@@ -103,7 +186,7 @@ void Engine::draw_clock() {
 void Engine::draw_relays() {
   const cJSON *home = member(config_, "home");
   // upright labels (the NSPanel US on its side: the design marks where, the manifest's "boxes")
-  const auto pg = boxes_.find("home");
+  const auto pg = boxes_.find(shown_);   // home's, or the clock style's
   const bool upright = pg != boxes_.end() && pg->second.count("relay1_label");
   for (int i = 0; i < 2; i++) {
     const cJSON *r = slot(home, "relays", i);
@@ -158,6 +241,7 @@ void Engine::relay_label(const Box &b, const std::string &side, const std::strin
 
 void Engine::draw_home() {
   const cJSON *h = member(config_, "home");
+  const bool clock = shown_ == "home_clock";   // the clock style: no value rows, no info lines, a row of shortcuts
   send("vis 255,1");  // the page hides everything while it loads
   hide_busy();  // all but that
   draw_clock();
@@ -166,7 +250,7 @@ void Engine::draw_home() {
   // without an item in the configuration, the temperatures and the weather icon do not show
   // the value rows: an icon and a value each; the first may come as
   // indoor_temperature, its older name, with the house as its icon
-  for (int i = 0; i < 2; i++) {
+  for (int i = 0; i < 2 && !clock; i++) {
     const cJSON *v = slot(h, "values", i);
     const bool legacy = !v && i == 0 && member(h, "indoor_temperature");
     if (legacy)
@@ -190,7 +274,7 @@ void Engine::draw_home() {
       // blinking: the icon with the value
       show_text(icon, icon_glyph(!style.icon.empty() ? style.icon.c_str()
                                  : legacy           ? "home-thermometer-outline"
-                                                    : str(v, "icon").c_str()),
+                                                    : icon_name(v, str(v, "icon")).c_str()),
                 style.blink);
       std::string number, unit;
       number_and_unit(v, number, unit, &style);
@@ -225,8 +309,10 @@ void Engine::draw_home() {
     });
   }
 
-  // shortcuts: short1_icon .. short12_icon, three rows of four numbered as read
-  for (int i = 0; i < 12; i++) {
+  // shortcuts: short1_icon .. short12_icon, three rows of four numbered as read; the clock style's row
+  if (clock)
+    draw_home_shortcuts(h);
+  for (int i = 0; i < 12 && !clock; i++) {
     const cJSON *s = slot(h, "shortcuts", i);
     const std::string obj = "short" + std::to_string(i + 1) + "_icon";
     if (!s) {
@@ -244,7 +330,7 @@ void Engine::draw_home() {
   }
 
   // info lines: infoN_tag (left), infoN_text (main), infoN_right (right)
-  for (int line = 0; line < 2; line++) {
+  for (int line = 0; line < 2 && !clock; line++) {
     const cJSON *l = slot(h, "info", line);
     const std::string n = "info" + std::to_string(line + 1);
     const char *fields[3] = {"left", "main", "right"};
@@ -332,6 +418,26 @@ void Engine::draw_home_weather(const cJSON *h, bool bound) {
     else
       f();
   };
+  if (shown_ == "home_clock") {   // the clock style: the icon of the icon font, the temperature in one field
+    const cJSON *outdoor = home_weather(h, "outdoor_temperature");
+    if (!outdoor)
+      txt("outdoor", "");
+    else
+      draw(outdoor, [this, outdoor] {
+        std::string number, unit;
+        number_and_unit(outdoor, number, unit);
+        txt("outdoor", unit.rfind("°", 0) == 0 ? number + "°" : unit.empty() ? number : number + " " + unit);
+      });
+    const cJSON *weather = home_weather(h, "weather_icon");
+    vis("weather_icon", weather != nullptr);
+    vis("weather_hs", weather != nullptr || outdoor != nullptr);
+    if (weather)
+      draw(weather, [this, weather] {
+        txt("weather_icon", icon_glyph(weather_glyph(weather_icon(weather)).c_str()));
+        page_colour("weather_icon", theme_.text);
+      });
+    return;
+  }
   const cJSON *outdoor = home_weather(h, "outdoor_temperature");
   if (!outdoor)
     show_number("outdoor_u", false);
@@ -360,6 +466,64 @@ void Engine::draw_home_weather(const cJSON *h, bool bound) {
       const int pic = weather_pic(weather, "weather_home");
       if (pic >= 0) num("weather_pic", "pic", pic);
     });
+}
+
+/* The clock style's row of shortcuts (ohpanel_hmi.py home_clock_page): the shortcuts configured, in their order, at
+   every second of its places, centred -- as many as the row has room for (its places + 1, halved). The places between
+   them, and those left over, hidden with their touch areas (they overlap the ones shown). */
+void Engine::draw_home_shortcuts(const cJSON *h) {
+  const int places = clock_places_;
+  std::vector<int> shortcuts;
+  for (int i = 0; i < 12 && static_cast<int>(shortcuts.size()) < (places + 1) / 2; i++)
+    if (slot(h, "shortcuts", i))
+      shortcuts.push_back(i);
+  clock_slots_.assign(places, -1);
+  const int n = static_cast<int>(shortcuts.size()), first = places / 2 - (n - 1);
+  for (int k = 0; k < n; k++)
+    clock_slots_[first + 2 * k] = shortcuts[k];
+  for (int p = 0; p < places; p++) {
+    const std::string obj = "slot" + std::to_string(p + 1) + "_icon";
+    const cJSON *s = clock_slots_[p] >= 0 ? slot(h, "shortcuts", clock_slots_[p]) : nullptr;
+    vis("slot" + std::to_string(p + 1) + "_hs", s != nullptr);
+    if (!s) {
+      anims_.erase(obj);
+      vis(obj, false);
+      continue;
+    }
+    vis(obj, true);
+    bind(s, [this, s, obj] {
+      if (shown(s)) {
+        show_icon(obj, s, color_of(s, "color", theme_.text));
+      } else {
+        anims_.erase(obj);
+        txt(obj, "");
+      }
+    });
+  }
+}
+
+/* A weather icon's name (the Meteocons' of weather-icons.json: "partly-cloudy-day-rain") as one of the icon font
+   (Material Design's weather-*): the clock style's small icon, where home's picture has no room. */
+std::string Engine::weather_glyph(const std::string &name) {
+  const auto has = [&name](const char *part) { return name.find(part) != std::string::npos; };
+  const bool night = has("night"), partly = has("partly");
+  if (name.empty() || name == "not-available") return "weather-cloudy-alert";
+  if (has("thunderstorms")) return has("rain") ? "weather-lightning-rainy" : "weather-lightning";
+  if (has("tornado")) return "weather-tornado";
+  if (has("hurricane")) return "weather-hurricane";
+  if (has("hail")) return "weather-hail";
+  if (has("sleet")) return "weather-snowy-rainy";
+  if (has("snow")) return partly ? "weather-partly-snowy" : "weather-snowy";
+  if (has("rain")) return partly ? "weather-partly-rainy" : "weather-pouring";
+  if (has("drizzle")) return partly ? "weather-partly-rainy" : "weather-rainy";
+  if (has("fog") || has("mist")) return "weather-fog";
+  if (has("haze") || has("smoke")) return "weather-hazy";
+  if (has("dust")) return "weather-dust";
+  if (has("wind")) return "weather-windy";
+  if (partly) return night ? "weather-night-partly-cloudy" : "weather-partly-cloudy";
+  if (has("cloudy") || has("overcast")) return "weather-cloudy";
+  if (has("clear")) return night ? "weather-night" : "weather-sunny";
+  return "weather-cloudy";
 }
 
 }  // namespace appdisplay

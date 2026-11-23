@@ -506,6 +506,9 @@ esp_err_t get_info(httpd_req_t *req) {
   cJSON_AddNumberToObject(ohj, "received", ohs.received);
   cJSON_AddNumberToObject(ohj, "reconnects", ohs.reconnects);
   cJSON_AddStringToObject(ohj, "last_error", ohs.last_error.c_str());
+  cJSON_AddStringToObject(ohj, "version", ohs.version.c_str());
+  cJSON_AddStringToObject(ohj, "http", ohs.http.c_str());
+  cJSON_AddStringToObject(ohj, "tls", ohs.tls.c_str());
 
   cJSON *auth = cJSON_AddObjectToObject(root, "auth");
   appcfg::Auth a = appcfg::auth();
@@ -888,7 +891,9 @@ void start_tls() {
 
 void tls_task(void *) {
   for (;;) {
-    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    // an address that changed, else once an hour: the server certificate issued anew when it runs out (Tls.cpp),
+    // or once the clock is set after it was issued without
+    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(3600 * 1000));
     start_tls();
   }
 }

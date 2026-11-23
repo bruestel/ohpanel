@@ -27,12 +27,20 @@ written can be set as well, see [Formatting values](#formatting-values).
   (`ohpanel-equalizer-1` .. `-8`, `ohpanel-equalizer-retro-1` .. `-8` (a hi-fi
   spectrum display with peak hold), `ohpanel-speaker-wave-1` .. `-3`),
   `ohpanel-openhab` and the keypad's code places (`ohpanel-code-empty`, `ohpanel-code-typed`).
+- `"icon": "openhab"` -- on a status icon, a shortcut, a home value row, a fixed entity row, a button
+  tile or a weather card, each with an `item` -- is the item's icon in openHAB (its category, `door`,
+  `light`, `oh:classic:battery`, `iconify:mdi:fan`, `if:mdi:fan`) as one of the panel's, changing
+  with the item's state as openHAB's dynamic icons do (a door open or closed, a battery's level). On a
+  group's page every member without an icon of its own shows its icon in openHAB: the metadata's
+  `icon` first, then openHAB's, then the page's `icon` (also for a category the panel does not know).
+  The table: [openHAB's icons on the panel](openhab-icons.md).
 - `color` is a palette name (`white`, `black`, `red`, `green`, `blue`,
   `yellow`, `brown`, `grey`, `light-grey`, `dark-grey`), one of the theme's
   colours (`theme-accent`, `theme-text`, `theme-dim`, which follow the theme
   and the background; not in `display.theme` itself) or `#rrggbb`.
 - Page `id`s are 1-24 characters `a-z 0-9 -`; they are what `open` and
-  `swipe` refer to.
+  `swipe` refer to. `next` and `previous` are taken: a hardware button steps
+  through the swipe row with them.
 - Strings shown on the display are cut to what the display field holds.
 
 ## Schema
@@ -77,7 +85,7 @@ These are marked `"x-nspanel-pro"` in the schema; the ESP32 takes them and ignor
 | `version` | `1` | required; a document with another version is refused |
 | `display` | object | language and formats of the display texts, see below |
 | `home` | object | the home screen, see below |
-| `swipe` | array of page ids | the pages reached by swiping, in this order, round from the last to the first. The **first is the start page**: the panel starts there and goes back to it (close cross, `home_after`); it has no close cross unless it is home. Home is only in the row if named (`"home"`); without a row: home alone. Allowed: `buttons`, `entities`, `weather`, `qr`, `thermostat` and `keypad` pages and `info`; a list's or the weather's sheets come before the next page. On a thermostat a swipe on the ring sets the target instead; a thermostat and a keypad show no page dots. Other pages open from a tile or a shortcut |
+| `swipe` | array of page ids | the pages reached by swiping, in this order, round from the last to the first. The **first is the start page**: the panel starts there and goes back to it (close cross, `home_after`); it has no close cross unless it is home. Home is only in the row if named (`"home"`); without a row: home alone. Allowed: `buttons`, `entities`, `weather`, `qr`, `image`, `thermostat` and `keypad` pages and `info`; a list's or the weather's sheets come before the next page. On a thermostat a swipe on the ring sets the target instead; a thermostat and a keypad show no page dots. Other pages open from a tile or a shortcut |
 | `pages` | array of pages | every other page |
 
 ## Formatting values
@@ -144,6 +152,7 @@ with a `format` it shows the whole text instead.
 | `idle_brightness` | number or `{"value", "item"}` | % once nothing touched the panel for `idle_after` seconds, 0 to 100 (default 60); 0: off |
 | `idle_after` | number or `{"value", "item"}` | seconds, 0 to 3600 (default 60); 0: never idle |
 | `night` | `{"from", "to"}` or `{"item"}` | off at night, once idle: by the clock (`"23:00"` .. `"06:00"`, across midnight too) or while a Switch item is ON |
+| `wake` | `{"item"}` | while this item is ON (a Switch: a motion sensor, a doorbell; a Contact: OPEN), the screen is on as if touched all the while, at night too; `idle_after` counts from when it goes off |
 
 Off (at night, or idle at 0 %), the display shows a black page; a touch on
 it only wakes the screen (it presses nothing) and opens home. The two front
@@ -152,11 +161,17 @@ buttons switch as always but leave it off. A number with an
 also after a restart, and is kept in the configuration; a change made here
 (the web interface) is sent to the item.
 
-`display.sound` sets what the buzzer plays: by default a tone for each notification, none for a touch.
+With `wake` a motion sensor lights the screen as someone comes near:
+`"wake": {"item": "Hall_Motion"}`. A screen it wakes opens home, as a touch
+does (a keypad page with `stay` stays). An item that only gets a command
+(a rule's `sendCommand(Panel_Wake, ON)`) works too, with `expire` to switch it
+back: `Switch Panel_Wake { expire="2m,command=OFF" }`.
+
+`display.sound` sets what the buzzer plays: by default a tone for each notification and a soft click for a touch.
 
 | Member | Type | |
 |---|---|---|
-| `touch` | tone or melody | played by a touch that does something: a button, a tile, a key, the close cross, a card closed; not a swipe or a slider. Default `none` |
+| `touch` | tone or melody | played by a touch that does something: a button, a tile, a key, the close cross, a card closed; not a swipe or a slider. Default `click` (soft); `none`: silent |
 | `touch_volume` | number or `{"value", "item"}` | the touch's volume, %, 0 to 100 (default 12); 0: silent |
 | `notifications` | `{"info"?, "warning"?, "alert"?}`, each a tone or melody | played as a notification of that level shows (`display.notifications`): on a screen that is on, or one it wakes; one that waits for a touch on a screen that is off (at night, idle at 0 %) is quiet. `none`: silent. Default `rising`, `falling`, `alarm` |
 | `notification_volume` | number or `{"value", "item"}` | the notifications' volume and that of `play`'s tones, %, 0 to 100 (default 65); 0: silent |
@@ -333,10 +348,11 @@ weather, status icons and info lines do not show; the hardware buttons still swi
 
 | Member | Type | |
 |---|---|---|
+| `style` | `normal`, `clock` | `normal` (default): the clock top right, the weather, value rows, info lines, the shortcuts in three rows of four. `clock`: the clock large across the width (to read from across the room), the date and the weather (an icon and the temperature) in one line under it, the shortcuts in one row (up to 7, upright 5: the first configured ones, centred); the status icons and the relays as before, no value rows and no info lines. Needs the display design of 0.27.0 |
 | `relays` | up to 2 relays | what the two hardware buttons do, see below |
 | `values` | up to 2 value rows | below the weather: an icon and a value each, `{"item", "icon"?, "color"?, "format"?, "factor"?, "decimals"?, "value_style"?}` (`indoor_temperature: {item}` is the older name of the first, with a house as its icon) |
 | `outdoor_temperature` | `{item, decimals?}` | beside the weather icon, large, on the clock's line; a temperature as weather apps show it (`17°`) |
-| `outdoor_low`, `outdoor_high` | `{item, decimals?}` | today's low and high under it, on the date's line, each after an arrow (`↓9° ↑22°`; up to `-12°` for the low), e.g. items linked to a weather add-on's daily forecast for today (OpenWeatherMap: `forecastToday#max-temperature` / `#min-temperature`) |
+| `outdoor_low`, `outdoor_high` | `{item, decimals?}` | today's low and high under it, on the date's line, each after an arrow (`↓9° ↑22°`; up to `-12°` for the low), e.g. items linked to a weather add-on's daily forecast for today (OpenWeatherMap: `forecastToday#max-temperature` / `#min-temperature`); not in the style `clock` (its items are not subscribed then) |
 | `weather_feed` | `{item, codes}` | today's icon, high and low (and the temperature now) from the days a rule writes to one item, as a weather page's `feed` (see [`weather`](#weather)); a value set with its own item above still counts |
 | `weather_icon` | `{item, codes}` | an item holding a weather condition code; `codes` names the code set of the openHAB channel the item is linked to (`boards/nspanel/nextion/weather-icons.json`): `openweathermap` (default; OpenWeatherMap and Open-Meteo `icon-id`: `01d`, `10n`, ...), `openweathermap-condition` (OpenWeatherMap `condition-id`, 200 ... 804), `weathercompany` (`iconCode` 0 ... 47), `meteoblue` (`condition`, pictocode 1 ... 17), `smhi` (`symbol_code`), `fmi` (FMI `weather-id`), `wmo` (Open-Meteo `weather-code`), `darksky` (Pirate Weather `icon-id`, Visual Crossing `icon`), `bom` (Australia's Bureau of Meteorology `icon_descriptor`: `sunny`, `partly_cloudy`, `shower`, ...). The icons are [Meteocons](https://github.com/basmilius/weather-icons) (fill). |
 | `weather_page` | page id | opened by tapping the weather icon |
@@ -377,6 +393,13 @@ else. No press switches the relay then: it is left alone, or follows an item of 
 own with `"relay": {"item": "..."}`; `"item"` does not go with it. For a page one
 wants at hand, such as the departures:
 `{"label": "Bus", "open": "departures", "relay": {"item": "Hall_Light"}}`.
+
+`"open": "next"` and `"open": "previous"` step through the swipe row instead: the
+next page, or the one before, as a swipe brings it (on its first sheet), around
+past either end; from a page not in the row, its first page (its last). A screen
+that is off is only woken, on the start page as by a touch. Two buttons
+`{"label": "Back", "open": "previous"}, {"label": "Next", "open": "next"}` page the
+panel by hand.
 
 `"hidden": true` shows nothing of it on home, neither the label nor the bar; the
 button and the relay work as configured, unseen:
@@ -422,8 +445,12 @@ its field ends in "...".
 Without an item, a value row, the outdoor temperature and the weather icon do
 not show.
 
-An **indicator** is `{"icon", "interval"?, "blink"?, "color"?, "item"?, "show"?, "on"?, "open"?, "value_style"?}`
+An **indicator** is `{"icon", "interval"?, "blink"?, "color"?, "item"?, "show"?, "on"?, "open"?, "value_style"?, "visible"?}`
 (`value_style`: rules on the item's state that set another icon, colour or blinking, see the entities page).
+`visible`, as a sitemap's visibility, shows it only while another item is on, `{"item": "Burner"}`, or while that
+item's state matches one condition, `{"item": "Power", "above": 100}` (`equals`, `above`, `below`, `at_most`,
+`at_least`, or a DateTime item's date near: `within_days` with `from` / `until`, as `on`); an item not known yet (or
+NULL) hides it. A button takes `visible` too: hidden, its place is empty.
 `blink` (200 to 2000 ms) makes one icon blink: shown and hidden that long each
 (the web interface offers 0.25, 0.5, 1, 1.5 and 2 s); not with several icons.
 `icon` may be a list of 2 to 8 icons, shown in turn every `interval` ms (200 to
@@ -437,8 +464,11 @@ or a number above 0, or, with `on`, when it is the state given there or one
 of a list (`"on": "PLAYING"` for a player's String item, `["PLAYING",
 "BUFFERING"]`), which then replace the usual ones; or with a limit, when its
 number is beyond it: `{"above": 7}` (`below`, `at_least`, `at_most`), in the
-item's unit, e.g. an icon only while more than 7 W flow. The editor offers all
-three, the states as chips, and shows how the item's state counts right now;
+item's unit, e.g. an icon only while more than 7 W flow; or, for a DateTime item,
+while its date is near: `{"within_days": 1, "from": "15:00", "until": "12:00"}`
+counts as on from 15:00 the day before until 12:00 on the day itself (as a
+date rule, see the entities page) -- a bin icon only before the collection.
+The editor offers all four, the states as chips, and shows how the item's state counts right now;
 it shows the field only where it does something (shown while on). A shortcut
 opens its page whenever it is shown: with `"show": "always"` always, with
 `"when_on"` while its item is on. `open_when_off` from older configurations is
@@ -465,6 +495,7 @@ others keep their place.
 | `always_active` | bool | draw the button active regardless of the item's state |
 | `value_style` | rules (see below) | by the item's state: `"active": true / false` draws the button active or not (else its state decides: `on`, else ON / OPEN / above 0), `"layout": "corner" / "center"` places its icon (else its own `layout`), `color` the icon's colour, `blink`, `icon` another icon, e.g. `[{"above": 65, "active": true, "color": "red"}]`; `always_active` still wins |
 | `layout` | string | `corner` (default): the icon top left, the name on the bottom line, the state (`value`) above it and, for a value in %, a bar below; `center`: the icon in the middle of the tile, large (48 px), the name centred under it, no state |
+| `confirm` | `true` or an object | asks before the button switches (`toggle`, `command`): `true` the standard question (the label as the title, "Switch on?" / "Switch off?" / "Carry this out?", *Yes* and *Cancel* in the display language), or a question of one's own; see *Asking before a button switches* below |
 
 Instead of `buttons`, a page may take the members of an openHAB group as its
 tiles, say to see which lights are on and switch them off:
@@ -472,13 +503,37 @@ tiles, say to see which lights are on and switch them off:
 | Member | | |
 |---|---|---|
 | `group` | item | an openHAB group; its members that are a Switch, Dimmer or Color (or a group of those) become tiles that toggle them, the others are left out; with their labels from openHAB, eight on a sheet (swipe for more, in the swipe row too) |
-| `metadata`, `label` | | name, sort, hide the members and give each an icon of its own as on an entities page (the metadata's value as the name, `order`, `hidden=true`, `icon`), see there |
+| `metadata`, `label` | | name, sort, hide the members and give each an icon of its own as on an entities page (the metadata's value as the name, `order`, `hidden=true`, `icon`), see there; without one a member shows its icon in openHAB (see Conventions) |
 | `icon`, `color`, `value_style` | | apply to every tile |
 | `only_on` | bool | only the members that are on as the page opens (and those whose state is not known yet). A tile switched off stays, grey, until the page opens again, so the tiles do not move under a finger; a light that comes on meanwhile shows then too |
+| `confirm` | `true` or an object | every tile asks before it switches, as a button's `confirm` (also on a page with `buttons`: a button's own `confirm`, `false` too, wins) |
 
 ```json
 {"id": "lights-on", "type": "buttons", "title": "Lights on", "group": "gLights",
  "icon": "lightbulb", "only_on": true}
+```
+
+**Asking before a button switches** (`confirm`), for what should not go by a touch in passing: the garage door,
+the alarm. The panel draws the question over the page, on the QR page's design: the title, an icon, the question,
+two buttons. *Yes* switches; *Cancel*, the close cross or no answer within `timeout` go back without switching.
+`"confirm": true` asks the standard question; an object asks one's own, each key optional:
+
+| Key | Value | |
+|---|---|---|
+| `title` | text | default: the button's label |
+| `text` | text | the question; default "Switch on?" / "Switch off?" / "Carry this out?" in the display language |
+| `icon`, `icon_color` | icon, colour | a large icon above the question |
+| `yes` | `{"label", "color"}` | the button that switches: default "Yes" in the theme's accent |
+| `no` | `{"label"}` | the one that does not: default "Cancel" |
+| `timeout` | seconds, 5 ... 120 | back without switching (default 30) |
+
+In `title` and `text`, `{label}` is the button's label and `{to}` what it switches to ("On" / "Off" in the display
+language, or its `command`), so one question on a group's page serves all of its tiles:
+
+```json
+{"label": "Garage", "icon": "garage", "item": "Garage_Door",
+ "confirm": {"text": "Switch {label} {to}?", "icon": "garage-open", "icon_color": "yellow",
+             "yes": {"label": "Do it", "color": "red"}}}
 ```
 
 ### `entities`: a list of states
@@ -501,8 +556,10 @@ A **row** is `{"item", "label"?, "icon"?, "badge"?, "color"?, "value_color"?, "v
 `color` is the icon's, `value_color` the value's (a matching rule's colour comes first);
 `badge` is a line badge in the icon's place, as on the stops: one to three letters and digits (`"badge":
 "S12"`, `"12"`, `"RE5"`) on a band of the icon's colour, cut out of it, rounded at its ends; every number up
-to 999 and a letter or two with digits fit every style (three characters are small in the style `rows`); a
-rule's icon still comes first; it needs the display design of OHpanel 0.24.0 or later;
+to 999 and a letter or two with digits fit every style. Since the display design of 0.27.0 a badge has a field
+of its own, reaching to the label, and is larger (in the style `rows` too), and all badges of a page are as
+wide as its widest, their characters in the middle; with an older design it is smaller, in the icon's field, as
+wide as its characters. A rule's icon still comes first;
 `"wide": true` puts this row alone in the wide layout (a day's date above its lessons, say);
 `"scroll"` decides for this row whether a label too long for its field scrolls (else the page's `scroll` counts).
 Without a label the item's openHAB label is used (its name while openHAB has not told it yet). The panel asks
@@ -563,6 +620,10 @@ from its `icon_color`.
 | `{"equals": "s", ...}` | the raw state equals `s` (e.g. `"ON"`, `"OPEN"`) |
 | `{"within_days": n, ...}` | a date (DateTime state or Unix timestamp) is at most `n` days from today (0 = today); with `"from": "HH:MM"` only from that time on the first of those days, with `"until": "HH:MM"` only before that time on the date's own day |
 | `{...}` | always: the fallback, as last rule |
+
+A rule with an `"item"` of its own tests that item's state instead of the field's own: the heating's icon grey
+while the burner is off, `{"item": "Burner", "equals": "OFF", "color": "grey"}`. A field whose rules all name an
+item needs none itself; it is drawn again as any of them changes.
 
 A bin to put out the evening before and to bring in the morning of: `{"within_days": 1, "from": "17:00", "until": "08:00", "color": "yellow"}` matches from 17:00 the day before until 08:00 on the day itself. The panel looks at such rules again every minute.
 
@@ -626,8 +687,9 @@ comes. openHAB sets the item to `refresh` with the command (autoupdate, on by
 default: leave it on), so the list that follows is always a change and reaches
 every panel, even when it is the same as before. A list the same as the one
 shown draws nothing anew; one that differs changes only the rows that differ.
-Without an answer within `timeout` the page says "No answer from openHAB"
-above the list it had. With `refresh` the panel asks again while the page
+Without an answer within `timeout` the page says "No answer from openHAB",
+and only that: the list it had is gone, since departures that look current
+would mislead. With `refresh` the panel asks again while the page
 shows, and the list stays meanwhile; a list that comes from another panel's
 asking counts, so three panels on the same item ask about once per `refresh`,
 not three times. A rule may also write a list whenever it likes: the panels
@@ -650,17 +712,19 @@ title in place of the page's:
 ```
 
 The title (the page's `title` without one) stays while the panel asks for the
-list anew or waits in vain, as the list does; one too wide for the title
-field ends in "…".
+list anew, as the list does, and goes with it (no answer, an invalid list);
+one too wide for the title field ends in "…".
 
 A row has `label`, `value` (the text shown, as it is: no format), and may
 have `icon`, `badge`, `color` (the icon's and the badge's), `value_color`, `wide` and `scroll`
 as a fixed row; `null` is an empty line.
 A list of departures, say, with the line's number in the icon's place:
-`{"label": "Main station", "badge": "S12", "value": "3 min"}`. Any state that is no such list (a text
-like "No connection to the transit API", or broken JSON) shows as it is, so
-the rule can say what went wrong. The panel takes at most 4096 bytes ("List
-too long" beyond) and 40 rows.
+`{"label": "Main station", "badge": "S12", "value": "3 min"}`. A state that
+starts with `[` or `{` but is no such list (broken JSON, or an object without
+`rows`) shows "Invalid list (JSON)"; the log (*Diagnostics*, tag
+`feed`) says where the JSON broke. Any other text (like "No connection to the
+transit API") shows as it is, so the rule can say what went wrong. The panel
+takes at most 4096 bytes ("List too long" beyond) and 40 rows.
 
 **The rule** answers every `refresh`, also when it fetches nothing new: the
 panels that asked wait for it. It keeps the list it fetched last and fetches
@@ -901,6 +965,7 @@ and a star that opens a page of favourites.
 | Member | |
 |---|---|
 | `control` | `{item}`, a Player item: play/pause, previous/next (`PREVIOUS`, `NEXT`) |
+| `stop` | `{item}`, a Switch (optional): while something plays, the play button shows a square and stops instead of pausing, sending `ON` to it -- the player's stop channel (Sonos, Kodi, Squeezebox, Chromecast: `stop`); a Player item knows no STOP |
 | `volume`, `mute` | `{item}` each: the volume button, which opens a card with a slider, minus, plus and the mute; the slider sends while it moves, `"live": false` only when let go |
 | `track`, `artist`, `album` | `{item}` each: what plays, in three lines (the album, or the playlist) |
 | `art` | `{item}`: the cover, see below |
@@ -920,7 +985,7 @@ as a `data:image/jpeg;base64,...` address (an Image item linked to
 `currentalbumart`). The address is the lighter choice: openHAB sends an
 Image item's every new picture through the state stream, 50 to 150 KB as
 text, whether a panel shows it or not. The panel loads the picture when it
-changes, decodes it (JPEG, not progressive; or PNG, not interlaced: Sonos sends a radio station's logo as
+changes, decodes it (JPEG, baseline or progressive; or PNG, not interlaced: Sonos sends a radio station's logo as
 one, transparent parts on the box's grey), takes the square in its middle
 and draws it 70 x 70 points large, each point 2 x 2 pixels, with rounded
 corners: a few thousand rectangles, after everything else on the page, from
@@ -1068,25 +1133,35 @@ not set yet shows "–", a text that is no such JSON (or more than 6 KB) shows
 as it is. The home screen takes today's icon, high and low from the same
 item with `"weather_feed": {"item": "Weather_Days", "codes": "bom"}`.
 
-A rule for the Bureau of Meteorology's forecast (JavaScript Scripting): `BOMdata`
-holds the daily forecast as it comes from BOM's API, as
-[openhab3-BOM-program](https://github.com/ubeaut/openhab3-BOM-program) writes it:
+A rule for the Bureau of Meteorology's forecast (JavaScript Scripting), by ubeaut: it fetches the daily
+forecast straight from BOM's API every two hours (poll it no more often) and writes `Weather_Days`. `geohash`
+is your place's: look it up with your coordinates, e.g.
+`https://api.weather.bom.gov.au/v1/locations?search=-27.4705,153.0260` (Brisbane) gives `"geohash": "r7hgdpn"`;
+`zone` is its time zone. BOM gives each day as its local midnight in UTC (`2026-11-14T14:00:00Z` is 15 November
+in Brisbane): the date is read in that zone, else every day shows a day early.
 
 ```javascript
+const geohash = 'r7hgdpn';                 // your place's (see above)
+const zone = 'Australia/Brisbane';         // its time zone
+const target = 'Weather_Days';             // the item the panel reads
+
 rules.JSRule({
   name: 'OHpanel weather from BOM',
-  triggers: [triggers.ItemStateChangeTrigger('BOMdata')],
+  triggers: [triggers.GenericCronTrigger('0 5 */2 * * ?'), triggers.SystemStartlevelTrigger(100)],
   execute: () => {
+    const text = actions.HTTP.sendHttpGetRequest('https://api.weather.bom.gov.au/v1/locations/' + geohash
+                                                 + '/forecasts/daily', 30000);
     let bom;
     try {
-      bom = JSON.parse(items.BOMdata.state);
+      bom = JSON.parse(text);
     } catch (e) {
-      items.Weather_Days.postUpdate('BOM data not readable');
+      items[target].postUpdate('BOM data not readable');
       return;
     }
     const days = (bom.data || []).slice(0, 7).map(d => {
-      // BOM's date is the local midnight in UTC: the day it is here
-      const day = {date: time.toZDT(d.date).toLocalDate().toString(), icon: d.icon_descriptor, condition: d.short_text};
+      // BOM's date is the local midnight in UTC: the day it is in the place's zone
+      const date = time.toZDT(d.date).withZoneSameInstant(time.ZoneId.of(zone)).toLocalDate().toString();
+      const day = {date, icon: d.icon_descriptor, condition: d.short_text};
       if (d.temp_max !== null) day.max = d.temp_max;
       if (d.temp_min !== null) day.min = d.temp_min;
       day.extras = [];
@@ -1102,10 +1177,14 @@ rules.JSRule({
     const now = bom.data && bom.data[0] && bom.data[0].now;
     if (now && now.temp_now !== null && now.temp_now !== undefined)
       out.now = {temp: now.temp_now};
-    items.Weather_Days.postUpdate(JSON.stringify(out));
+    items[target].postUpdate(JSON.stringify(out));
   }
 });
 ```
+
+Already fetching BOM's forecast into an item (say with
+[openhab3-BOM-program](https://github.com/ubeaut/openhab3-BOM-program), as `BOMdata`)? Then trigger on that item
+instead (`triggers.ItemStateChangeTrigger('BOMdata')`) and parse `items.BOMdata.state` in place of fetching.
 
 A rule for the Open-Meteo binding's daily time series (the binding's default):
 the coming days of its items (linked to the `forecastDaily` channels) are kept
@@ -1164,6 +1243,35 @@ A QR code on a white card, drawn by the panel itself, with a caption of up to tw
 {"id": "guests", "type": "qr", "title": "Guest Wi-Fi", "caption": ["Wi-Fi: {ssid}", "Password: {password}"],
  "text": "WIFI:T:WPA;S:guest;P:secret;;", "style": "dots"}
 ```
+
+### `image`
+
+One picture under the title, as large as the page has room for, its shape kept: a camera's snapshot, a picture
+openHAB holds. The panel fetches it and draws it itself, in points of 3 x 3 pixels (the display takes no picture at
+runtime: a photo is a few thousand rectangles, a few seconds to draw; it appears as `display.cover_reveal` says,
+as the media page's cover, a picture fetched again over the last one too).
+
+| Key | Value | |
+|---|---|---|
+| `item` | item | an **Image** item (the panel fetches its picture from openHAB when the page shows it, and again when it changes), or a String item holding an address (`http(s)://...`, a path on the openHAB server `/static/...`, `data:image/...`) |
+| `url` | address | instead of `item`: a fixed address, `http(s)://...` or a path on the openHAB server (`/static/cam.jpg`) |
+| `refresh` | seconds, 0 ... 86400 | while the page shows, the picture is fetched again this long after the last one was drawn; default: 10 with `url`, 0 (only when the item changes) with `item` |
+| `pixel` | 2 ... 6 | how large a point is drawn (default 3): 2 is finer and takes about twice as long, 4 coarser and faster |
+| `icon` | icon | for the page list and shortcuts |
+
+The panel reads JPEG (baseline and progressive) and PNG, decoded as they download: the file's size does not count (an Image item's picture, which comes as text: up to 400 KB), a progressive JPEG up to about 2 megapixels, a PNG of 8192 x 8192 at most -- a large one takes long, a 2400 x 1600 PNG some 45 s (a PNG's transparent parts show dark grey). Smaller is faster: the display shows at most
+about 140 x 80 points anyway, so ask the camera for a small picture. Frigate:
+`http://frigate:5000/api/<camera>/latest.jpg?h=320`. An address the panel cannot reach, or a picture it cannot
+read: the page stays empty, the log says why (Diagnostics).
+
+```json
+{"id": "driveway", "type": "image", "title": "Driveway", "url": "http://frigate:5000/api/driveway/latest.jpg?h=320",
+ "refresh": 5}
+```
+
+A picture a rule writes into an Image item (a doorbell's snapshot) shows when the item changes:
+`{"id": "door", "type": "image", "title": "Front door", "item": "Doorbell_Snapshot"}`. openHAB's event stream does
+not carry the picture itself, only that it changed: the panel fetches it from openHAB's REST API, with its token.
 
 ### `system`
 

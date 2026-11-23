@@ -49,8 +49,8 @@ int main(int argc, char **argv) {
   t.tm_year = 126; t.tm_mon = 9; t.tm_mday = 5; t.tm_wday = 1; t.tm_hour = 13; t.tm_min = 35;
   CHECK(format_time(ds.date_format, t, ds.texts) == "Mo, 5. Okt. 26");
   DisplaySettings en = display_settings(nullptr);
-  // the buzzer: no touch tone, the notifications' tones and volumes by default; "none" silences one
-  CHECK(en.sound.touch.empty() && en.sound.notify[0] == "rising" && en.sound.notify[1] == "falling" &&
+  // the buzzer: the soft click for a touch, the notifications' tones and volumes by default; "none" silences one
+  CHECK(en.sound.touch == "click" && en.sound.notify[0] == "rising" && en.sound.notify[1] == "falling" &&
         en.sound.notify[2] == "alarm" && en.screen.touch_volume == 12 && en.screen.notify_volume == 65);
   {
     cJSON *so = cJSON_Parse(R"({"sound":{"notifications":{"warning":"none","alert":"beep"},"touch_volume":5}})");
@@ -234,8 +234,8 @@ int main(int argc, char **argv) {
     ss << f.rdbuf();
     static std::string raw = ss.str();
     CHECK(icons_use(reinterpret_cast<const uint8_t *>(raw.data()), raw.size()));
-    CHECK(icon_count() == 7689);  // MDI 7.4.47, kept old names, OHpanel's own icons (a line badge's 38 pieces too)
-    CHECK(icon_glyph("ohpanel-equalizer-1") == std::string("\xEF\xBD\x90"));  // U+FF50 (the badge's pieces, then the icons from "battery" to "dryer" sort first)
+    CHECK(icon_count() == 7693);  // MDI 7.4.47, kept old names, OHpanel's own icons (a line badge's 42 pieces too)
+    CHECK(icon_glyph("ohpanel-equalizer-1") == std::string("\xEF\xBD\x94"));  // U+FF54 (the badge's pieces, then the icons from "battery" to "dryer" sort first)
     CHECK(icon_glyph("ohpanel-badge-0") == std::string("\xEF\xBC\x80"));      // U+FF00: the first own icon
     CHECK(icon_glyph("desk-lamp") == std::string("\xEE\xA5\x9E"));
     CHECK(icon_glyph("close-circle-outline") == std::string("\xEE\x85\x99"));

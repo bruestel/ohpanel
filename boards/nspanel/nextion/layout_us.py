@@ -190,6 +190,7 @@ SYSTEM_CARD_W, SYSTEM_CARD_H = VISIBLE_W - 2 * MARGIN, 50     # 296 x 50
 SYSTEM_CARDS = [(MARGIN, 36 + r * (SYSTEM_CARD_H + 2)) for r in range(8)]   # the page dots under them (ENTITY_DOTS)
 SYSTEM_CARD_RADIUS = 12
 SYSTEM_TEXT_X = 48
+ENTITY_CARD_TEXT_X = SYSTEM_TEXT_X + 8   # an entity card's label and value: room for a line badge before them
 SYSTEM_TEXT_FONT, SYSTEM_VALUE_FONT = 0, 2
 SYSTEM_PARTS = {"text": (4, 18), "value": (22, 26), "top": (2, 16), "line1": (17, 16), "line2": (33, 16)}
 # the network page: a label with its value under it, the whole width (an IPv6 address is long)
@@ -313,3 +314,22 @@ COVERS_PRESET_W = (VISIBLE_W - 2 * MARGIN - 2 * 8) // 3
 COVERS_PRESET_H = 44                         # pills: as high as the EU's rows (the firmware rounds their ends)
 COVERS_PRESETS = [(MARGIN + k * (COVERS_PRESET_W + 8), COVERS_ROWS_Y + (COVERS_ROWS_H - COVERS_PRESET_H) // 2,
                    COVERS_PRESET_W, COVERS_PRESET_H) for k in range(3)]
+
+
+# Home's clock style (home.style "clock", ohpanel_hmi.py home_clock_page; layout_eu.py says more): upright, the clock in
+# the smaller digits (font 12: Ubuntu at 116 px, 83 px high, "12:47" 290 px wide) across the width, AM/PM above its
+# minutes; the date centred under it, the weather icon and the outdoor temperature under that; a row of up to 5
+# shortcuts; the relays as on home.
+CLOCK_BIG_FONT = 12
+CLOCK_MID = VISIBLE_W // 2                                   # 160
+CLOCK_BIG = (MARGIN, 64, RIGHT - MARGIN, 90)
+CLOCK_BIG_MERIDIEM = (RIGHT - 32, 40, 32, 22)
+CLOCK_BIG_DATE = (MARGIN, 178, RIGHT - MARGIN, 30)
+CLOCK_BIG_DATE_XCEN = 1
+# the icon left of the middle, the temperature from it: a temperature as wide as the icon ("7°", "-12°") centres the
+# two (the field is left-aligned: centring the whole field put them left of the middle)
+CLOCK_BIG_WEATHER = (CLOCK_MID - 40, 216, 35, 35)
+CLOCK_BIG_OUTDOOR = (CLOCK_MID, 219, 96, 30)          # a temperature, "-12.5 °C" in font 3
+CLOCK_SLOT_STEP, CLOCK_SLOTS = 28, 9                         # 5 shortcuts at most
+CLOCK_SLOT_Y = 320
+CLOCK_SLOT_X = [CLOCK_MID - SHORTCUT // 2 + (k - CLOCK_SLOTS // 2) * CLOCK_SLOT_STEP for k in range(CLOCK_SLOTS)]

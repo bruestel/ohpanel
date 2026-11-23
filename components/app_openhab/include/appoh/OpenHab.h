@@ -20,6 +20,7 @@
 #include "appcfg/Config.h"
 
 #include <cstdint>
+#include <ctime>
 #include <functional>
 #include <map>
 #include <string>
@@ -41,6 +42,19 @@ struct ItemState {
 /* Called on the client's stream task for every state that arrives, the
    snapshot after (re)subscribing included. Keep it short. */
 using StateCallback = std::function<void(const std::string &item, const ItemState &state)>;
+
+/* An item's label as openHAB's sitemaps show it: a state's format at its end in the old way of .items files
+   ("Front door [%s]"), which an item made in the UI keeps in its label word for word, left out -- the panel shows
+   the state itself. */
+std::string item_label(const char *label);
+
+/* A UTC date and time as seconds since 1970 (the proleptic Gregorian calendar, Howard Hinnant's days_from_civil) --
+   not mktime(), which takes the panel's time zone: openHAB's Date header, a certificate's dates. */
+time_t utc_seconds(int year, int month, int day, int hour, int minute, int second);
+
+/* The time openHAB's answers carry (their Date header, seconds since 1970, UTC), handed on as they come: a clock
+   for a panel without NTP. Set before begin(). */
+void set_server_time_listener(std::function<void(time_t)> listener);
 
 /* Starts the client tasks. Nothing connects until on_network(true). */
 bool begin(StateCallback on_state = {});
@@ -82,6 +96,9 @@ struct Status {
   size_t received = 0;         // items with a state in the cache
   uint32_t reconnects = 0;
   std::string last_error;
+  std::string version;         // openHAB's (its root document's runtimeInfo.version), "" until known
+  /* How the panel talks to it: HTTP/1.1, over https TLS 1.2 (the firmware's mbedTLS has no TLS 1.3) -- "" for none. */
+  std::string http, tls;
 };
 Status status();
 
@@ -163,6 +180,7 @@ struct Member {
   std::string label;   // the item's label; its name if it has none
   std::map<std::string, Metadata> metadata;   // by namespace, e.g. "plant"
   std::string type = {};   // the item's (a group's: of its base item), "Switch", "Dimmer" ...
+  std::string category = {};   // its icon in openHAB ("door", "oh:classic:light", ...), "" without
   bool operator==(const Member &) const = default;
 };
 bool members(const std::string &group, std::vector<Member> &out, bool refresh = false);
@@ -175,6 +193,10 @@ bool metadata(const std::string &item, std::map<std::string, Metadata> &out, boo
    longer ago than `max_age_s` (< 0: never again); false while not known. openHAB tells nobody when a label changes,
    so an entity page's rows without a label of their own ask with an age as the page opens. */
 bool label(const std::string &item, std::string &out, int max_age_s = -1);
+
+/* An item's category in openHAB -- its icon, "door", "oh:classic:light" ("" without) --, from the same cache as
+   label(), fetched when not cached; false while not known. */
+bool category(const std::string &item, std::string &out);
 
 /* A file from the web (a cover picture): an http(s) address, or a path on
    the openHAB server ("/..."), which -- like an address on it -- goes with

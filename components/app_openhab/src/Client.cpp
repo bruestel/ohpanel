@@ -10,8 +10,7 @@
 
 #include "appoh/OpenHab.h"
 #include "Http.h"
-#include "Sse.h"
-#include "States.h"
+#include "StateStream.h"
 
 #include <cJSON.h>
 #include <esp_crt_bundle.h>
@@ -23,9 +22,13 @@
 #include <freertos/semphr.h>
 #include <freertos/task.h>
 
+#include <strings.h>
+
 #include <algorithm>
 #include <atomic>
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <map>
 
 namespace appoh {
@@ -48,10 +51,14 @@ constexpr int kReadSliceMs = 100;
    own, it would take minutes to. */
 constexpr int64_t kSilenceUs = 30 * 1000000LL;
 
-/* The snapshot after subscribing is a single data line holding every item;
-   150 items come to 10-20 KB. Anything far beyond is not a state event. Large
-   strings land in PSRAM by themselves (CONFIG_SPIRAM_USE_MALLOC). */
-constexpr size_t kMaxEventBytes = 128 * 1024;
+/* The stream is read item by item (StateStream): the snapshot after subscribing, a single data line holding every
+   item, is never held whole. A state is kept up to kMaxStateText (a list, a weather feed: a few KB); a picture (an
+   Image item, "data:image/...;base64,...") up to kMaxInlinePicture, a larger one as its address on openHAB, fetched
+   when it is shown (a cover: appdisplay CoverLoad) -- before, a picture of ~100 KB made the stream too long, which
+   dropped it, and the snapshot after reconnecting again, over and over. Large strings land in PSRAM by themselves
+   (CONFIG_SPIRAM_USE_MALLOC). */
+constexpr size_t kMaxStateText = 64 * 1024;
+constexpr size_t kMaxInlinePicture = 16 * 1024;
 
 constexpr int64_t kBackoffMinUs = 1 * 1000000LL;
 constexpr int64_t kBackoffMaxUs = 30 * 1000000LL;
@@ -96,6 +103,9 @@ StateCallback g_on_state;
 std::atomic<bool> g_net_up{false};
 /* Bumped to make the stream task drop its connection and start over. */
 std::atomic<uint32_t> g_generation{0};
+/* openHAB's version, asked once a stream is open (fetch_version) -- again with other settings (g_generation). */
+std::string g_version;
+uint32_t g_version_gen = UINT32_MAX;
 TaskHandle_t g_stream_task = nullptr;
 QueueHandle_t g_jobs = nullptr;
 
@@ -126,9 +136,33 @@ bool enqueue(Job *job) {
   return true;
 }
 
+std::function<void(time_t)> g_on_server_time;
+
+/* "Sat, 14 Nov 2026 12:00:00 GMT" (RFC 9110's form) in seconds since 1970; 0 if it is not that. */
+time_t http_date(const char *text) {
+  static const char *const kMonths = "JanFebMarAprMayJunJulAugSepOctNovDec";
+  char mon[4] = "";
+  int d, y, h, mi, se;
+  if (std::sscanf(text, "%*3s, %d %3s %d %d:%d:%d", &d, mon, &y, &h, &mi, &se) != 6)
+    return 0;
+  const char *at = std::strstr(kMonths, mon);
+  if (!at || mon[0] == 0 || (at - kMonths) % 3)
+    return 0;
+  return utc_seconds(y, static_cast<int>(at - kMonths) / 3 + 1, d, h, mi, se);
+}
+
+esp_err_t on_http_event(esp_http_client_event_t *e) {
+  if (e->event_id == HTTP_EVENT_ON_HEADER && g_on_server_time && e->header_key && e->header_value &&
+      strcasecmp(e->header_key, "Date") == 0)
+    if (const time_t t = http_date(e->header_value))
+      g_on_server_time(t);
+  return ESP_OK;
+}
+
 esp_http_client_handle_t make_client(const appcfg::OpenHab &cfg, const std::string &url, int timeout_ms,
                                      bool keep_session = false) {
   esp_http_client_config_t hc = {};
+  hc.event_handler = on_http_event;   // openHAB's Date: a clock without NTP
   hc.url = url.c_str();
   hc.timeout_ms = timeout_ms;
   hc.buffer_size = 2048;
@@ -243,20 +277,24 @@ int post(const appcfg::OpenHab &cfg, const std::string &path, const char *conten
 
 // ------------------------------------------------------------ state events ----
 
-/* Stores every state of an event in the cache and hands it to the callback. */
-void handle_states(const std::string &data) {
-  const bool ok = parse_states(data, [](const std::string &item, const ItemState &s) {
-    {
-      Lock l;
-      g_cache[item] = s;
-      g_predicted.erase(item);   // openHAB's word counts
-    }
-    /* Outside the lock: the callback may well ask for other states. */
-    if (g_on_state)
-      g_on_state(item, s);
-  });
-  if (!ok)
-    ESP_LOGW(TAG, "Unparseable state event (%u bytes)", static_cast<unsigned>(data.size()));
+/* Stores a state in the cache and hands it to the callback. */
+void handle_state(const std::string &item, const ItemState &s) {
+  {
+    Lock l;
+    g_cache[item] = s;
+    g_predicted.erase(item);   // openHAB's word counts
+  }
+  /* Outside the lock: the callback may well ask for other states. */
+  if (g_on_state)
+    g_on_state(item, s);
+}
+
+void handle_large(const std::string &item, size_t bytes, bool as_address) {
+  if (as_address)
+    ESP_LOGI(TAG, "%s: a picture of %u KB, fetched from openHAB when shown", item.c_str(),
+             static_cast<unsigned>(bytes / 1024));
+  else
+    ESP_LOGW(TAG, "%s: a state of %u KB, too large: left out", item.c_str(), static_cast<unsigned>(bytes / 1024));
 }
 
 void handle_event(const std::string &event, const std::string &data) {
@@ -268,11 +306,8 @@ void handle_event(const std::string &event, const std::string &data) {
       g_subscribed = false;
     }
     enqueue(new Job{Job::Kind::Subscribe, {}, {}});
-  } else if (event == "alive") {
-    // keepalive; receiving it already reset the silence timer
-  } else if ((event.empty() || event == "message") && !data.empty()) {
-    handle_states(data);
   }
+  // "alive": keepalive; receiving it already reset the silence timer
 }
 
 // ------------------------------------------------------------------ stream ----
@@ -303,7 +338,8 @@ bool run_stream() {
       set_error("openHAB stream failed (HTTP " + std::to_string(status) + ")");
     } else {
       esp_http_client_set_timeout_ms(client, kReadSliceMs);
-      SseParser parser(kMaxEventBytes, handle_event);
+      StateStream parser(kMaxStateText, kMaxInlinePicture, handle_state, handle_event, handle_large);
+      int bad = 0;
       int64_t last_rx = esp_timer_get_time();
       char buf[1024];
 
@@ -316,9 +352,10 @@ bool run_stream() {
         if (n > 0) {
           last_rx = now;
           got_data = true;
-          if (!parser.feed(buf, static_cast<size_t>(n))) {
-            set_error("oversized event on the stream");
-            break;
+          parser.feed(buf, static_cast<size_t>(n));
+          if (parser.bad_events() != bad) {
+            bad = parser.bad_events();
+            ESP_LOGW(TAG, "Unparseable state event on the stream");
           }
         } else if (n == -ESP_ERR_HTTP_EAGAIN) {
           if (now - last_rx > kSilenceUs) {
@@ -496,6 +533,26 @@ void renew_session() {
   do_subscribe(true);
 }
 
+/* openHAB's version from its root document (as the settings page's test does), once per settings: on the GETs'
+   resumed TLS session, after the stream is subscribed -- nothing waits for it. */
+void fetch_version() {
+  const uint32_t gen = g_generation.load();
+  {
+    Lock l;
+    if (g_version_gen == gen && !g_version.empty())
+      return;
+  }
+  const Response r = http_get_resumed(appcfg::openhab(), "/rest/", 16 * 1024);
+  if (r.status != 200)
+    return;
+  cJSON *doc = cJSON_ParseWithLength(r.body.data(), r.body.size());
+  const char *v = cJSON_GetStringValue(cJSON_GetObjectItem(cJSON_GetObjectItem(doc, "runtimeInfo"), "version"));
+  Lock l;
+  g_version = v ? v : "";
+  g_version_gen = gen;
+  cJSON_Delete(doc);
+}
+
 void worker_task(void *) {
   for (;;) {
     Job *job = nullptr;
@@ -506,8 +563,10 @@ void worker_task(void *) {
     if (!job)
       continue;
     if (may_connect()) {
-      if (job->kind == Job::Kind::Subscribe)
+      if (job->kind == Job::Kind::Subscribe) {
         do_subscribe();
+        fetch_version();
+      }
       else
         do_command(*job);
     }
@@ -516,6 +575,14 @@ void worker_task(void *) {
 }
 
 }  // namespace
+
+void set_server_time_listener(std::function<void(time_t)> listener) { g_on_server_time = std::move(listener); }
+
+time_t utc_seconds(int year, int month, int day, int hour, int minute, int second) {
+  const int y = year - (month <= 2), era = (y >= 0 ? y : y - 399) / 400, yoe = y - era * 400;
+  const int doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1, doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return static_cast<time_t>((era * 146097LL + doe - 719468) * 86400 + hour * 3600 + minute * 60 + second);
+}
 
 bool begin(StateCallback on_state) {
   g_on_state = std::move(on_state);
@@ -718,6 +785,17 @@ Status status() {
   s.received = static_cast<size_t>(std::count_if(all.begin(), all.end(), [](const std::string &i) { return g_cache.count(i) > 0; }));
   s.reconnects = g_reconnects;
   s.last_error = g_last_error;
+  if (g_version_gen == g_generation.load())
+    s.version = g_version;
+  if (s.connected) {
+    s.http = "HTTP/1.1";   // esp_http_client's
+    if (appcfg::openhab().url.rfind("https:", 0) == 0)
+#ifdef CONFIG_MBEDTLS_SSL_PROTO_TLS1_3
+      s.tls = "TLS";        // 1.2 or 1.3, as the server chose: not asked
+#else
+      s.tls = "TLS 1.2";    // the only one the firmware's mbedTLS has
+#endif
+  }
   return s;
 }
 

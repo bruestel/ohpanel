@@ -65,6 +65,7 @@ from hmipatch import Project  # noqa: E402
 sys.path.insert(0, HERE)
 import layout  # noqa: E402
 import fonts  # noqa: E402
+import own_icons  # noqa: E402
 import zifont  # noqa: E402
 
 BACKGROUNDS = os.path.join(layout.ASSETS, "backgrounds")   # the panel variant's (generate.py)
@@ -100,9 +101,9 @@ SLIDER_TRACK = "#3a3f3a"                 # the slider's empty part
 TILE_OFF = "#2c2c2c"                     # generate.py TILES: the button's text sits on it
 
 TEXT_FONT, ICON_FONT, ICON_FONT_LARGE = 3, 7, 8   # the icon font at 24 px; font 8: the same glyphs at 32 px
-# an entity row's icon field holds a line badge too (Engine::draw_entities): its pieces side by side, three bytes
-# each (own_icons.py BADGE) -- the start, three characters and the end
-BADGE_BYTES = 5 * 3
+# an entity row's icon field: one icon (its line badge has a field of its own, badge_field -- before 0.27.0 the icon
+# field held it); 6 bytes, the page's memory (3584 bytes) is nearly full with the badge fields
+BADGE_BYTES = 6
 ICON_FONT_XL = 9   # and at 48 px: a button's icon in the middle of its tile
 
 # The seed's objects by type (main(): from the seed's page, which goes once
@@ -370,9 +371,7 @@ def home_page(p: Project) -> None:
     my, mw, mh = layout.MERIDIEM
     text(home, "ampm", (x + w - mw, my, mw, mh), 2, xcen=2, ycen=2, maxl=10)
 
-    for k, (sx, sy) in enumerate(layout.STATUS_ICONS, start=1):
-        text(home, f"top{k}", (sx, sy, 25, 25), ICON_FONT, xcen=1, maxl=10, pco=LIGHT_GREY)
-    text(home, "wifi", layout.WIFI_ICON, ICON_FONT, xcen=1, maxl=5, pco=WIFI_GREY)
+    status_row(home)
 
     weather_pics = PICTURES["weather_home"]
     picture(home, "weather_pic", layout.WEATHER_HOME, weather_pics[sorted(weather_pics)[0]])
@@ -449,14 +448,7 @@ def home_page(p: Project) -> None:
         text(home, f"info{line}_badge", icon_box, 1, xcen=1, ycen=2, maxl=5, pic=badge)
         text(home, f"info{line}_badgeico", icon_box, ICON_FONT, xcen=1, maxl=5, pic=badge)
 
-    # the relays: a label, and beside it a bar the firmware colours (the theme's accent while the relay is on,
-    # dark grey while off: Engine::draw_relays) -- under it, or upright beside it (layout.RELAYS_UPRIGHT: the label
-    # drawn by the firmware there, read from the bottom up in the turned font, its field hidden; the manifest's "boxes")
-    for k, ((x, y, w, h), bar) in enumerate(zip(layout.RELAYS, layout.RELAY_BARS), start=1):
-        text(home, f"relay{k}_text", (x, y, w, h), 1, xcen=1, maxl=20, pco=WHITE if k == 1 else LIGHT_GREY)
-        text(home, f"relay{k}_bar", bar, 1, maxl=1, bco=TILE_OFF_565)
-        if layout.RELAYS_UPRIGHT:
-            hotspot(home, f"relay{k}_label", (x, y, w, h))
+    relay_labels(home)
 
     # the shortcuts, and the touch areas over them and the weather icon
     for n, (x, y) in enumerate(layout.SHORTCUTS, start=1):
@@ -474,6 +466,61 @@ def home_page(p: Project) -> None:
                 event("home", f"short{n}", "release"))
     # everything hidden while the page loads: the firmware shows what is configured
     on_load(home, loaded(home) + ["vis 255,0"])
+
+
+def status_row(page) -> None:
+    """Home's status row (home_page, home_clock_page): up to ten icons from the left, the WiFi icon at its end."""
+    for k, (sx, sy) in enumerate(layout.STATUS_ICONS, start=1):
+        text(page, f"top{k}", (sx, sy, 25, 25), ICON_FONT, xcen=1, maxl=10, pco=LIGHT_GREY)
+    text(page, "wifi", layout.WIFI_ICON, ICON_FONT, xcen=1, maxl=5, pco=WIFI_GREY)
+
+
+def relay_labels(page) -> None:
+    """The relays (home_page, home_clock_page): a label, and beside it a bar the firmware colours (the theme's accent
+    while the relay is on, dark grey while off: Engine::draw_relays) -- under it, or upright beside it
+    (layout.RELAYS_UPRIGHT: the label drawn by the firmware there, read from the bottom up in the turned font, its
+    field hidden; the manifest's "boxes")."""
+    for k, ((x, y, w, h), bar) in enumerate(zip(layout.RELAYS, layout.RELAY_BARS), start=1):
+        text(page, f"relay{k}_text", (x, y, w, h), 1, xcen=1, maxl=20, pco=WHITE if k == 1 else LIGHT_GREY)
+        text(page, f"relay{k}_bar", bar, 1, maxl=1, bco=TILE_OFF_565)
+        if layout.RELAYS_UPRIGHT:
+            hotspot(page, f"relay{k}_label", (x, y, w, h))
+
+
+def home_clock_page(p: Project) -> None:
+    """Home in its clock style (home.style "clock", boards/nspanel/nextion/layout.py CLOCK_BIG...): the status row and
+    the relays as on home; the clock large across the width in a font of its own (fonts.py: the digits only), AM/PM
+    after it; the date, the weather icon (an icon of the 32 px font: the weather pictures are home's 116 px) and the
+    outdoor temperature in one line under it; a row of shortcuts at CLOCK_SLOTS places half a step apart (the firmware
+    shows every second one, centred: Engine::draw_home_shortcuts). Its events name the page "home_clock"; the
+    firmware takes them as home's."""
+    page = new_page(p, "home_clock")
+    text(page, "clock", layout.CLOCK_BIG, layout.CLOCK_BIG_FONT, xcen=1, maxl=8)
+    text(page, "ampm", layout.CLOCK_BIG_MERIDIEM, 2, ycen=2, maxl=10)
+    text(page, "date", layout.CLOCK_BIG_DATE, TEXT_FONT, xcen=layout.CLOCK_BIG_DATE_XCEN, maxl=25)
+    status_row(page)
+    text(page, "weather_icon", layout.CLOCK_BIG_WEATHER, ICON_FONT_LARGE, xcen=1, maxl=5)
+    text(page, "outdoor", layout.CLOCK_BIG_OUTDOOR, TEXT_FONT, maxl=16)
+    relay_labels(page)
+    for k, x in enumerate(layout.CLOCK_SLOT_X, start=1):
+        text(page, f"slot{k}_icon", (x, layout.CLOCK_SLOT_Y, layout.SHORTCUT, layout.SHORTCUT), ICON_FONT_LARGE,
+             xcen=1, maxl=10, pco=LIGHT_GREY)
+    # the touch areas: the weather (its icon and the temperature), the clock and the date (home.clock_page), a slot each
+    wx, wy, ww, wh = layout.CLOCK_BIG_WEATHER
+    ox, oy, ow, oh = layout.CLOCK_BIG_OUTDOOR
+    hotspot(page, "weather_hs", (wx, min(wy, oy), ox + ow - wx, max(wy + wh, oy + oh) - min(wy, oy)),
+            event("home_clock", "weather", "release"), event("home_clock", "weather", "press"))
+    cx, cy, cw, ch = layout.CLOCK_BIG
+    hotspot(page, "clock_hs", (cx, cy, cw, ch), event("home_clock", "clock", "release"),
+            event("home_clock", "clock", "press"))
+    dx, dy, dw, dh = layout.CLOCK_BIG_DATE
+    hotspot(page, "date_hs", (dx, dy, dw, dh), event("home_clock", "clock", "release"),
+            event("home_clock", "clock", "press"))
+    for k, x in enumerate(layout.CLOCK_SLOT_X, start=1):
+        hotspot(page, f"slot{k}_hs", (x, layout.CLOCK_SLOT_Y, layout.SHORTCUT, layout.SHORTCUT),
+                event("home_clock", f"slot{k}", "release"))
+    # everything hidden while the page loads: the firmware shows what is configured
+    on_load(page, loaded(page) + ["vis 255,0"])
 
 
 def weather_page(p: Project) -> None:
@@ -546,6 +593,7 @@ def entities_pages(p: Project) -> None:
     for r in range(1, layout.ENTITY_LIST_N + 1):
         y = layout.ENTITY_LIST_Y + (r - 1) * layout.ENTITY_LIST_STEP
         icon(page, f"row{r}_icon", layout.ENTITY_ICON_X, y + h / 2, ICON_FONT_LARGE, maxl=BADGE_BYTES)
+        badge_field(page, f"row{r}_badge", layout.MARGIN - 2, y + h // 2, tx - 2 - (layout.MARGIN - 2), fonts.BADGE_FONT)
         text(page, f"row{r}_text", (tx, y, layout.RIGHT - vw - tx, h), font, maxl=24, pco=LIGHT_GREY)
         text(page, f"row{r}_value", (layout.RIGHT - vw, y, vw, h), font, xcen=2, maxl=24)
         text(page, f"row{r}_longtext", (tx, y, layout.RIGHT - nw - tx, h), font, maxl=40, pco=LIGHT_GREY)
@@ -559,12 +607,15 @@ def entities_pages(p: Project) -> None:
     page = new_page(p, "entities_cards", touch=True)
     title(page)
     text(page, "dots", layout.ENTITY_DOTS, ICON_FONT, xcen=1, maxl=DOTS_BYTES, pco=LIGHT_GREY)
-    w, h, ctx = layout.SYSTEM_CARD_W, layout.SYSTEM_CARD_H, layout.SYSTEM_TEXT_X
+    w, h, tx = layout.SYSTEM_CARD_W, layout.SYSTEM_CARD_H, layout.ENTITY_CARD_TEXT_X
     for k, (x, y) in enumerate(layout.SYSTEM_CARDS, start=1):
         c = f"card{k}"
         picture(page, f"{c}_pic", (x, y, w, h), PICTURES[f"card{k}"]["box"])
-        part = card_parts(x, y, w)
+        part = card_parts(x, y, w, tx)
         icon(page, f"{c}_icon", x + 24, y + h / 2, ICON_FONT_LARGE, maxl=BADGE_BYTES, bco=TILE_OFF_565)
+        # the line badge: 5 px in from the card's edge, as far as 5 px short of the text (the widest, 40 px: some
+        # 8 px of room on either side)
+        badge_field(page, f"{c}_badge", x + 5, y + h // 2, tx - 10, fonts.BADGE_FONT, bco=TILE_OFF_565)
         text(page, f"{c}_text", part("text"), layout.SYSTEM_TEXT_FONT, maxl=24, pco=LIGHT_GREY, bco=TILE_OFF_565)
         text(page, f"{c}_value", part("value"), layout.SYSTEM_VALUE_FONT, maxl=24, bco=TILE_OFF_565)
     close(page)
@@ -579,6 +630,8 @@ def entities_pages(p: Project) -> None:
         y = layout.ENTITY_ROWS_Y + (r - 1) * layout.ENTITY_ROWS_STEP
         picture(page, f"row{r}_pic", (layout.MARGIN, y, row_w, h), PICTURES[f"rowcard{r}"]["box"])
         icon(page, f"row{r}_icon", layout.ENTITY_ICON_X + 2, y + h / 2, ICON_FONT, maxl=BADGE_BYTES, bco=TILE_OFF_565)
+        badge_field(page, f"row{r}_badge", layout.MARGIN + 2, y + h // 2, tx - 2 - (layout.MARGIN + 2), fonts.BADGE_FONT_SMALL,
+                    bco=TILE_OFF_565)
         text(page, f"row{r}_text", (tx, y + 1, right - (vw - 10) - tx, h - 2), font, maxl=24, pco=LIGHT_GREY,
              bco=TILE_OFF_565)
         text(page, f"row{r}_value", (right - (vw - 10), y + 1, vw - 10, h - 2), font, xcen=2, maxl=24, bco=TILE_OFF_565)
@@ -589,6 +642,19 @@ def entities_pages(p: Project) -> None:
         scrolling_row(page, r, tx, y + 1, h - 2, right, vw - 10, font, bco=TILE_OFF_565)
     close(page)
     on_load(page, loaded(page) + ["vis 255,0", "vis title,1", "vis close_hs,1", "vis close,1"])
+
+
+# A badge field: start, three characters, end and up to three filling pieces on either side (Engine::draw_entities),
+# 3 bytes each -- no more: the list's page has little memory left (3196 of 3584 bytes without them), and the Nextion
+# Editor's compiler, past it, hangs instead of saying so
+BADGE_FIELD_BYTES = 11 * 3
+
+
+def badge_field(page, name: str, x: int, cy: int, w: int, font: int, bco=None):
+    """An entity row's line badge in a field of its own (fonts.py badges32/badges28), larger than in the icon field:
+    from `x`, `w` wide, as high as its font, centred on the row's middle `cy`; the firmware shows it in the icon's place."""
+    h = fonts.FONTS[font][1]
+    return text(page, name, (x, cy - h // 2, w, h), font, xcen=1, maxl=BADGE_FIELD_BYTES, bco=bco)
 
 
 def scrolling_row(page, r: int, tx: int, y: int, h: int, right: int, vw: int, font: int, bco=None):
@@ -634,12 +700,12 @@ def system_page(p: Project) -> None:
     on_load(page, loaded(page) + ["vis 255,0", "vis title,1", "vis close_hs,1", "vis close,1"])
 
 
-def card_parts(x: int, y: int, w: int):
+def card_parts(x: int, y: int, w: int, tx: int | None = None):
     """The fields on a card of the panel info (and the entity cards) by their
     place in it (layout.SYSTEM_PARTS: top and height): from the text's left
-    edge (SYSTEM_TEXT_X) to 6 px short of the card's right one, or `clear` px
+    edge (`tx`, SYSTEM_TEXT_X) to 6 px short of the card's right one, or `clear` px
     short of it (of the badge top right)."""
-    tx = layout.SYSTEM_TEXT_X
+    tx = layout.SYSTEM_TEXT_X if tx is None else tx
     return lambda name, clear=6: (x + tx, y + layout.SYSTEM_PARTS[name][0], w - tx - clear, layout.SYSTEM_PARTS[name][1])
 
 
@@ -1248,6 +1314,7 @@ THEME_COLOURS = {
     "weather": {"low": "th_dim", "low_arrow": "th_dim",   # the high leads
                 **{f"{part}{k}": "th_dim" for part in ("low", "low_arrow") for k in range(1, layout.WEATHER_LINE_STEPS + 1)}},
     "qr": {"caption1": "th_text", "caption2": "th_text"},
+    "home_clock": {"date": "th_dim"},
 }
 
 
@@ -1327,7 +1394,7 @@ def fixed_colours(p: Project) -> int:
 # Engine::render), the timer shows the dots and lights them up one after the
 # other: the panel does not answer.
 BUSY_PAGES = ("home", "weather", "buttons", "entities", "entities_cards", "entities_rows", "qr", "light", "cover", "covers", "media",
-              "settings", "system", "thermostat")
+              "settings", "system", "thermostat", "home_clock")
 BUSY_DELAY_MS = 800   # page changes take 120 to 650 ms (measured): no flicker on a normal one
 BUSY_STEP_MS = 300
 BUSY_GLYPH = "EEA79D"  # Material Design Icons "circle-medium" (boards/nspanel/nextion/icons.json), UTF-8
@@ -1503,6 +1570,9 @@ def drawn_boxes(p: Project) -> dict:
             "thermostat": {n: box("thermostat", n) for n in ["ring_hs", "minus_hs", "plus_hs", "state_hs", "power_hs"] +
                            [f"m{n}{k}_hs" for n in range(1, 5) for k in range(1, n + 1)]},
             "home": {f"relay{k}_label": box("home", f"relay{k}_label") for k in (1, 2) if layout.RELAYS_UPRIGHT},
+            # the clock and AM/PM: the firmware draws AM/PM itself after the minutes, the two centred together
+            "home_clock": {f"relay{k}_label": box("home_clock", f"relay{k}_label") for k in (1, 2) if layout.RELAYS_UPRIGHT} |
+                          {n: box("home_clock", n) for n in ("clock", "ampm")},
             "keypad": {n: box("keypad", n) for n in ["state_hs"] +
                        [f"b{n}{k}_hs" for n in range(1, 5) for k in range(1, n + 1)]}}
 
@@ -1645,7 +1715,7 @@ def own_fonts(p: Project) -> None:
 
 # Every page in the order of their ids (the firmware goes by the manifest).
 PAGES = ("home", "weather", "settings", "boot", "blank", "light", "cover", "buttons", "volpage", "qr", "entities",
-         "media", "system", "netpage", "covers", "thermostat", "splash", "keypad")   # entities: entities_cards and entities_rows come with it
+         "media", "system", "netpage", "covers", "thermostat", "splash", "keypad", "home_clock")   # entities: entities_cards and entities_rows come with it
 
 
 def main():
@@ -1671,7 +1741,7 @@ def main():
                 "cover": cover_page, "buttons": buttons_page, "volpage": volume_page,
                 "qr": qr_page, "entities": entities_pages, "media": media_page, "system": system_page,
                 "netpage": network_page, "covers": covers_page, "thermostat": thermostat_page, "splash": splash_page,
-                "keypad": keypad_page}
+                "keypad": keypad_page, "home_clock": home_clock_page}
     for name in PAGES:
         builders[name](p)
     p.remove_pages([SEED_PAGE])
@@ -1710,6 +1780,8 @@ def main():
     m["weather_line"] = {"x0": layout.WEATHER_LINE_LOW_X0, "step": layout.WEATHER_LINE_STEP,
                          "n": layout.WEATHER_LINE_STEPS, "font": 4, "high_x": layout.WEATHER_LINE_HIGH[0]}
     m["boxes"] = drawn_boxes(p)
+    # the badge fonts' pieces by name: how wide each is (Engine::draw_entities makes a list's badges as wide as its widest)
+    m["badges"] = {str(f): own_icons.badge_font_widths(fonts.FONTS[f][1]) for f in (fonts.BADGE_FONT, fonts.BADGE_FONT_SMALL)}
     # the display as the design is turned, and what of it shows (Engine::draw_note centres its card in that)
     m["screen"] = {"w": layout.SCREEN_W, "h": layout.SCREEN_H, "visible_w": layout.VISIBLE_W, "visible_h": layout.VISIBLE_H}
     m["variant"] = layout.VARIANT

@@ -16,6 +16,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <tuple>
 #include <map>
 #include <set>
 
@@ -47,7 +48,7 @@ const char *const kColors[] = {"white", "black", "red",  "green",      "blue",
 // the theme's colours, wherever a colour goes -- not in the theme itself
 const char *const kThemeColors[] = {"theme-accent", "theme-text", "theme-dim"};
 const char *const kPageTypes[] = {"buttons", "entities", "cover", "light", "media", "weather", "qr", "system",
-                                  "media_favorites", "thermostat", "keypad"};
+                                  "media_favorites", "thermostat", "keypad", "image"};
 /* The settings page is built in: always there, never configured; a page
    refers to it by this id like to any other. */
 const char *const kSettingsId = "settings";
@@ -59,7 +60,7 @@ const char *const kInfoId = "info";
    (a swipe there is none), the keypad's keys and buttons ignore a finger that moved (the display design). */
 bool swipe_type(const std::string &t) {
   return t == "buttons" || t == "entities" || t == "weather" || t == "qr" || t == "system" || t == "thermostat" ||
-         t == "keypad";
+         t == "keypad" || t == "image";
 }
 
 class Validator {
@@ -89,6 +90,10 @@ class Validator {
       const cJSON *id = cJSON_GetObjectItem(p, "id");
       if (cJSON_IsString(id) && std::strcmp(id->valuestring, kSettingsId) == 0)
         fail(at("pages", index) + ".id", "\"settings\" is the panel's settings page, which is built in");
+      else if (cJSON_IsString(id) && (std::strcmp(id->valuestring, "next") == 0 ||
+                                      std::strcmp(id->valuestring, "previous") == 0))
+        fail(at("pages", index) + ".id", "\"" + std::string(id->valuestring) +
+                                             "\" is what a hardware button's \"open\" steps through the swipe row with");
       else if (cJSON_IsString(id) && std::strcmp(id->valuestring, kInfoId) == 0 &&
                !(cJSON_IsString(cJSON_GetObjectItem(p, "type")) &&
                  std::strcmp(cJSON_GetObjectItem(p, "type")->valuestring, "system") == 0))
@@ -264,7 +269,7 @@ class Validator {
     // the NSPanel Pro's own (docs/panel-config.schema.json, "x-nspanel-pro"): taken, so a configuration of one panel
     // goes to the other, and ignored here -- who drives the screen, the brightness by the light sensor, the proximity
     allowed(s, path, {"brightness", "idle_brightness", "idle_after", "night", "control", "auto_brightness",
-                      "brightness_dark", "brightness_bright", "wake_on_approach"});
+                      "brightness_dark", "brightness_bright", "wake_on_approach", "wake"});
     one_of(s, "control", path, {"ohpanel", "ewelink"});
     boolean(s, "auto_brightness", path);
     boolean(s, "wake_on_approach", path);
@@ -275,6 +280,11 @@ class Validator {
     screen_number(s, "brightness", path, 1, 100, "1 to 100 (%)");
     screen_number(s, "idle_brightness", path, 0, 100, "0 (off) to 100 (%)");
     screen_number(s, "idle_after", path, 0, 3600, "0 (never) to 3600 (seconds)");
+    // an item whose ON (OPEN) holds the screen on: a motion sensor's
+    if (const cJSON *w = cJSON_GetObjectItem(s, "wake"); w && object(w, member(path, "wake"))) {
+      allowed(w, member(path, "wake"), {"item"});
+      item_name(cJSON_GetObjectItem(w, "item"), member(member(path, "wake"), "item"));
+    }
     const cJSON *n = cJSON_GetObjectItem(s, "night");
     if (!n)
       return;
@@ -441,8 +451,8 @@ class Validator {
     else
       allowed(v, p, {"item", "format", "factor", "text", "color", "value_style"});
     rules(v, p);
-    if (cJSON_GetObjectItem(v, "value_style") && !cJSON_GetObjectItem(v, "item"))
-      fail(member(p, "value_style"), "needs an \"item\" (it follows the item's state)");
+    if (cJSON_GetObjectItem(v, "value_style") && !cJSON_GetObjectItem(v, "item") && !rules_own_items(v))
+      fail(member(p, "value_style"), "needs an \"item\" (it follows the item's state), or one in each rule");
     const cJSON *item = cJSON_GetObjectItem(v, "item");
     const cJSON *text = cJSON_GetObjectItem(v, "text");
     const cJSON *glyph = cJSON_GetObjectItem(v, "icon");
@@ -628,6 +638,36 @@ class Validator {
       fail(path, "no page with id \"" + std::string(v->valuestring) + "\"");
   }
 
+  /* A tile's "confirm" (or its button page's, for all its tiles): true (the standard question), false (none, where
+     the page asks), or the question's own texts (Engine::draw_confirm; {label} and {to} in them). */
+  void confirm_ref(const cJSON *obj, const std::string &path) {
+    const cJSON *v = cJSON_GetObjectItem(obj, "confirm");
+    if (!v || cJSON_IsBool(v))
+      return;
+    const std::string p = member(path, "confirm");
+    if (!cJSON_IsObject(v)) {
+      fail(p, "must be true, false or an object (\"title\", \"text\", \"icon\", \"yes\", \"no\" ...)");
+      return;
+    }
+    allowed(v, p, {"title", "text", "icon", "icon_color", "yes", "no", "timeout"});
+    string(v, "title", p, false, 64);
+    string(v, "text", p, false, 200);
+    icon(v, p);
+    color(v, p, "icon_color");
+    for (const char *k : {"yes", "no"})
+      if (const cJSON *b = cJSON_GetObjectItem(v, k); b && object(b, member(p, k))) {
+        if (std::strcmp(k, "yes") == 0)
+          allowed(b, member(p, k), {"label", "color"});
+        else
+          allowed(b, member(p, k), {"label"});
+        string(b, "label", member(p, k), false, 32);
+        color(b, member(p, k));
+      }
+    if (const cJSON *t = cJSON_GetObjectItem(v, "timeout");
+        t && (!cJSON_IsNumber(t) || t->valuedouble != t->valueint || t->valueint < 5 || t->valueint > 120))
+      fail(member(p, "timeout"), "must be a whole number from 5 to 120 (seconds)");
+  }
+
   void open(const cJSON *obj, const std::string &path) {
     if (const cJSON *v = cJSON_GetObjectItem(obj, "open"))
       page_ref(v, member(path, "open"));
@@ -652,10 +692,13 @@ class Validator {
         allowed(r, rp, {"below", "above", "at_most", "at_least", "equals", "locked"});
       else if (button)
         allowed(r, rp, {"below", "above", "at_most", "at_least", "equals", "within_days", "from", "until", "color",
-                        "blink", "icon", "active", "layout"});
+                        "blink", "icon", "active", "layout", "item"});
       else
         allowed(r, rp, {"below", "above", "at_most", "at_least", "equals", "within_days", "from", "until", "color",
-                        "blink", "icon", "icon_color", "format", "factor"});
+                        "blink", "icon", "icon_color", "format", "factor", "item"});
+      // tested on another item's state instead of its own (the burner's, for the heating's icon)
+      if (const cJSON *it = cJSON_GetObjectItem(r, "item"))
+        item_name(it, member(rp, "item"));
       // what it sets: a colour, blinking (ms on and off), another icon or its colour, another format (with its
       // factor) -- a button: whether it is drawn active
       if (!cJSON_GetObjectItem(r, "color") && !cJSON_GetObjectItem(r, "blink") && !cJSON_GetObjectItem(r, "icon") &&
@@ -730,19 +773,40 @@ class Validator {
     }
   }
 
-  /* "on": the state that counts as on, a list of them, or a number beyond a limit ({"above": 7}). */
+  /* A date `within_days` days at most (0 to 365) and the times of day "from" / "until" with it, of `v` at `p`; false
+     (said so) if wrong. */
+  bool within_days(const cJSON *v, const std::string &p) {
+    const cJSON *d = cJSON_GetObjectItem(v, "within_days");
+    if (!cJSON_IsNumber(d) || d->valuedouble != static_cast<double>(d->valueint) || d->valueint < 0 || d->valueint > 365) {
+      fail(member(p, "within_days"), "must be a whole number of days, 0 to 365");
+      return false;
+    }
+    for (const char *t : {"from", "until"})
+      if (const cJSON *c = cJSON_GetObjectItem(v, t); c && !(cJSON_IsString(c) && clock_time(c->valuestring)))
+        fail(member(p, t), "must be a time, \"HH:MM\"");
+    return true;
+  }
+
+  /* "on": the state that counts as on, a list of them, a number beyond a limit ({"above": 7}) or a date near
+     ({"within_days": 1, "from"?, "until"?}, as a rule's). */
   void on_states(const cJSON *e, const std::string &path) {
     const cJSON *v = cJSON_GetObjectItem(e, "on");
     if (!v)
       return;
     const std::string p = member(path, "on");
+    if (cJSON_IsObject(v) && cJSON_GetObjectItem(v, "within_days")) {
+      allowed(v, p, {"within_days", "from", "until"});
+      within_days(v, p);
+      return;
+    }
     if (cJSON_IsObject(v)) {
       const int n = cJSON_GetArraySize(v);
       const cJSON *k = v->child;
       const bool known = k && (!std::strcmp(k->string, "above") || !std::strcmp(k->string, "below") ||
                                !std::strcmp(k->string, "at_least") || !std::strcmp(k->string, "at_most"));
       if (n != 1 || !known || !cJSON_IsNumber(k))
-        fail(p, "must be one of \"above\", \"below\", \"at_least\" or \"at_most\" with a number, e.g. {\"above\": 7}");
+        fail(p, "must be one of \"above\", \"below\", \"at_least\" or \"at_most\" with a number, e.g. {\"above\": 7}, "
+                "or a date near, {\"within_days\": 1}");
       return;
     }
     const auto ok = [](const cJSON *s) {
@@ -760,12 +824,53 @@ class Validator {
     }
   }
 
+  /* Every rule of `obj`'s value_style names an item of its own (it needs none then). */
+  static bool rules_own_items(const cJSON *obj) {
+    const cJSON *list = cJSON_GetObjectItem(obj, "value_style");
+    if (!cJSON_IsArray(list) || !list->child)
+      return false;
+    for (const cJSON *r = list->child; r; r = r->next)
+      if (!cJSON_IsString(cJSON_GetObjectItem(r, "item")))
+        return false;
+    return true;
+  }
+
+  /* "visible": shown only while another item is on, or its condition holds (a sitemap's visibility). */
+  void visibility(const cJSON *obj, const std::string &path) {
+    const cJSON *v = cJSON_GetObjectItem(obj, "visible");
+    if (!v)
+      return;
+    const std::string p = member(path, "visible");
+    if (!object(v, p))
+      return;
+    allowed(v, p, {"item", "equals", "above", "below", "at_most", "at_least", "within_days", "from", "until"});
+    item_name(cJSON_GetObjectItem(v, "item"), member(p, "item"));
+    int conditions = 0;
+    for (const char *k : {"equals", "above", "below", "at_most", "at_least"})
+      if (const cJSON *c = cJSON_GetObjectItem(v, k)) {
+        conditions++;
+        if (std::strcmp(k, "equals") == 0 ? !cJSON_IsString(c) : !cJSON_IsNumber(c))
+          fail(member(p, k), std::strcmp(k, "equals") == 0 ? "must be a state (text)" : "must be a number");
+      }
+    if (cJSON_GetObjectItem(v, "within_days")) {
+      conditions++;
+      within_days(v, p);
+    } else {
+      for (const char *t : {"from", "until"})
+        if (cJSON_GetObjectItem(v, t))
+          fail(member(p, t), "goes with \"within_days\"");
+    }
+    if (conditions > 1)
+      fail(p, "one condition at most (none: while the item is on)");
+  }
+
   void indicator(const cJSON *e, const std::string &p, bool may_open) {
     if (may_open)
       allowed(e, p, {"item", "icon", "interval", "color", "show", "on", "open", "open_when_off", "blink",
-                     "value_style"});
+                     "value_style", "visible"});
     else
-      allowed(e, p, {"item", "icon", "interval", "color", "show", "on", "blink", "value_style"});
+      allowed(e, p, {"item", "icon", "interval", "color", "show", "on", "blink", "value_style", "visible"});
+    visibility(e, p);
     rules(e, p);
     optional_item(e, p);
     on_states(e, p);
@@ -789,14 +894,19 @@ class Validator {
     allowed(h, path,
             {"relays", "values", "indoor_temperature", "outdoor_temperature", "outdoor_high", "outdoor_low",
              "weather_icon", "weather_page", "clock_page", "weather_feed",
-             "status_icons", "shortcuts", "info"});
+             "status_icons", "shortcuts", "info", "style"});
+    // its look: the clock top right (default), or large across the width with the shortcuts in a row
+    one_of(h, "style", path, {"normal", "clock"});
     slots(h, "relays", path, kMaxRelays, [&](const cJSON *e, const std::string &p) {
       allowed(e, p, {"label", "item", "relay", "hidden", "open"});
       string(e, "label", p, false, 24);
       optional_item(e, p);
       boolean(e, "hidden", p);
-      // a button that opens a page: nothing else -- its relay is left alone or follows an item of its own
-      open(e, p);
+      // a button that opens a page (or the next or previous one in the swipe row): nothing else -- its relay is left
+      // alone or follows an item of its own
+      if (const cJSON *v = cJSON_GetObjectItem(e, "open");
+          !(cJSON_IsString(v) && (std::strcmp(v->valuestring, "next") == 0 || std::strcmp(v->valuestring, "previous") == 0)))
+        open(e, p);
       if (cJSON_GetObjectItem(e, "open")) {
         if (cJSON_GetObjectItem(e, "item"))
           fail(member(p, "item"), "goes without \"open\": the button opens a page (an item for the relay: \"relay\": {\"item\"})");
@@ -844,10 +954,12 @@ class Validator {
 
   void button(const cJSON *b, const std::string &p) {
     allowed(b, p, {"label", "icon", "color", "item", "action", "command", "open", "value", "always_active", "layout",
-                   "value_style"});
+                   "value_style", "confirm", "visible"});
+    confirm_ref(b, p);   // asked before it switches
+    visibility(b, p);
     rules(b, p, true);   // active (or not), a colour, blinking, another icon -- by the item's state
-    if (cJSON_GetObjectItem(b, "value_style") && !cJSON_GetObjectItem(b, "item"))
-      fail(member(p, "value_style"), "needs an \"item\" (it follows the item's state)");
+    if (cJSON_GetObjectItem(b, "value_style") && !cJSON_GetObjectItem(b, "item") && !rules_own_items(b))
+      fail(member(p, "value_style"), "needs an \"item\" (it follows the item's state), or one in each rule");
     one_of(b, "layout", p, {"corner", "center"});   // the icon top left with the small line, or in the middle alone
     string(b, "label", p, false, 32);
     icon(b, p, true);
@@ -939,7 +1051,7 @@ class Validator {
       fail(member(p, "id"), "must be 1-24 characters a-z 0-9 - (not starting or ending with -)");
     one_of(pg, "type", p,
            {kPageTypes[0], kPageTypes[1], kPageTypes[2], kPageTypes[3], kPageTypes[4], kPageTypes[5], kPageTypes[6],
-            kPageTypes[7], kPageTypes[8], kPageTypes[9], kPageTypes[10]},
+            kPageTypes[7], kPageTypes[8], kPageTypes[9], kPageTypes[10], kPageTypes[11]},
            true);
     const cJSON *type = cJSON_GetObjectItem(pg, "type");
     const std::string t = cJSON_IsString(type) ? type->valuestring : "";
@@ -949,7 +1061,8 @@ class Validator {
 
     if (t == "buttons") {
       allowed(pg, p, {"id", "type", "title", "buttons", "group", "metadata", "label", "icon", "color", "value_style",
-                       "only_on"});
+                       "only_on", "confirm"});
+      confirm_ref(pg, p);   // every tile asked before it switches (a tile's own "confirm" wins)
       slots(pg, "buttons", p, kMaxButtons, [&](const cJSON *b, const std::string &bp) { button(b, bp); });
       // a group's members as the tiles, as an entity page's rows
       if (const cJSON *group = cJSON_GetObjectItem(pg, "group")) {
@@ -1206,14 +1319,15 @@ class Validator {
       item_ref(pg, "color_temperature", p);
     } else if (t == "media") {
       allowed(pg, p, {"id", "type", "title", "icon", "control", "mute", "volume", "track", "artist", "album", "art",
-                      "favorites", "play", "uri", "live", "clock"});
+                      "favorites", "play", "uri", "live", "clock", "stop"});
       boolean(pg, "live", p);   // false: the volume sent only when the slider is let go
       boolean(pg, "clock", p);  // the time in the title's row
       icon(pg, p);
       item_ref(pg, "control", p, true);
       // art: what plays as a picture -- an item holding its address (or the picture as a data: address)
       // uri: what plays, as an address (Sonos: currenttrackuri) -- a favourite's name shows again by it
-      for (const char *n : {"mute", "volume", "track", "artist", "album", "art", "uri"})
+      // stop: a Switch the play button sends ON while something plays (Sonos, Kodi, Squeezebox: their stop channel)
+      for (const char *n : {"mute", "volume", "track", "artist", "album", "art", "uri", "stop"})
         item_ref(pg, n, p);
       // the favourites page its star button opens, and the item a favourite's stream goes to
       if (const cJSON *f = cJSON_GetObjectItem(pg, "favorites")) {
@@ -1296,6 +1410,28 @@ class Validator {
       one_of(pg, "ecc", p, {"low", "medium", "quartile", "high"});
     } else if (t == "system") {
       allowed(pg, p, {"id", "type", "title"});
+    } else if (t == "image") {
+      // the picture: an item's (an Image item, or an address in a String) or a fixed address (Engine::draw_image)
+      allowed(pg, p, {"id", "type", "title", "icon", "item", "url", "refresh", "pixel"});
+      icon(pg, p);
+      const cJSON *item = cJSON_GetObjectItem(pg, "item"), *url = cJSON_GetObjectItem(pg, "url");
+      if (!item && !url)
+        fail(member(p, "item"), "is required (or \"url\")");
+      else if (item && url)
+        fail(member(p, "url"), "goes without \"item\"");
+      if (item)
+        item_name(item, member(p, "item"));
+      if (url) {
+        string(pg, "url", p, true, 400);
+        const std::string u = cJSON_IsString(url) ? url->valuestring : "";
+        if (cJSON_IsString(url) && u.rfind("http://", 0) != 0 && u.rfind("https://", 0) != 0 &&
+            !(u.size() > 1 && u[0] == '/' && u[1] != '/'))
+          fail(member(p, "url"), "must be an http(s) address or a path on the openHAB server (/...)");
+      }
+      for (const auto &[name, low, high] : {std::tuple{"refresh", 0, 86400}, std::tuple{"pixel", 2, 6}})
+        if (const cJSON *v = cJSON_GetObjectItem(pg, name);
+            v && (!cJSON_IsNumber(v) || v->valuedouble != v->valueint || v->valueint < low || v->valueint > high))
+          fail(member(p, name), "must be a whole number from " + std::to_string(low) + " to " + std::to_string(high));
     }
   }
 };

@@ -2,6 +2,8 @@
 
 #include "Tls.h"
 
+#include "appoh/OpenHab.h"
+
 #include <lwip/sockets.h>
 #include <esp_log.h>
 #include <mbedtls/oid.h>
@@ -16,6 +18,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <mutex>
 
 namespace appweb::tls {
@@ -23,12 +26,44 @@ namespace {
 
 const char *const TAG = "tls";
 const char *const kNs = "tls";
-// valid whatever the panel's clock says: the browser checks the dates, against its own
+// the CA: valid whatever the panel's clock says (the browser checks the dates, against its own)
 const char *const kNotBefore = "20250101000000", *const kNotAfter = "20491231235959";
+/* The server certificate: 90 days from when it is issued (Apple's devices take none valid longer than 825 days, not
+   even from a CA of one's own; a short one is cheap -- the same key, signed by the panel's CA), issued anew 30 days
+   before it runs out, by the same CA (a browser trusting the CA notices nothing; one where it was only accepted
+   warns again). Issued while the clock is not set yet (the first start, before NTP) it gets the CA's dates, and is
+   issued anew once the clock is (appnet::on_clock_set). One valid longer (0.26's 820 days) is issued anew too. */
+constexpr int kServerDays = 90;
+constexpr int kRenewDays = 30;
+constexpr int kMaxServerDays = kServerDays + 2;   // its span: a day back from when it was issued, and some slack
+constexpr time_t kClockSet = 1735689600;   // 2025-01-01: a clock before it is not set
+
+std::string x509_time(time_t t) {
+  struct tm tm;
+  gmtime_r(&t, &tm);
+  char out[16];
+  std::strftime(out, sizeof(out), "%Y%m%d%H%M%S", &tm);
+  return out;
+}
+
+/* A certificate's time (UTC) in seconds since 1970. */
+time_t x509_epoch(const mbedtls_x509_time &t) {
+  return appoh::utc_seconds(t.year, t.mon, t.day, t.hour, t.min, t.sec);
+}
 constexpr size_t kPemMax = 4096;
+/* The added names' share of a certificate (set_extra_hosts): a server certificate with its key, the panel's own
+   names and addresses comes to about 900 bytes of PEM, the CA's to about 700; what is left of kPemMax and the NVS
+   string's 4000, base64 a third larger, with room to spare. */
+constexpr size_t kMaxNamesBytes = 1000;   // measured: 1212 fit on a panel, 1414 not (the NVS's room varies)
 constexpr size_t kChainMax = 8192;   // an own server certificate with its chain (Let's Encrypt: 3 to 6 KB)
 
 std::mutex g_mx;
+
+/* A server certificate issued but not stored (ensure()): its names, key and certificate for this run. */
+struct Unstored {
+  std::string names, key, crt;
+};
+Unstored g_unstored;
 
 std::string nvs_get(const char *key) {
   nvs_handle_t h;
@@ -81,8 +116,14 @@ bool nvs_put(const std::vector<std::pair<const char *, std::string>> &values) {
   if (nvs_open(kNs, NVS_READWRITE, &h) != ESP_OK)
     return false;
   bool ok = true;
-  for (const auto &[key, value] : values)
-    ok = ok && nvs_set_str(h, key, value.c_str()) == ESP_OK;
+  for (const auto &[key, value] : values) {
+    const esp_err_t e = nvs_set_str(h, key, value.c_str());
+    if (e != ESP_OK) {
+      ESP_LOGW(TAG, "Storing %s (%u bytes): %s", key, static_cast<unsigned>(value.size()), esp_err_to_name(e));
+      ok = false;
+      break;
+    }
+  }
   ok = ok && nvs_commit(h) == ESP_OK;
   nvs_close(h);
   return ok;
@@ -201,7 +242,8 @@ std::vector<std::string> split(const std::string &list) {
 
 /* Writes a certificate for `subject_key` signed with `issuer_key` -- the CA's own (self-signed) when `ca`. */
 bool issue(bool ca, mbedtls_pk_context &subject_key, mbedtls_pk_context &issuer_key, const std::string &subject,
-           const std::string &issuer, const Names *names, std::string &pem) {
+           const std::string &issuer, const Names *names, std::string &pem, const char *not_before = kNotBefore,
+           const char *not_after = kNotAfter) {
   mbedtls_x509write_cert c;
   mbedtls_x509write_crt_init(&c);
   mbedtls_x509write_crt_set_version(&c, MBEDTLS_X509_CRT_VERSION_3);
@@ -215,7 +257,7 @@ bool issue(bool ca, mbedtls_pk_context &subject_key, mbedtls_pk_context &issuer_
   int r = mbedtls_x509write_crt_set_subject_name(&c, subject.c_str());
   r = r ? r : mbedtls_x509write_crt_set_issuer_name(&c, issuer.c_str());
   r = r ? r : mbedtls_x509write_crt_set_serial_raw(&c, serial, sizeof(serial));
-  r = r ? r : mbedtls_x509write_crt_set_validity(&c, kNotBefore, kNotAfter);
+  r = r ? r : mbedtls_x509write_crt_set_validity(&c, not_before, not_after);
   r = r ? r : mbedtls_x509write_crt_set_basic_constraints(&c, ca ? 1 : 0, ca ? 0 : -1);
   r = r ? r : mbedtls_x509write_crt_set_subject_key_identifier(&c);
   r = r ? r : mbedtls_x509write_crt_set_authority_key_identifier(&c);
@@ -389,8 +431,14 @@ bool ensure(const Names &given, std::string &chain_pem, std::string &key_pem, bo
   }
   Names names = given;   // and the names the user added
   for (const std::string &h : split(nvs_get("hosts")))
-    if (h.find('/') == std::string::npos)   // a prefix: the addresses in it come with `given` (covered())
+    if (h.find('/') == std::string::npos) {   // a prefix: the addresses in it come with `given` (covered())
       names.dns.push_back(h);
+      /* and the names right under it, as the CA may vouch for them (name_constraints): "kitchen.panel.home.example"
+         under an added "panel.home.example" -- a wildcard covers one label, and none under a single label
+         ("*.example": browsers refuse it) */
+      if (h.find('.') != std::string::npos && h.find_first_not_of("0123456789.") != std::string::npos)
+        names.dns.push_back("*." + h);   // (not for an address written as a name: "10.0.0.5")
+    }
   std::string ca_key = nvs_get("ca_key"), ca_crt = nvs_get("ca_crt");
   const std::string name = device_name(names);
   if ((ca_key.empty() || ca_crt.empty()) && nvs_get("ca_own") != "1") {   // the first start: the CA
@@ -408,19 +456,51 @@ bool ensure(const Names &given, std::string &chain_pem, std::string &key_pem, bo
   }
   std::string srv_key = nvs_get("srv_key"), srv_crt = nvs_get("srv_crt");
   const std::string want = names_key(names);
-  if (srv_key.empty() || srv_crt.empty() || !names_covered(nvs_get("srv_names"), want)) {   // a name it goes by is new
-    ESP_LOGI(TAG, "Issuing the server certificate for %s", want.c_str());
+  // its dates: from the clock where it is set (kServerDays), else the CA's -- and the stored one due when it runs out
+  // within kRenewDays or is valid longer than kServerDays (issued by 0.26, or before the clock was set)
+  const time_t now = time(nullptr);
+  const bool clock = now >= kClockSet;
+  bool due = false;
+  if (clock && !srv_crt.empty()) {
+    mbedtls_x509_crt crt;
+    mbedtls_x509_crt_init(&crt);
+    if (parse_cert(srv_crt, crt)) {
+      const time_t from = x509_epoch(crt.valid_from), to = x509_epoch(crt.valid_to);
+      due = to - now < kRenewDays * 86400LL || to - from > kMaxServerDays * 86400LL;
+    }
+    mbedtls_x509_crt_free(&crt);
+  }
+  // one issued that could not be stored (nvs_put): kept for this run, not issued anew every hour
+  if (!g_unstored.names.empty() && g_unstored.names == want && !due) {
+    srv_key = g_unstored.key;
+    srv_crt = g_unstored.crt;
+  }
+  const bool named = (srv_crt == g_unstored.crt && !srv_crt.empty()) || names_covered(nvs_get("srv_names"), want);
+  if (srv_key.empty() || srv_crt.empty() || !named || due) {   // none, a name it goes by is new, or it runs out
+    ESP_LOGI(TAG, "Issuing the server certificate for %s%s", want.c_str(),
+             !clock ? " (the clock not set yet: anew once it is)" : due && named ? " (the old one runs out)" : "");
+    const std::string from = clock ? x509_time(now - 86400) : kNotBefore,   // a day back: a client's clock behind
+                      to = clock ? x509_time(now - 86400 + kServerDays * 86400LL) : kNotAfter;
     mbedtls_pk_context key, ca;
     mbedtls_pk_init(&key);
     mbedtls_pk_init(&ca);
     const std::string issuer = nvs_get("ca_dn");   // as the CA certificate has it
     const std::string subject = "CN=" + (names.dns.empty() ? name : names.dns.front()) + ",O=OHpanel";
     const bool ok = !issuer.empty() && (srv_key.empty() ? new_key(srv_key) : true) && parse_key(srv_key, key) &&
-                    parse_key(ca_key, ca) && issue(false, key, ca, subject, issuer, &names, srv_crt);
+                    parse_key(ca_key, ca) && issue(false, key, ca, subject, issuer, &names, srv_crt, from.c_str(), to.c_str());
     mbedtls_pk_free(&key);
     mbedtls_pk_free(&ca);
-    if (!ok || !nvs_put({{"srv_key", srv_key}, {"srv_crt", srv_crt}, {"srv_names", want}}))
+    if (!ok)
       return false;
+    /* Not stored (the NVS full, a page without room for so long a string): https with it all the same, kept in
+       memory -- before, there was no https at all; the next start issues it again. */
+    if (!nvs_put({{"srv_key", srv_key}, {"srv_crt", srv_crt}, {"srv_names", want}})) {
+      ESP_LOGW(TAG, "The server certificate (%u bytes) could not be stored: used until the next start, issued anew "
+                    "then -- fewer or shorter added names make it smaller", static_cast<unsigned>(srv_crt.size()));
+      g_unstored = {want, srv_key, srv_crt};
+    } else {
+      g_unstored = {};
+    }
   }
   chain_pem = srv_crt + ca_crt;   // the server's, then the CA's: a browser that knows the CA needs nothing else
   key_pem = srv_key;
@@ -580,6 +660,7 @@ bool covered(const uint8_t *ip, size_t len) {
 
 bool set_extra_hosts(const std::vector<std::string> &hosts, std::string *error) {
   std::string list;
+  size_t names_bytes = 0;
   for (std::string h : hosts) {
     std::transform(h.begin(), h.end(), h.begin(), [](unsigned char c) { return std::tolower(c); });
     if (std::string am; h.find('/') != std::string::npos) {
@@ -600,6 +681,15 @@ bool set_extra_hosts(const std::vector<std::string> &hosts, std::string *error) 
       return false;
     }
     list += (list.empty() ? "" : ",") + h;
+    names_bytes += 2 * h.size() + 8;   // in the server certificate as itself and as *.name, in the CA's constraints
+  }
+  /* A certificate is written into kPemMax bytes and stored as an NVS string (under 4000): too many or too long names
+     and it could not be made -- no https at all, found only at the next start. Refused here instead. */
+  if (names_bytes > kMaxNamesBytes) {
+    if (error)
+      *error = "too many names for the certificate (" + std::to_string(names_bytes) + " of " +
+               std::to_string(kMaxNamesBytes) + " bytes): fewer or shorter ones";
+    return false;
   }
   std::lock_guard<std::mutex> lock(g_mx);
   if (nvs_get("hosts") == list)
@@ -631,7 +721,7 @@ Info info() {
   i.ca_own = nvs_get("ca_own") == "1";
   const std::string own = blob_get("own_crt");
   i.server_own = !own.empty();
-  describe(i.server_own ? own : nvs_get("srv_crt"), i.server_fingerprint, i.server_valid_to, nullptr, &i.server_names);
+  describe(i.server_own ? own : !g_unstored.crt.empty() ? g_unstored.crt : nvs_get("srv_crt"), i.server_fingerprint, i.server_valid_to, nullptr, &i.server_names);
   return i;
 }
 

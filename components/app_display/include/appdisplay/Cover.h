@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -16,7 +17,8 @@ struct Cover {
     uint16_t x, y, w, h;   // display pixels, from the box's top left corner
     uint16_t colour;       // RGB565
   };
-  int side = 0;   // the box: side x side display pixels
+  int side = 0;          // the box: side x side display pixels (a cover; a picture: its longer side)
+  int w = 0, h = 0;      // the box: w x h display pixels
   std::vector<Rect> rects;
 };
 
@@ -30,8 +32,11 @@ Reveal reveal_of(const std::string &name);   // unknown or empty: Dissolve
    row by row): each pixel `scale` px large, colours in 5 bits per channel
    (neighbours alike become one rectangle), corners rounded with `radius`
    display px (what lies outside is left out: the box's picture shows
-   there). In the order `reveal` draws them. */
+   there). In the order `reveal` draws them. None (an empty Cover) when the
+   memory left cannot hold them: on the panel the picture is refused. */
 Cover cover_rects(const uint8_t *rgb, int size, int scale, int radius, Reveal reveal = Reveal::Center);
+/* The same for a picture of w x h pixels (the image page's: as wide and high as it is, Engine::draw_image). */
+Cover picture_rects(const uint8_t *rgb, int w, int h, int scale, int radius, Reveal reveal = Reveal::Center);
 
 /* A cover's address in an item: an http(s) address, a path on the openHAB
    server ("/...") or the picture itself ("data:image/...;base64,..."). */
@@ -48,8 +53,45 @@ struct Chunks {
   size_t read(size_t at, uint8_t *out, size_t n) const;
 };
 
+/* A picture's bytes, read front to back: from memory, or as they download (CoverLoad.cpp). `at` never goes back --
+   the bytes before it may be gone: none come for such a read --; fewer than `n` only at the end. `out` null: the bytes skipped. */
+class ByteSource {
+ public:
+  virtual ~ByteSource() = default;
+  virtual size_t read(size_t at, uint8_t *out, size_t n) = 0;
+};
+
+/* Chunks as a ByteSource. */
+class ChunkSource : public ByteSource {
+ public:
+  explicit ChunkSource(const Chunks &c) : c_(c) {}
+  size_t read(size_t at, uint8_t *out, size_t n) override {
+    if (out)
+      return c_.read(at, out, n);
+    return at >= c_.size ? 0 : std::min(n, c_.size - at);
+  }
+
+ private:
+  const Chunks &c_;
+};
+
 /* The bytes of a "data:...;base64,..." address; false for anything else. */
 bool data_uri_bytes(const std::string &uri, Chunks &out);
+
+/* The same as it comes, in parts (openHAB's REST answer for an Image item's state is such a text): feed() each
+   part, finish() at the end; false once it is not such a text. The text itself is never held. */
+class DataUriReader {
+ public:
+  bool feed(const char *data, size_t n, Chunks &out);
+  bool finish(Chunks &out);   // the last bytes; false if there were none
+ private:
+  std::string head_;          // "data:image/jpeg;base64"
+  bool in_body_ = false, bad_ = false, done_ = false;
+  uint32_t acc_ = 0;
+  int bits_ = 0;
+  char run_[256];             // decoded bytes handed on in runs
+  size_t in_run_ = 0;
+};
 
 /* What a picture is, from its first bytes: "" a JPEG, else a word for what it is ("a PNG", "a GIF", ...). */
 std::string not_jpeg(const uint8_t *head, size_t n);

@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <ctime>
 #include <map>
+#include <functional>
 #include <string>
 
 namespace appdisplay {
@@ -59,8 +60,12 @@ struct Texts {
   std::string thermostat_target, heating, cooling;
   /* The keypad page's messages: the code sent, not accepted (the state did not follow), a button wanting a code. */
   std::string keypad_sent, keypad_refused, keypad_enter;
-  /* An entity page's feed: while it is asked for, when no answer came, when the list is too long. */
-  std::string feed_loading, feed_no_answer, feed_too_long;
+  /* An entity page's feed: while it is asked for, when no answer came, when the list is too long, when it is no
+     list (broken JSON). */
+  std::string feed_loading, feed_no_answer, feed_too_long, feed_invalid;
+  /* The standard confirmation of a tile ("confirm": true): its question as it switches on, off, sends a command;
+     the two buttons. */
+  std::string confirm_on, confirm_off, confirm_do, confirm_yes, confirm_no;
 };
 
 /* display.screen: how bright the screen is, when it dims, when it is off.
@@ -78,17 +83,20 @@ struct ScreenSettings {
   // of the day (-1: no window), or while the Switch item is ON
   int night_from = -1, night_to = -1;
   std::string night_item;
+  // display.screen.wake: while this item is ON (or OPEN) the screen is on, at night too, as if just touched --
+  // a motion sensor, a doorbell; idle_after counts from when it goes off
+  std::string wake_item;
 };
 
 /* display.screen and display.sound's volumes, resolved; a missing object yields the defaults. */
 ScreenSettings screen_settings(const cJSON *screen, const cJSON *sound = nullptr);
 
-/* display.sound: the tones (sound/Sound.h) of a touch (none by default) and of the notifications' levels (by
+/* display.sound: the tones (sound/Sound.h) of a touch (the soft click by default) and of the notifications' levels (by
    default rising, falling, alarm; "none": none), and the String item a tone set on it plays from; each may name a
    melody of one's own (`melodies`: its name, its RTTTL). Their volumes are in ScreenSettings. The defaults are in
    the web interface too (www/index.html, NOTE_TONES). */
 struct SoundSettings {
-  std::string touch;
+  std::string touch = "click";
   std::string notify[3] = {"rising", "falling", "alarm"};   // info, warning, alert
   std::string play_item;
   std::map<std::string, std::string> melodies;
@@ -196,7 +204,12 @@ struct RuleStyle {
    matches. Days are compared in local time. A threshold "@key" is the
    number `vars` (an object: a group member's metadata) has under that key;
    a rule whose threshold is not there does not match. */
-RuleStyle rule_style(const cJSON *rules, const appoh::ItemState &s, time_t now, const cJSON *vars = nullptr);
+RuleStyle rule_style(const cJSON *rules, const appoh::ItemState &s, time_t now, const cJSON *vars = nullptr,
+                     const std::function<bool(const std::string &, appoh::ItemState &)> &lookup = {});
+/* Whether a rule's condition (below, above, at_most, at_least, equals, within_days; none: always) holds for `s`. A
+   rule with an "item" of its own is tested on that item's state instead (`lookup`; not known: it does not hold). */
+bool rule_matches(const cJSON *rule, const appoh::ItemState &s, time_t now, const cJSON *vars = nullptr,
+                  const std::function<bool(const std::string &, appoh::ItemState &)> &lookup = {});
 
 /* ON/OPEN/PLAY or a positive number. */
 bool is_on(const appoh::ItemState &s);

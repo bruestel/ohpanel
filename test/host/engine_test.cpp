@@ -5,6 +5,7 @@
 
 #include "appdisplay/Engine.h"
 #include "appdisplay/Icons.h"
+#include "appdisplay/OhIcons.h"
 
 #include <cJSON.h>
 
@@ -207,10 +208,13 @@ int main(int argc, char **argv) {
       out = it->second;
     return it != metadata.end();
   };
-  // covers asked for (Callbacks::cover): source, size, scale, radius
-  static std::vector<std::tuple<std::string, int, int, int>> covers;
-  cb.cover = [](const std::string &source, int size, int scale, int radius, Reveal) {
-    covers.push_back({source, size, scale, radius});
+  // covers asked for (Callbacks::cover): source, size, scale, radius; pictures (fit_w > 0): source, fit_w, fit_h, scale
+  static std::vector<std::tuple<std::string, int, int, int>> covers, pictures;
+  cb.cover = [](const std::string &source, int size, int scale, int radius, Reveal, int fit_w, int fit_h) {
+    if (fit_w > 0)
+      pictures.push_back({source, fit_w, fit_h, scale});
+    else
+      covers.push_back({source, size, scale, radius});
   };
   cb.system = [] {
     SystemInfo i;
@@ -396,6 +400,16 @@ int main(int argc, char **argv) {
     set_state("officeSpeakerState", "STOPPED", "String");
     e.on_state("officeSpeakerState");
     CHECK(!e.animating() && rec.has("short1_icon.txt=\"\""));
+    // its page opened: no frame after "page" -- the objects are the next page's then, the display answers 0x1A
+    set_state("officeSpeakerState", "PLAYING", "String");
+    e.on_state("officeSpeakerState");
+    CHECK(e.animating());
+    e.on_message(event("home", "short1", "release"));
+    CHECK(e.current() == "speaker");
+    rec.out.clear();
+    e.animate(5000);
+    e.animate(5400);
+    CHECK(!rec.has_prefix("short1_icon"));
     e.set_config(read("test/host/data/office.json"));
     e.on_message(loaded("home"));
   }
@@ -595,6 +609,137 @@ int main(int argc, char **argv) {
     e.idle(1149000 + 999000);
     CHECK(e.current() == "guest-wifi");
     e.on_message(event("qr", "close", "release"));
+    e.on_message(loaded("home"));
+  }
+
+  {  // the image page: a picture under the title as large as fits (its shape kept), on the QR page's design
+    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *pages = cJSON_GetObjectItem(doc, "pages");
+    cJSON_AddItemToArray(pages, cJSON_Parse(R"({"id":"cam","type":"image","title":"Driveway","url":"http://cam/x.jpg"})"));
+    cJSON_AddItemToArray(pages, cJSON_Parse(R"({"id":"pic","type":"image","title":"Door","item":"CamPic","pixel":2})"));
+    cJSON_ReplaceItemInObject(doc, "swipe", cJSON_Parse(R"(["home", "cam", "pic"])"));
+    cJSON *display = cJSON_GetObjectItem(doc, "display");
+    if (!display)
+      display = cJSON_AddObjectToObject(doc, "display");
+    cJSON_DeleteItemFromObject(display, "home_after");
+    cJSON_AddNumberToObject(display, "home_after", 0);   // the test's clock jumps: no way back home meanwhile
+    char *text = cJSON_PrintUnformatted(doc);
+    e.set_config(text);
+    cJSON_free(text);
+    cJSON_Delete(doc);
+    e.on_message(loaded("home"));
+    e.on_message(event("home", "swipe", "left"));
+    CHECK(e.current() == "cam");
+    pictures.clear();
+    rec.out.clear();
+    e.on_message(loaded("qr"));
+    CHECK(rec.has("title.txt=\"Driveway\""));
+    // a fixed address: fetched again every 10 s (its key counts on); the area under the title, 3 px a pixel
+    CHECK(pictures.size() == 1);
+    if (!pictures.empty()) {
+      const auto &[source, w, h, scale] = pictures.back();
+      CHECK(source == "http://cam/x.jpg#ohpanel:img0" && scale == 3 && w == (450 - 20) / 3 && h == (320 - 40 - 32) / 3);
+    }
+    std::vector<uint8_t> px(16 * 9 * 3, 200);
+    rec.out.clear();
+    e.on_cover("http://cam/x.jpg#ohpanel:img0", std::make_shared<Cover>(picture_rects(px.data(), 16, 9, 3, 8)));
+    int64_t t = 5000000;
+    for (int i = 0; i < 40 && e.pending(); i++)
+      e.idle(t += 50);
+    CHECK(!e.pending());
+    // 48 x 27 px, centred in the area (10..440 x 40..288)
+    CHECK(rec.has_prefix("fill ") && !rec.has_prefix("page "));
+    CHECK(rec.with_prefix("fill ").rfind("fill 20", 0) == 0);   // x from 201 on
+    // its time come: fetched again, drawn over the one shown (the page not loaded anew)
+    pictures.clear();
+    e.idle(t += 10001);
+    CHECK(pictures.size() == 1 && std::get<0>(pictures.back()) == "http://cam/x.jpg#ohpanel:img1");
+    rec.out.clear();
+    e.on_cover("http://cam/x.jpg#ohpanel:img1", std::make_shared<Cover>(picture_rects(px.data(), 16, 9, 3, 8)));
+    for (int i = 0; i < 40 && e.pending(); i++)
+      e.idle(t += 50);
+    CHECK(rec.has_prefix("fill ") && !rec.has_prefix("page "));
+    // one of another shape: the page anew first (what the old one covered would stay)
+    pictures.clear();
+    e.idle(t += 10001);
+    rec.out.clear();
+    std::vector<uint8_t> tall(9 * 16 * 3, 90);
+    e.on_cover("http://cam/x.jpg#ohpanel:img2", std::make_shared<Cover>(picture_rects(tall.data(), 9, 16, 3, 8)));
+    for (int i = 0; i < 5 && !rec.has_prefix("page "); i++)
+      e.idle(t += 50);
+    CHECK(rec.has_prefix("page "));
+    rec.out.clear();
+    e.on_message(loaded("qr"));
+    for (int i = 0; i < 40 && e.pending(); i++)
+      e.idle(t += 50);
+    CHECK(rec.has_prefix("fill "));
+    // left, and shown again after its time: a new picture asked at once, the old one not drawn first (GitHub #10)
+    e.on_message(event("qr", "swipe", "right"));
+    CHECK(e.current() == "home");
+    e.on_message(loaded("home"));
+    e.idle(t += 20000);
+    pictures.clear();
+    e.on_message(event("home", "swipe", "left"));
+    CHECK(e.current() == "cam");
+    rec.out.clear();
+    e.on_message(loaded("qr"));
+    for (int i = 0; i < 10; i++)
+      e.idle(t += 50);
+    CHECK(pictures.size() == 1 && std::get<0>(pictures.back()) == "http://cam/x.jpg#ohpanel:img3" &&
+          !rec.has_prefix("fill "));
+    // an Image item: its address from the stream (appoh::rest_state_path), fetched only when it changes
+    set_state("CamPic", "/rest/items/CamPic/state?v=0000000000000001", "Raw");
+    e.on_message(event("qr", "swipe", "left"));
+    CHECK(e.current() == "pic");
+    pictures.clear();
+    rec.out.clear();
+    e.on_message(loaded("qr"));
+    CHECK(rec.has("title.txt=\"Door\""));
+    CHECK(pictures.size() == 1 && std::get<0>(pictures.back()) == "/rest/items/CamPic/state?v=0000000000000001#ohpanel:img" &&
+          std::get<3>(pictures.back()) == 2);
+    // a new picture while one is being drawn: the old one goes on until the new one has come, then the new one
+    // over it (the same shape: the page not anew), the rest of the old one left out; one between them is never drawn
+    {
+      std::vector<uint8_t> a(40 * 40 * 3), b(40 * 40 * 3, 30);
+      for (size_t i = 0; i < a.size(); i++)
+        a[i] = static_cast<uint8_t>(i * 37);   // a noisy one: many rectangles, many parts to draw
+      e.on_cover("/rest/items/CamPic/state?v=0000000000000001#ohpanel:img", std::make_shared<Cover>(picture_rects(a.data(), 40, 40, 2, 8)));
+      e.idle(t += 50);
+      e.idle(t += 50);
+      CHECK(e.pending());   // still drawing
+      set_state("CamPic", "/rest/items/CamPic/state?v=00000000000000aa", "Raw");
+      e.on_state("CamPic");
+      set_state("CamPic", "/rest/items/CamPic/state?v=00000000000000bb", "Raw");
+      e.on_state("CamPic");
+      CHECK(std::get<0>(pictures.back()) == "/rest/items/CamPic/state?v=00000000000000bb#ohpanel:img");
+      rec.out.clear();
+      e.idle(t += 50);
+      CHECK(rec.has_prefix("fill "));   // the old one goes on meanwhile
+      e.on_cover("/rest/items/CamPic/state?v=00000000000000aa#ohpanel:img", std::make_shared<Cover>(picture_rects(b.data(), 40, 40, 2, 8)));
+      e.idle(t += 50);
+      e.on_cover("/rest/items/CamPic/state?v=00000000000000bb#ohpanel:img", std::make_shared<Cover>(picture_rects(b.data(), 40, 40, 2, 8)));
+      rec.out.clear();
+      for (int i = 0; i < 400 && e.pending(); i++)
+        e.idle(t += 50);
+      CHECK(!e.pending() && !rec.has_prefix("page "));
+      // the new one only: its colour (30, 30, 30 -> RGB565), none of the old one's after it came
+      bool only_new = true;
+      for (const std::string &l : rec.out)
+        if (l.rfind("fill ", 0) == 0 && l.substr(l.rfind(',') + 1) != std::to_string((30 >> 3) << 11 | ((30 >> 3) << 1 | (30 >> 3) >> 4) << 5 | (30 >> 3)))
+          only_new = false;
+      CHECK(only_new && rec.has_prefix("fill "));
+    }
+    pictures.clear();
+    set_state("CamPic", "/rest/items/CamPic/state?v=0000000000000001", "Raw");
+    e.on_state("CamPic");
+    CHECK(pictures.size() == 1 && std::get<0>(pictures.back()) == "/rest/items/CamPic/state?v=0000000000000001#ohpanel:img");
+    e.on_cover("/rest/items/CamPic/state?v=0000000000000001#ohpanel:img", nullptr);   // it could not be fetched
+    e.idle(t += 60000);
+    CHECK(pictures.size() == 1);   // no refresh: not again by itself
+    set_state("CamPic", "/rest/items/CamPic/state?v=0000000000000002", "Raw");
+    e.on_state("CamPic");
+    CHECK(pictures.size() == 2 && std::get<0>(pictures.back()) == "/rest/items/CamPic/state?v=0000000000000002#ohpanel:img");
+    e.set_config(read("test/host/data/office.json"));
     e.on_message(loaded("home"));
   }
 
@@ -1013,8 +1158,7 @@ int main(int argc, char **argv) {
     members["gPlantsIndoor"][0].metadata["plant"].config["badge"] = "F";
     rec.out.clear();
     e.on_options("gPlantsIndoor");
-    CHECK(rec.has("row2_icon.txt=\"" + icon_glyph("ohpanel-badge-start") + icon_glyph("ohpanel-badge-f") +
-                  icon_glyph("ohpanel-badge-end") + "\""));
+    CHECK(rec.has("vis row2_icon,0") && rec.has_prefix("row2_badge.txt=\"" + icon_glyph("ohpanel-badge-start")));
     if (g_failures) rec.dump();
   }
   {  // the weather page: home's weather icon opens its first day; the days are sheets, swiped left and right
@@ -2281,6 +2425,41 @@ int main(int argc, char **argv) {
     e.idle(t += 30000);
     CHECK(!e.asleep() && e.brightness() == 60);
 
+    // display.screen.wake: the item ON (a motion sensor) wakes the screen and holds it on, at night too, as bright as
+    // in use; idle_after counts from when it goes OFF
+    set_state("Hall_Motion", "OFF", "OnOff");
+    set_state("Panel_Night", "ON", "OnOff");
+    e.set_config(with_screen(R"({"idle_after": 30, "night": {"item": "Panel_Night"}, "wake": {"item": "Hall_Motion"}})"));
+    e.on_message(event("home", "swipe", "none"));
+    e.idle(t += 100);
+    e.idle(t += 30000);
+    CHECK(e.asleep());
+    e.on_message(loaded("blank"));
+    rec.out.clear();
+    set_state("Hall_Motion", "ON", "OnOff");
+    e.on_state("Hall_Motion");
+    e.idle(t += 100);
+    CHECK(!e.asleep() && e.brightness() == 85 && rec.has(page_cmd("home")));
+    e.on_message(loaded("home"));
+    e.idle(t += 600000);
+    CHECK(!e.asleep() && e.brightness() == 85);        // ten minutes of motion: on all the while
+    set_state("Hall_Motion", "OFF", "OnOff");
+    e.on_state("Hall_Motion");
+    e.idle(t += 100);
+    e.idle(t += 29000);
+    CHECK(!e.asleep());                                // counted from the OFF
+    e.idle(t += 1500);
+    CHECK(e.asleep());
+    e.on_message(loaded("blank"));
+    set_state("Panel_Night", "OFF", "OnOff");
+    set_state("Hall_Motion", "OPEN", "OpenClosed");    // a contact's OPEN wakes it as well
+    e.idle(t += 100);
+    CHECK(!e.asleep());
+    e.on_message(loaded("home"));
+    set_state("Hall_Motion", "CLOSED", "OpenClosed");
+    e.idle(t += 100);
+    e.set_config(with_screen(R"({"idle_after": 30})"));
+
     // display.notifications.wake_and_keep_on: a warning wakes nothing, an alert wakes the screen and keeps it on
     // until its card is closed
     {
@@ -3523,19 +3702,19 @@ int main(int argc, char **argv) {
     f.idle(t += 1500);
     CHECK(sent.size() == 1 && sent.back().second == "refresh");
     CHECK(!r.has("row1_wide.txt=\"Loading...\""));
-    // no answer within 15 s: said above the list
+    // no answer within 15 s: said alone, the list before it gone (departures that look current would mislead)
     r.out.clear();
     f.idle(t += 14000);
     CHECK(r.out.empty());
     f.idle(t += 1500);
-    CHECK(r.has("row1_wide.txt=\"No answer from openHAB\"") && r.has("row2_longtext.txt=\"12 Main station\""));
+    CHECK(r.has("row1_wide.txt=\"No answer from openHAB\"") && !r.has("row2_longtext.txt=\"12 Main station\"") &&
+          r.has("vis row2_icon,0"));
     // the answer after all: the note goes
     set_state("Bus_Departures", R"({"rows": [{"label": "12 Main station", "value": "1 min"}], "note": "Line 34 cancelled"})",
               "String");
     r.out.clear();
     f.on_state("Bus_Departures");
-    CHECK(r.has("row1_wide.txt=\"Line 34 cancelled\"") && r.has("row2_shortval.txt=\"1 min\"") &&
-          r.has("vis row3_icon,0"));
+    CHECK(r.has("row1_wide.txt=\"Line 34 cancelled\"") && r.has("row2_shortval.txt=\"1 min\""));
     CHECK(!r.has_prefix("title."));   // no title of its own: the page's stays
     // a title of its own: in place of the page's, kept while the list is asked for anew, the page's again without
     set_state("Bus_Departures",
@@ -3549,23 +3728,31 @@ int main(int argc, char **argv) {
     set_state("Bus_Departures", "refresh", "String");
     r.out.clear();
     f.on_state("Bus_Departures");
-    f.idle(t += 16000);   // no answer: said above the list, the title stays
-    CHECK(r.has("row1_wide.txt=\"No answer from openHAB\"") && !r.has_prefix("title."));
+    CHECK(!r.has_prefix("title."));   // asked anew: the title stays with the list
+    f.idle(t += 16000);   // no answer: said alone, the page's title (the list's went with it)
+    CHECK(r.has("row1_wide.txt=\"No answer from openHAB\"") && r.has("title.txt=\"Departures\""));
     set_state("Bus_Departures", R"({"rows": [{"label": "12 Main station", "value": "1 min"}], "note": "Line 34 cancelled"})",
               "String");
     r.out.clear();
     f.on_state("Bus_Departures");
-    CHECK(r.has("title.txt=\"Departures\""));
+    CHECK(r.has("row1_wide.txt=\"Line 34 cancelled\""));
     // a text instead of a list: shown as it is
     set_state("Bus_Departures", "No connection to the transit API", "String");
     r.out.clear();
     f.on_state("Bus_Departures");
     CHECK(r.has("row1_wide.txt=\"No connection to the transit API\"") && r.has("vis row2_icon,0"));
-    // broken JSON: shown as text too, and too long a list is refused
-    set_state("Bus_Departures", R"([{"label": "12", )", "String");
+    // broken JSON, or JSON that is no list of rows: said so (where it broke in the log), not shown as text; too
+    // long a list is refused
+    set_state("Bus_Departures", "[\n  {\"label\": \"12\", }\n]", "String");
     r.out.clear();
     f.on_state("Bus_Departures");
-    CHECK(r.has("row1_wide.txt=\"[{\\\"label\\\": \\\"12\\\", \"") || r.has_prefix("row1_wide.txt=\"[{"));
+    CHECK(r.has("row1_wide.txt=\"Invalid list (JSON)\"") && !r.has_prefix("row1_wide.txt=\"["));
+    set_state("Bus_Departures", R"({"title": "Departures 14:02", "rows": [{"label": "12", "value": "1 min"}]})", "String");
+    f.on_state("Bus_Departures");
+    set_state("Bus_Departures", R"({"title": "Departures 14:02", "row": []})", "String");
+    r.out.clear();
+    f.on_state("Bus_Departures");
+    CHECK(r.has("title.txt=\"Departures\"") && r.has("vis row1_wide,1") && r.has("vis row1_longtext,0"));
     std::string big = "[";
     for (int k = 0; k < 200; k++)
       big += std::string(k ? "," : "") + R"({"label": "Line )" + std::to_string(k) + R"(", "value": "in some minutes"})";
@@ -3744,14 +3931,41 @@ int main(int argc, char **argv) {
     r.out.clear();
     b.on_message(loaded("entities_rows"));
     CHECK(b.current() == "fixed");
-    CHECK(r.has("row1_icon.txt=\"" + badge("5") + "\"") && r.has("row1_icon.pco=65472"));   // in the row's colour
-    CHECK(r.has(std::string("row2_icon.txt=\"") + icon_glyph("alert") + "\""));       // a rule's icon first
+    // in a field of its own (a design since 0.27.0), in the row's colour, the icon hidden
+    CHECK(r.has("row1_badge.txt=\"" + badge("5") + "\"") && r.has("row1_badge.pco=65472") && r.has("vis row1_icon,0"));
+    CHECK(r.has(std::string("row2_icon.txt=\"") + icon_glyph("alert") + "\"") && r.has("vis row2_badge,0"));   // a rule's icon first
     b.on_message(event("entities_rows", "swipe", "left"));
     r.out.clear();
     b.on_message(loaded("entities_cards"));
     CHECK(b.current() == "feed");
-    CHECK(r.has("card1_icon.txt=\"" + badge("s12") + "\""));                           // capitals as their pieces
-    CHECK(r.has("card2_icon.txt=\"" + badge("re5") + "\""));                           // "re-5 x": three, the rest out
+    // capitals as their pieces; "re-5 x": three, the rest out -- each filled out to the widest of the page (the
+    // manifest's widths of the badge font): as wide as each other, the characters in the middle
+    const auto sent = [&r](const std::string &obj) {
+      for (const std::string &l : r.out)
+        if (l.rfind(obj + ".txt=\"", 0) == 0)
+          return l.substr(obj.size() + 6, l.size() - obj.size() - 7);
+      return std::string();
+    };
+    cJSON *man = cJSON_Parse(read("boards/nspanel/nextion/display-manifest-eu.json").c_str());
+    const cJSON *widths = cJSON_GetObjectItem(cJSON_GetObjectItem(man, "badges"), "13");
+    const auto px = [widths](std::string text) {   // the pieces back by their glyphs, their widths added
+      int w = 0;
+      for (const cJSON *p = widths ? widths->child : nullptr; p; p = p->next) {
+        const std::string g = icon_glyph((std::string("ohpanel-badge-") + p->string).c_str());
+        for (size_t at; (at = text.find(g)) != std::string::npos;) {
+          text.erase(at, g.size());
+          w += p->valueint;
+        }
+      }
+      return text.empty() ? w : -1;
+    };
+    const std::string s12 = sent("card1_badge"), re5 = sent("card2_badge");
+    CHECK(!s12.empty() && px(s12) > 0 && px(s12) == px(re5));
+    CHECK(s12.find(icon_glyph("ohpanel-badge-s") + icon_glyph("ohpanel-badge-1") + icon_glyph("ohpanel-badge-2")) !=
+          std::string::npos);
+    CHECK(re5.find(icon_glyph("ohpanel-badge-r") + icon_glyph("ohpanel-badge-e") + icon_glyph("ohpanel-badge-5")) !=
+          std::string::npos);
+    cJSON_Delete(man);
     CHECK(r.has(std::string("card3_icon.txt=\"") + icon_glyph("tram") + "\""));       // no badge: the icon
     if (g_failures) r.dump();
   }
@@ -3829,6 +4043,420 @@ int main(int argc, char **argv) {
     h.hardware_button(0);
     h.idle(t += 100);
     CHECK(!h.asleep() && h.current() == "lights" && r.has(page_cmd("buttons")) && switched.empty());
+    if (g_failures) r.dump();
+  }
+
+  {  // home in its clock style (home.style "clock"): the design's page home_clock -- the clock in its own field and font,
+     // the weather as an icon with the temperature in one field, the shortcuts in a row, centred; its events as home's
+    Recorder r;
+    Engine c(r, cb);
+    c.release_wait(0);
+    CHECK(c.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
+                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
+    set_state("Clk_Outdoor", "8.4 °C", "Number:Temperature");
+    set_state("Clk_Weather", "03d", "String");
+    c.set_config(R"({"version": 1, "display": {"time_format": "%I:%M %p"},
+      "home": {"style": "clock", "outdoor_temperature": {"item": "Clk_Outdoor"},
+               "weather_icon": {"item": "Clk_Weather", "codes": "openweathermap"},
+               "values": [{"item": "Clk_Outdoor", "icon": "thermometer"}],
+               "shortcuts": [{"icon": "lightbulb", "open": "a"}, null, {"icon": "bus", "open": "b"},
+                             {"icon": "music", "open": "a"}]},
+      "pages": [{"id": "a", "type": "entities", "title": "A", "rows": [{"item": "A1"}]},
+                {"id": "b", "type": "entities", "title": "B", "rows": [{"item": "B1"}]}]})");
+    int64_t t = 1000;
+    c.idle(t);
+    c.tick(1794830000);
+    c.start();
+    c.idle(t += 5000);
+    CHECK(r.has(page_cmd("home_clock")));
+    r.out.clear();
+    c.on_message(loaded("home_clock"));
+    CHECK(c.current() == "home");
+    /* the large clock with AM/PM drawn by the firmware, its fields hidden: the time in the clock's font, AM/PM in
+       font 2 after it -- once the page's refresh is on again (the next idle) */
+    CHECK(r.has("vis clock,0") && r.has("vis ampm,0") && !r.has_prefix("clock.txt=\""));
+    c.idle(t += 10);
+    const auto drawn = [&](const char *font, bool meridiem) {
+      for (const auto &x : r.out)
+        if (x.rfind("xstr ", 0) == 0 && x.find(font) != std::string::npos &&
+            (!meridiem || x.find("\"AM\"") != std::string::npos || x.find("\"PM\"") != std::string::npos))
+          return true;
+      return false;
+    };
+    CHECK(drawn(",11,", false) && drawn(",2,", true));
+    CHECK(r.has("outdoor.txt=\"8°\"") || r.has("outdoor.txt=\"8,4°\"") || r.has_prefix("outdoor.txt=\"8"));
+    CHECK(r.has(std::string("weather_icon.txt=\"") + icon_glyph("weather-cloudy") + "\""));
+    CHECK(!r.has_prefix("row1") && !r.has_prefix("info1") && !r.has_prefix("short"));   // not on this page
+    // three shortcuts at every second of the 13 places, centred: 5, 7, 9; the others hidden with their touch areas
+    CHECK(r.has(std::string("slot5_icon.txt=\"") + icon_glyph("lightbulb") + "\""));
+    CHECK(r.has(std::string("slot7_icon.txt=\"") + icon_glyph("bus") + "\""));
+    CHECK(r.has(std::string("slot9_icon.txt=\"") + icon_glyph("music") + "\""));
+    CHECK(r.has("vis slot6_hs,0") && r.has("vis slot4_icon,0") && r.has("vis slot7_hs,1"));
+    c.on_message(event("home_clock", "slot7", "release"));
+    c.idle(t += 10);
+    CHECK(c.current() == "b");
+    c.on_message(loaded("entities"));
+    c.on_message(event("entities", "close", "release"));
+    c.idle(t += 10);
+    CHECK(r.has(page_cmd("home_clock")));
+    // back to the normal style: home's page again
+    r.out.clear();
+    c.set_config(R"({"version": 1, "home": {}})");
+    c.idle(t += 10);
+    CHECK(r.has(page_cmd("home")));
+    if (g_failures) r.dump();
+  }
+
+  {  // openHAB's icons (an item's category) as the panel's, by the item's state (OhIcons.cpp)
+    const auto st = [](const char *state, const char *type, double numeric = 0, bool has = false) {
+      appoh::ItemState s;
+      s.state = state;
+      s.type = type;
+      s.numeric = numeric;
+      s.has_numeric = has;
+      return s;
+    };
+    const auto open = st("OPEN", "OpenClosed"), closed = st("CLOSED", "OpenClosed"), on = st("ON", "OnOff");
+    const auto dim0 = st("0", "Percent", 0, true), dim55 = st("55", "Percent", 55, true), bat45 = st("45", "Decimal", 45, true);
+    const auto shut70 = st("70", "Percent", 70, true), undef = st("NULL", "UnDef"), wash = st("2", "Decimal", 2, true);
+    CHECK(oh_icon("door", &open) == "door-open" && oh_icon("door", &closed) == "door-closed");
+    CHECK(oh_icon("Door", nullptr) == "door" && oh_icon("door", &undef) == "door");   // no state: the plain one
+    CHECK(oh_icon("oh:classic:light", &dim0) == "lightbulb-outline" && oh_icon("light", &dim55) == "lightbulb-on");
+    CHECK(oh_icon("light", &on) == "lightbulb-on");
+    CHECK(oh_icon("battery", &bat45) == "battery-40");                 // the largest step not above it
+    CHECK(oh_icon("rollershutter", &shut70) == "window-shutter");
+    CHECK(oh_icon("washingmachine_2", &wash) == "washing-machine");
+    CHECK(oh_icon("iconify:mdi:fan-off", nullptr) == "fan-off");       // an MDI icon as it is
+    CHECK(oh_icon("baby_3", nullptr) == "baby-face-outline");          // baby_1 .. _6: one for all
+    CHECK(oh_icon("nosuchicon", &on).empty() && oh_icon("", nullptr).empty());
+    // only steps: a switch ON the top one, OFF the bottom one (an armed alarm is not shown disarmed)
+    const auto off = st("OFF", "OnOff");
+    CHECK(oh_icon("shield", &on) == "shield-check" && oh_icon("shield", &off) == "shield-off-outline");
+    CHECK(oh_icon("dryer", &on) == "tumble-dryer" && oh_icon("batterylevel", &bat45) == "battery-40");   // an alias
+    // a colour's brightness as its number
+    const auto hsb_off = st("120,100,0", "HSB", 0, true);
+    CHECK(oh_icon("light", &hsb_off) == "lightbulb-outline");
+    // "_": only openHAB's families (baby_1 ..); an unknown name stays unknown (the page's icon)
+    CHECK(oh_icon("garden_light", nullptr).empty() && !oh_icon("parents_2_3", nullptr).empty());
+    // MDI: openHAB 4's short form too, only icons the font has
+    CHECK(oh_icon("if:mdi:door-open", nullptr) == "door-open" && oh_icon("iconify:mdi:no-such-icon-x", nullptr).empty());
+
+    // a group's members: their metadata's icon, else their icon in openHAB (by state), else the page's; a fixed row
+    // "icon": "openhab" takes its item's category
+    Callbacks cbo = cb;
+    cbo.members = [](const std::string &group, std::vector<appoh::Member> &out, bool) {
+      if (group != "gOhDoors")
+        return false;
+      appoh::Member a{"Oh_Front", "Front", {}, "Contact", "frontdoor"};
+      appoh::Member b{"Oh_Garage", "Garage", {}, "Contact", "garagedoor"};
+      appoh::Member c{"Oh_Odd", "Odd", {}, "Contact", "myownicon"};
+      appoh::Member d{"Oh_Meta", "Meta", {{"ohpanel", {"", {{"icon", "star"}}}}}, "Contact", "door"};
+      out = {a, b, c, d};
+      return true;
+    };
+    static bool lamp_known = false;   // the lamp's category: fetched (on_options) after the page first shows
+    cbo.category = [](const std::string &item, std::string &out) {
+      if (item != "Oh_Lamp" || !lamp_known)
+        return false;
+      out = "light";
+      return true;
+    };
+    Recorder r;
+    Engine o(r, cbo);
+    o.release_wait(0);
+    CHECK(o.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
+                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
+    set_state("Oh_Front", "OPEN", "OpenClosed");
+    set_state("Oh_Garage", "CLOSED", "OpenClosed");
+    set_state("Oh_Meta", "CLOSED", "OpenClosed");
+    set_state("Oh_Odd", "CLOSED", "OpenClosed");
+    set_state("Oh_Lamp", "ON", "OnOff");
+    o.set_config(R"({"version": 1, "swipe": ["doors", "fixed"], "pages": [
+      {"id": "doors", "type": "entities", "title": "Doors", "group": "gOhDoors", "metadata": "ohpanel", "icon": "lock"},
+      {"id": "fixed", "type": "entities", "title": "Fixed", "rows": [{"item": "Oh_Lamp", "icon": "openhab"}]}]})");
+    int64_t t = 1000;
+    o.idle(t);
+    o.start();
+    o.idle(t += 5000);
+    r.out.clear();
+    o.on_message(loaded("entities"));
+    CHECK(o.current() == "doors");
+    // the members as the group lists them (openHAB's sorted by label): Front, Garage, Odd, Meta
+    CHECK(r.has(std::string("row1_icon.txt=\"") + icon_glyph("door-open") + "\""));   // frontdoor, open
+    CHECK(r.has(std::string("row2_icon.txt=\"") + icon_glyph("garage") + "\""));      // garagedoor, closed
+    CHECK(r.has(std::string("row3_icon.txt=\"") + icon_glyph("lock") + "\""));        // not in the table: the page's
+    CHECK(r.has(std::string("row4_icon.txt=\"") + icon_glyph("star") + "\""));        // its metadata's first
+    set_state("Oh_Front", "CLOSED", "OpenClosed");
+    r.out.clear();
+    o.on_state("Oh_Front");
+    CHECK(r.has(std::string("row1_icon.txt=\"") + icon_glyph("door-closed") + "\""));   // dynamic, as openHAB's
+    o.on_message(event("entities", "swipe", "left"));
+    r.out.clear();
+    o.on_message(loaded("entities"));
+    CHECK(o.current() == "fixed" && !r.has(std::string("row1_icon.txt=\"") + icon_glyph("lightbulb-on") + "\""));
+    lamp_known = true;
+    r.out.clear();
+    o.on_options("Oh_Lamp");   // it has come: the page drawn anew
+    o.on_message(loaded("entities"));
+    CHECK(r.has(std::string("row1_icon.txt=\"") + icon_glyph("lightbulb-on") + "\""));
+    if (g_failures) r.dump();
+  }
+
+  {  // another item's state (forum #161): "visible" shows a shortcut, a status icon, a tile only while that item is on
+     // (or its condition holds), a rule with an "item" of its own colours by that item's state; a change of it draws
+     // anew
+    Recorder r;
+    Engine v(r, cb);
+    v.release_wait(0);
+    CHECK(v.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
+                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
+    set_state("Vis_Burner", "OFF", "OnOff");
+    set_state("Vis_Mode", "ON", "OnOff");
+    v.set_config(R"({"version": 1, "swipe": ["home", "tiles"],
+      "home": {"shortcuts": [{"icon": "fire", "visible": {"item": "Vis_Burner"}},
+                             {"icon": "water", "item": "Vis_Mode", "show": "always",
+                              "value_style": [{"item": "Vis_Burner", "equals": "OFF", "color": "#808080"}]}]},
+      "pages": [{"id": "tiles", "type": "buttons", "title": "Tiles", "buttons": [
+        {"label": "Heat", "icon": "fire", "item": "Vis_Mode", "visible": {"item": "Vis_Burner", "equals": "ON"}}]}]})");
+    int64_t t = 1000;
+    v.idle(t);
+    v.start();
+    v.idle(t += 5000);
+    r.out.clear();
+    v.on_message(loaded("home"));
+    CHECK(r.has("short1_icon.txt=\"\""));                                   // the burner off: hidden
+    CHECK(r.has("short2_icon.pco=33808"));                                    // the rule by the burner's state: grey
+    set_state("Vis_Burner", "ON", "OnOff");
+    r.out.clear();
+    v.on_state("Vis_Burner");
+    CHECK(r.has(std::string("short1_icon.txt=\"") + icon_glyph("fire") + "\""));   // on: shown
+    CHECK(!r.has("short2_icon.pco=33808"));                                         // the rule no longer
+    // a tile: an empty place while hidden, the page drawn anew as it shows
+    set_state("Vis_Burner", "OFF", "OnOff");
+    v.on_state("Vis_Burner");
+    v.on_message(event("home", "swipe", "left"));
+    r.out.clear();
+    v.on_message(loaded("buttons"));
+    CHECK(v.current() == "tiles" && r.has("vis tile1_hs,0"));
+    set_state("Vis_Burner", "ON", "OnOff");
+    r.out.clear();
+    v.on_state("Vis_Burner");
+    CHECK(r.has("vis tile1_hs,1"));
+    if (g_failures) r.dump();
+  }
+
+  {  // a tile's confirmation: the question over its page (the QR page's design), "Yes" switches, "Cancel", the close
+     // cross and the timeout do not; a question of its own ("confirm": {...}), {label} and {to} in its texts
+    Callbacks cb7 = cb;
+    std::vector<std::pair<std::string, std::string>> sent;
+    cb7.command = [&](const std::string &item, const std::string &cmd) { sent.push_back({item, cmd}); };
+    Recorder r;
+    Engine c(r, cb7);
+    c.release_wait(0);
+    CHECK(c.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
+                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
+    set_state("Garage_Door", "OFF", "OnOff");
+    set_state("Hall_Lamp", "OFF", "OnOff");
+    c.set_config(R"({"version": 1, "swipe": ["tiles"], "pages": [
+      {"id": "tiles", "type": "buttons", "title": "Tiles", "buttons": [
+        {"label": "Hall", "icon": "lightbulb", "item": "Hall_Lamp", "confirm": true},
+        {"label": "Garage", "icon": "garage", "item": "Garage_Door", "confirm": {"title": "{label}",
+         "text": "Switch the garage {to}?", "icon": "garage-open", "yes": {"label": "Do it", "color": "red"},
+         "timeout": 10}},
+        {"label": "Plain", "icon": "lightbulb", "item": "Plain_Lamp"}]}]})");
+    PanelStatus up;
+    up.openhab = true;
+    c.set_status(up);
+    int64_t t = 1000;
+    c.idle(t);
+    c.start();
+    c.idle(t += 5000);
+    c.on_message(loaded("buttons"));
+    CHECK(c.current() == "tiles");
+    const auto point = [&](int x, int y) {
+      nextion::Message m;
+      m.kind = nextion::Message::Kind::Point;
+      m.x = x;
+      m.y = y;
+      m.press = true;
+      c.on_message(m);
+      m.press = false;
+      c.on_message(m);
+    };
+    // without "confirm": at once
+    c.on_message(event("buttons", "tile3", "release"));
+    c.idle(t += 10);
+    CHECK(sent.size() == 1 && sent.back().first == "Plain_Lamp");
+    // the standard question: the tile's label, "Switch on?", Yes / Cancel
+    sent.clear();
+    r.out.clear();
+    c.on_message(event("buttons", "tile1", "release"));
+    c.idle(t += 10);
+    CHECK(sent.empty() && r.has(page_cmd("qr")) && c.current() == "tiles");
+    r.out.clear();
+    c.on_message(loaded("qr"));
+    CHECK(r.has("title.txt=\"Hall\"") && r.has_prefix("xstr ") && r.has("sendxy=1") && r.has("tsw 255,0"));
+    bool asked = false, yes = false, no = false;
+    for (const std::string &l : r.out) {
+      asked = asked || l.find("\"Switch on?\"") != std::string::npos;
+      yes = yes || l.find("\"Yes\"") != std::string::npos;
+      no = no || l.find("\"Cancel\"") != std::string::npos;
+    }
+    CHECK(asked && yes && no);
+    point(10, 10);   // beside the buttons: nothing
+    CHECK(sent.empty() && !r.has("sendxy=0"));
+    // Cancel (left of the middle, at the bottom): nothing sent, the tiles again
+    r.out.clear();
+    point(450 / 2 - 60, 320 - 16 - 26);
+    CHECK(sent.empty() && r.has("sendxy=0") && r.has(page_cmd("buttons")));
+    c.on_message(loaded("buttons"));
+    // asked again, Yes (right of the middle): sent
+    c.on_message(event("buttons", "tile1", "release"));
+    c.idle(t += 10);
+    c.on_message(loaded("qr"));
+    point(450 / 2 + 60, 320 - 16 - 26);
+    CHECK(sent.size() == 1 && sent.back() == std::make_pair(std::string("Hall_Lamp"), std::string("ON")));
+    c.on_message(loaded("buttons"));
+    // a question of its own: its texts with {label} and {to}, its button's label
+    sent.clear();
+    r.out.clear();
+    c.on_message(event("buttons", "tile2", "release"));
+    c.idle(t += 10);
+    c.on_message(loaded("qr"));
+    bool own_text = false, own_yes = false;
+    for (const std::string &l : r.out) {
+      own_text = own_text || l.find("\"Switch the garage On?\"") != std::string::npos;
+      own_yes = own_yes || l.find("\"Do it\"") != std::string::npos;
+    }
+    CHECK(r.has("title.txt=\"Garage\"") && own_text && own_yes);
+    // no answer within its 10 s: let go
+    c.idle(t += 9000);
+    CHECK(sent.empty() && c.current() == "tiles");
+    r.out.clear();
+    c.idle(t += 1500);
+    CHECK(sent.empty() && r.has(page_cmd("buttons")));
+    c.on_message(loaded("buttons"));
+    // the close cross (top right)
+    c.on_message(event("buttons", "tile2", "release"));
+    c.idle(t += 10);
+    c.on_message(loaded("qr"));
+    r.out.clear();
+    point(440, 10);
+    CHECK(sent.empty() && r.has(page_cmd("buttons")));
+    if (g_failures) r.dump();
+  }
+
+  {  // the media page's stop item: while something plays the play button stops (ON to the item) instead of pausing,
+     // drawn as a square; not playing, it plays as before
+    Callbacks cb6 = cb;
+    std::vector<std::pair<std::string, std::string>> sent;
+    cb6.command = [&](const std::string &item, const std::string &cmd) { sent.push_back({item, cmd}); };
+    Recorder r;
+    Engine m(r, cb6);
+    m.release_wait(0);
+    CHECK(m.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
+                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
+    set_state("Stop_Player", "PLAY", "Player");
+    set_state("Stop_Page", "NULL", "UnDef");
+    m.set_config(R"({"version": 1, "display": {"open_page": {"item": "Stop_Page"}}, "pages": [{"id": "player", "type": "media", "title": "Kitchen",
+      "control": {"item": "Stop_Player"}, "stop": {"item": "Stop_Stop"}}]})");
+    PanelStatus up;
+    up.openhab = true;
+    m.set_status(up);
+    int64_t t = 1000;
+    m.idle(t);
+    m.start();
+    m.idle(t += 5000);
+    m.on_message(loaded("home"));
+    m.on_state("Stop_Page");
+    set_state("Stop_Page", "player", "String");
+    m.on_state("Stop_Page");
+    m.on_message(loaded("media"));
+    CHECK(m.current() == "player");
+    const auto square = [&] {   // the stop symbol: one fill as wide as high on the disc's middle
+      for (const std::string &l : r.out) {
+        int x, y, w, h, c;
+        if (std::sscanf(l.c_str(), "fill %d,%d,%d,%d,%d", &x, &y, &w, &h, &c) == 5 && w == h && w > 20)
+          return true;
+      }
+      return false;
+    };
+    CHECK(square());
+    m.on_message(event("media", "play", "release"));
+    CHECK(sent.size() == 1 && sent.back() == std::make_pair(std::string("Stop_Stop"), std::string("ON")));
+    set_state("Stop_Player", "PAUSE", "Player");
+    r.out.clear();
+    m.on_state("Stop_Player");
+    CHECK(!square());   // the triangle again
+    m.on_message(event("media", "play", "release"));
+    CHECK(sent.size() == 2 && sent.back() == std::make_pair(std::string("Stop_Player"), std::string("PLAY")));
+    if (g_failures) r.dump();
+  }
+
+  {  // hardware buttons with "open": "next" / "previous": the swipe row a page on or back, around its ends; from a page
+     // not in the row its first (last) page; a screen that is off only woken, on the start page
+    Callbacks cb5 = cb;
+    std::vector<std::pair<int, bool>> switched;
+    cb5.relay = [&](int i, bool on) { switched.push_back({i, on}); };
+    Recorder r;
+    Engine h(r, cb5);
+    h.release_wait(0);
+    set_state("Step_Page", "NULL", "UnDef");
+    CHECK(h.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
+                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
+    h.set_config(R"({"version": 1, "swipe": ["home", "a", "b"],
+      "display": {"screen": {"idle_brightness": 0, "idle_after": 30}, "open_page": {"item": "Step_Page"}},
+      "home": {"relays": [{"label": "Back", "open": "previous"}, {"label": "Next", "open": "next"}]},
+      "pages": [{"id": "a", "type": "entities", "title": "A", "rows": [{"item": "A1"}]},
+                {"id": "b", "type": "entities", "title": "B", "rows": [{"item": "B1"}]},
+                {"id": "c", "type": "entities", "title": "C", "rows": [{"item": "C1"}]}]})");
+    int64_t t = 1000;
+    h.idle(t);
+    h.start();
+    h.idle(t += 5000);
+    h.on_message(loaded("home"));
+    CHECK(h.current() == "home");
+    h.hardware_button(1);
+    CHECK(h.current() == "a");
+    h.on_message(loaded("entities"));
+    h.hardware_button(1);
+    CHECK(h.current() == "b");
+    h.on_message(loaded("entities"));
+    h.hardware_button(1);   // past the end: around to the first
+    CHECK(h.current() == "home");
+    h.on_message(loaded("home"));
+    h.hardware_button(0);   // back past the start: the last
+    CHECK(h.current() == "b");
+    h.on_message(loaded("entities"));
+    h.hardware_button(0);
+    CHECK(h.current() == "a" && switched.empty());
+    h.on_message(loaded("entities"));
+    h.on_state("Step_Page");   // its state known (NULL): a page id after it opens that page
+    set_state("Step_Page", "c", "String");   // not in the row: next brings its first page, previous its last
+    h.on_state("Step_Page");
+    CHECK(h.current() == "c");
+    h.on_message(loaded("entities"));
+    h.hardware_button(1);
+    CHECK(h.current() == "home");
+    h.on_message(loaded("home"));
+    set_state("Step_Page", "NULL", "UnDef");
+    h.on_state("Step_Page");
+    set_state("Step_Page", "c", "String");
+    h.on_state("Step_Page");
+    CHECK(h.current() == "c");
+    h.on_message(loaded("entities"));
+    h.hardware_button(0);
+    CHECK(h.current() == "b");
+    h.on_message(loaded("entities"));
+    // asleep: the press only wakes it, on the start page
+    h.on_message(event("entities", "swipe", "none"));
+    h.idle(t += 100);
+    h.idle(t += 31000);
+    CHECK(h.asleep());
+    h.on_message(loaded("blank"));
+    h.hardware_button(1);
+    h.idle(t += 100);
+    CHECK(!h.asleep() && h.current() == "home" && switched.empty());
     if (g_failures) r.dump();
   }
 

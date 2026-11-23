@@ -238,6 +238,7 @@ SYSTEM_CARD_W, SYSTEM_CARD_H = (VISIBLE_W - 2 * MARGIN - 6) // 2, 58     # 210 x
 SYSTEM_CARDS = [(MARGIN + c * (SYSTEM_CARD_W + 6), 44 + r * (SYSTEM_CARD_H + 6)) for r in range(4) for c in range(2)]
 SYSTEM_CARD_RADIUS = 12
 SYSTEM_TEXT_X = 48            # label and value from the card's left
+ENTITY_CARD_TEXT_X = SYSTEM_TEXT_X + 8   # an entity card's label and value: room for a line badge before them
 SYSTEM_TEXT_FONT, SYSTEM_VALUE_FONT = 0, 2
 # the fields on a card: top and height of the label and the value, or of the smaller label (top) and the value's two
 # lines (line1, line2)
@@ -432,3 +433,21 @@ COVERS_STACKED, COVERS_LINE_H = False, 0     # a row in one line: the name, the 
 # presets, its members then three a sheet from the second row on)
 COVERS_PRESET_W = (VISIBLE_W - 2 * MARGIN - 2 * 8) // 3
 COVERS_PRESETS = [(MARGIN + k * (COVERS_PRESET_W + 8), COVERS_ROWS_Y, COVERS_PRESET_W, COVERS_ROWS_H) for k in range(3)]
+
+
+# Home's clock style (home.style "clock", ohpanel_hmi.py home_clock_page): the status row as on home; the clock large
+# across the width (font 11: Ubuntu at 144 px, its digits 102 px high, "12:47" 360 px wide), AM/PM small after its
+# minutes; under it the date, ending left of the middle, and the weather icon with the outdoor temperature right of
+# it; under that a row of shortcuts, centred -- up to 7 at CLOCK_SLOTS places half a step apart, so that any number of
+# them is centred (the firmware shows every second place from where the row begins); the relays as on home.
+CLOCK_BIG_FONT = 11
+CLOCK_MID = (MARGIN + RIGHT) // 2                                     # 225
+CLOCK_BIG = (MARGIN, 32, RIGHT - MARGIN, 110)                         # the digits' ink at x 45..405
+CLOCK_BIG_MERIDIEM = (RIGHT - 32, 48, 32, 22)                         # font 2, after the minutes, clear of their ink
+CLOCK_BIG_DATE = (MARGIN, 150, CLOCK_MID - 8 - MARGIN, 30)            # font 3, right-aligned
+CLOCK_BIG_DATE_XCEN = 2
+CLOCK_BIG_WEATHER = (CLOCK_MID + 16, 147, 35, 35)                     # the icon, 32 px font
+CLOCK_BIG_OUTDOOR = (CLOCK_MID + 56, 150, 96, 30)                     # font 3: a temperature, "-12.5 °C"
+CLOCK_SLOT_STEP, CLOCK_SLOTS = 28, 13                                 # 7 shortcuts at most, 56 px apart
+CLOCK_SLOT_Y = 206
+CLOCK_SLOT_X = [CLOCK_MID - SHORTCUT // 2 + (k - CLOCK_SLOTS // 2) * CLOCK_SLOT_STEP for k in range(CLOCK_SLOTS)]

@@ -8,6 +8,7 @@
 #include "appdisplay/Engine.h"
 #include "appdisplay/Cover.h"
 #include "appdisplay/Icons.h"
+#include "appdisplay/OhIcons.h"
 #include "sound/Sound.h"
 
 #include <qrcodegen.h>
@@ -323,6 +324,20 @@ bool Engine::load_design(const char *manifest_json, const char *weather_json) {
       if (cJSON_GetArraySize(o) >= 2)   // [font, width, maxl]; the byte limit since design 2026-10-17
         fit_[pg->string][o->string] = {cJSON_GetArrayItem(o, 0)->valueint, cJSON_GetArrayItem(o, 1)->valueint,
                                        cJSON_GetArraySize(o) > 2 ? cJSON_GetArrayItem(o, 2)->valueint : 0};
+  // the clock style's shortcut places: counted into the embedded manifest (tools/gen_display_assets.py, which leaves
+  // the objects out), else from the objects (the whole manifest: the host tests)
+  badge_widths_.clear();
+  const cJSON *badges = member(m, "badges");
+  for (const cJSON *f = cJSON_IsObject(badges) ? badges->child : nullptr; f; f = f->next)
+    for (const cJSON *w = f->child; w; w = w->next)
+      if (cJSON_IsNumber(w))
+        badge_widths_[atoi(f->string)][w->string] = w->valueint;
+  clock_places_ = cJSON_IsNumber(member(m, "clock_slots")) ? member(m, "clock_slots")->valueint : 0;
+  const cJSON *clock_objects = member(member(m, "objects"), "home_clock");
+  for (const cJSON *o = cJSON_IsArray(clock_objects) && !member(m, "clock_slots") ? clock_objects->child : nullptr; o;
+       o = o->next)
+    if (const char *n = cJSON_GetStringValue(o); n && std::strncmp(n, "slot", 4) == 0 && std::strstr(n, "_icon"))
+      clock_places_++;
   boxes_.clear();
   const cJSON *boxes = member(m, "boxes");
   for (const cJSON *pg = cJSON_IsObject(boxes) ? boxes->child : nullptr; pg; pg = pg->next)
@@ -405,6 +420,7 @@ void Engine::send_theme() {
 }
 
 void Engine::set_config(const std::string &json) {
+  drop_confirm();   // the tile it asks for may be gone
   forget_group_rows();
   feed_reset();   // its rows hold the page's icon and colours: made anew, and the list asked for again
   bindings_.clear();   // they point into the configuration going now: drawn again once the page is built anew
@@ -466,7 +482,7 @@ void Engine::set_status(const PanelStatus &status) {
   }
   if (shown_ == "boot")
     draw_boot();
-  else if (shown_ == "home")
+  else if (home_shown())
     draw_wifi();
 }
 
@@ -481,7 +497,7 @@ void Engine::set_relay(int index, bool on) {
   if (index < 0 || index > 1)
     return;
   relays_[index] = on;
-  if (shown_ == "home")
+  if (home_shown())
     draw_relays();
 }
 
@@ -792,6 +808,7 @@ const cJSON *Engine::page_config(const std::string &id) const {
 std::string Engine::template_of(const cJSON *page) const {
   const std::string type = str(page, "type");   // the design's page of the same name, but for these
   if (type_of(page) == PageType::MediaFavorites) return "buttons";   // tiles as on a button page
+  if (type_of(page) == PageType::Image) return "qr";   // its title and close cross; the picture where the code goes
   if (type_of(page) == PageType::Cover && member(page, "group") && pages_.count("covers")) return "covers";   // its rows
   if (type_of(page) == PageType::Entities) {
     const std::string style = str(page, "style");
@@ -956,26 +973,15 @@ std::string Engine::degrees_only(const std::string &unit) {
 
 /* Whether ref's item is on: the states its "on" names (a state or a list,
    e.g. "PLAYING" of a player's String item), a number beyond a limit
-   ({"above": 7}, "below", "at_least", "at_most"), or else ON, OPEN, PLAY or a
-   number above 0. */
+   ({"above": 7}, "below", "at_least", "at_most") or a date near ({"within_days": 1, "from"?, "until"?}) -- as a
+   rule's condition (rule_matches) --, or else ON, OPEN, PLAY or a number above 0. */
 bool Engine::on(const cJSON *ref) const {
   if (!has_state(ref))
     return false;
   const appoh::ItemState s = state_of(ref);
   const cJSON *want = member(ref, "on");
-  if (cJSON_IsObject(want)) {
-    for (const char *op : {"above", "below", "at_least", "at_most"}) {
-      const cJSON *n = cJSON_GetObjectItem(want, op);
-      if (!cJSON_IsNumber(n))
-        continue;
-      if (!s.has_numeric || s.undefined())
-        return false;   // no number: not on
-      const double v = s.numeric, t = n->valuedouble;
-      const std::string o = op;
-      return o == "above" ? v > t : o == "below" ? v < t : o == "at_least" ? v >= t : v <= t;
-    }
-    return false;
-  }
+  if (cJSON_IsObject(want))   // a number beyond a limit ({"above": 7}), a date near ({"within_days": 1}): as a rule's
+    return rule_matches(want, s, now_);
   if (cJSON_IsString(want))
     return s.state == want->valuestring;
   if (cJSON_IsArray(want)) {
@@ -995,7 +1001,27 @@ bool Engine::on(const cJSON *ref) const {
 /* Whether a status icon or shortcut shows: "show" says when, by default while
    its item is on, always without one. */
 bool Engine::shown(const cJSON *indicator) const {
+  if (!visible(indicator))
+    return false;
   return str(indicator, "show", member(indicator, "item") ? "when_on" : "always") == "always" || on(indicator);
+}
+
+/* Another item's state, for a rule or a "visible" that names one. */
+std::function<bool(const std::string &, appoh::ItemState &)> Engine::lookup() const {
+  return [this](const std::string &item, appoh::ItemState &out) { return cb_.state && cb_.state(item, out); };
+}
+
+bool Engine::visible(const cJSON *ref) const {
+  const cJSON *v = member(ref, "visible");
+  if (!cJSON_IsObject(v))
+    return true;
+  appoh::ItemState st;
+  if (!cb_.state || !cb_.state(str(v, "item"), st) || st.undefined())
+    return false;   // not known (yet): hidden, as a sitemap's
+  for (const char *k : {"equals", "above", "below", "at_most", "at_least", "within_days"})
+    if (member(v, k))
+      return rule_matches(v, st, now_, member(ref, "meta"), lookup());
+  return is_on(st);
 }
 
 std::string Engine::toggle_command(const cJSON *ref) const {
@@ -1050,7 +1076,22 @@ int Engine::weather_pic(const cJSON *ref, const char *slot) const {
 std::string Engine::glyph(const cJSON *obj, const char *key) const {
   const cJSON *v = member(obj, key);
   // a list of icons (an indicator's animation): its first
-  return icon_glyph(cJSON_IsArray(v) ? cJSON_GetStringValue(cJSON_GetArrayItem(v, 0)) : str(obj, key).c_str());
+  const char *first = cJSON_IsArray(v) ? cJSON_GetStringValue(cJSON_GetArrayItem(v, 0)) : nullptr;
+  return icon_glyph(icon_name(obj, first ? first : str(obj, key)).c_str());
+}
+
+std::string Engine::icon_name(const cJSON *ref, const std::string &name) const {
+  if (name != "openhab")
+    return name;
+  std::string category = str(ref, "category");   // a group member's, from the group's list
+  if (!member(ref, "category") && cb_.category)
+    cb_.category(str(ref, "item"), category);
+  if (category.empty())
+    return {};
+  if (!has_state(ref))
+    return oh_icon(category, nullptr);
+  const appoh::ItemState st = state_of(ref);
+  return oh_icon(category, &st);
 }
 
 /* An indicator's icon in obj: one, or a list of them shown in turn every
@@ -1059,9 +1100,19 @@ std::string Engine::glyph(const cJSON *obj, const char *key) const {
    its item's state; nothing without a state. */
 RuleStyle Engine::style_of(const cJSON *ref, const cJSON *rules) const {
   const cJSON *list = member(ref, "value_style") ? member(ref, "value_style") : rules;
-  if (!list || !has_state(ref))
+  if (!list)
     return {};
-  return rule_style(list, state_of(ref), now_, member(ref, "meta"));   // a group member's metadata: its "@key"s
+  appoh::ItemState own;
+  if (has_state(ref)) {
+    own = state_of(ref);
+  } else {   // no state of its own: only rules that name an item of their own can match
+    bool other = false;
+    for (const cJSON *r = cJSON_IsArray(list) ? list->child : nullptr; r && !other; r = r->next)
+      other = member(r, "item") != nullptr;
+    if (!other)
+      return {};
+  }
+  return rule_style(list, own, now_, member(ref, "meta"), lookup());   // a group member's metadata: its "@key"s
 }
 
 /* Frames shown in turn in obj, interval_ms each (one: just shown); one that
@@ -1139,8 +1190,20 @@ void Engine::animate(int64_t now_ms) {
 /* Remembers what to redraw when the item of `ref` changes, and draws it now. */
 void Engine::bind(const cJSON *ref, std::function<void()> draw) {
   const std::string item = str(ref, "item");
+  std::vector<std::string> items;
   if (!item.empty())
-    bindings_.push_back({item, draw});
+    items.push_back(item);
+  // the other items its rules and its "visible" name: a change of theirs draws it again too
+  const cJSON *rules = member(ref, "value_style");
+  for (const cJSON *r = cJSON_IsArray(rules) ? rules->child : nullptr; r; r = r->next)
+    if (const std::string other = str(r, "item"); !other.empty())
+      items.push_back(other);
+  if (const std::string other = str(member(ref, "visible"), "item"); !other.empty())
+    items.push_back(other);
+  std::sort(items.begin(), items.end());
+  items.erase(std::unique(items.begin(), items.end()), items.end());
+  for (const std::string &i : items)
+    bindings_.push_back({i, draw});
   draw();
 }
 
@@ -1155,6 +1218,7 @@ void Engine::show_physical(const std::string &wanted) {
   // what was still to be drawn belongs to the page going: on the next it would land wherever it lands
   logo_queue_.clear();
   cover_job_.reset();
+  anims_.clear();   // their frames too: until the display reports the next page they went to its objects (0x1A)
   // the start page (not home) has no close cross: the page hides it as it loads (ohpanel_hmi.py no_close_on_start)
   const cJSON *cfg = current_ == "home" ? nullptr : page_config(current_);
   const bool no_close = cfg && current_ == start_page() && name == template_of(cfg);
@@ -1164,6 +1228,11 @@ void Engine::show_physical(const std::string &wanted) {
   }
   if (note_drawn_ && link_)
     sink_.send("sendxy=0");   // the card goes with the page: touches report as the next page's again (the black page too)
+  if (confirm_ && confirm_->drawn) {   // the question likewise: drawn again (sendxy with it) if it is wanted still
+    confirm_->drawn = false;
+    if (link_ && !note_drawn_)
+      sink_.send("sendxy=0");
+  }
   send("page " + std::to_string(it->second.id));
   note_drawn_ = false;
   report_page(name);
@@ -1188,6 +1257,7 @@ void Engine::open(const std::string &id, bool remember, bool last_sheet) {
   const cJSON *page = id == "home" ? nullptr : page_config(id);
   if (id != "home" && !page)
     return;
+  drop_confirm();   // another page: the question goes unanswered
   if (remember && id != current_)
     history_.push_back(current_);
   if (id == start_page())
@@ -1205,7 +1275,7 @@ void Engine::open(const std::string &id, bool remember, bool last_sheet) {
   favorites_asked_ = false;
   group_asked_ = false;
   labels_asked_ = false;
-  show_physical(page ? template_of(page) : "home");
+  show_physical(page ? template_of(page) : home_page());
 }
 
 void Engine::back() {
@@ -1256,6 +1326,27 @@ void Engine::swipe(const std::string &direction) {
   // the finger moving left brings the next page in, as on a phone
   const int at = static_cast<int>(it - row.begin());
   fade_to(row[(at + (direction == "left" ? 1 : n - 1)) % n], direction == "right");
+}
+
+/* A hardware button's "open": "next" / "previous": the next page in the swipe row, or the one before, as a swipe
+   brings it (on its first sheet: a page's sheets are the finger's); from a page not in the row its first page (the
+   last). A screen that is off is only woken, on the start page as by a touch: one presses it to look. */
+void Engine::step_row(bool forward) {
+  touched_ms_ = now_ms_;
+  if (asleep_)
+    return;   // screen_tick wakes it
+  const std::vector<std::string> &row = swipe_row();
+  const int n = static_cast<int>(row.size());
+  if (n < 2)
+    return;
+  const std::string &from = fade_.phase == 1 ? fade_.target : current_;   // a fade under way: on from where it lands
+  const auto it = std::find(row.begin(), row.end(), from);
+  const std::string &to = it == row.end() ? row[forward ? 0 : n - 1]
+                                          : row[(static_cast<int>(it - row.begin()) + (forward ? 1 : n - 1)) % n];
+  if (fade_.phase == 1)
+    fade_.target = to;
+  else if (to != current_)
+    fade_to(to, false);
 }
 
 bool Engine::in_swipe_row() const {
@@ -1345,7 +1436,7 @@ void Engine::make_swipe_row() {
     const PageType type = type_of(page_config(e->valuestring));
     if (std::string(e->valuestring) == "home" || type == PageType::Buttons || type == PageType::Entities ||
         type == PageType::Weather || type == PageType::Qr || type == PageType::System ||
-        type == PageType::Thermostat || type == PageType::Keypad)
+        type == PageType::Thermostat || type == PageType::Keypad || type == PageType::Image)
       swipe_row_.push_back(e->valuestring);
   }
   if (swipe_row_.empty())
@@ -1468,6 +1559,10 @@ void Engine::link_up() {
 }
 
 void Engine::render() {
+  if (confirm_ && shown_ == "qr") {   // a tile's question over its page
+    draw_confirm();
+    return;
+  }
   if (shown_ == "volpage") {   // the media page's volume, a page of its own
     draw_volume_page();
     return;
@@ -1500,6 +1595,12 @@ void Engine::render() {
       case PageType::Qr: draw_qr(page); break;
       case PageType::System: draw_system(page); break;
       case PageType::Settings: draw_settings(page); break;
+      case PageType::Image:
+        bind(page, [this] {   // its item: a new picture (or address)
+          if (const cJSON *p = current_ == "home" ? nullptr : page_config(current_); p && type_of(p) == PageType::Image)
+            draw_image(p);
+        });
+        break;
       case PageType::None: break;
     }
   }
@@ -1513,6 +1614,28 @@ void Engine::render() {
 
 /* The design ships with one background; another one is set at runtime on the
    page and on every object that crops from it, then the page is redrawn. */
+
+namespace {
+/* The items of what in `obj` (a page, home) shows its item's icon in openHAB ("icon": "openhab"). */
+void oh_icon_items(const cJSON *obj, std::vector<std::string> &out) {
+  if (!obj)
+    return;
+  if (cJSON_IsObject(obj)) {
+    const cJSON *icon = cJSON_GetObjectItem(obj, "icon"), *it = cJSON_GetObjectItem(obj, "item");
+    if (cJSON_IsString(icon) && std::strcmp(icon->valuestring, "openhab") == 0 && cJSON_IsString(it) && *it->valuestring)
+      out.push_back(it->valuestring);
+  }
+  for (const cJSON *c = obj->child; c; c = c->next)
+    if (cJSON_IsObject(c) || cJSON_IsArray(c))
+      oh_icon_items(c, out);
+}
+
+bool shows_oh_icon(const cJSON *obj, const std::string &item) {
+  std::vector<std::string> items;
+  oh_icon_items(obj, items);
+  return std::find(items.begin(), items.end(), item) != items.end();
+}
+}  // namespace
 
 void Engine::prefetch_options() {
   std::vector<appoh::Option> out;
@@ -1548,13 +1671,23 @@ void Engine::prefetch_options() {
   for (const cJSON *pg = cJSON_IsArray(pages) ? pages->child : nullptr; pg && cb_.label; pg = pg->next)
     for (const cJSON *r : unlabelled_rows(pg))
       cb_.label(str(r, "item"), label, -1);
+  // "icon": "openhab": the items' icons in openHAB (their category), there before their page opens
+  std::vector<std::string> oh;
+  oh_icon_items(config_, oh);
+  std::string category;
+  for (const std::string &item : oh)
+    if (cb_.category)
+      cb_.category(item, category);
 }
 
 /* The volume page (boards/nspanel/nextion/ohpanel_hmi.py volume_page()), over the media
    page that opened it (current_ stays that page): the volume between minus
    and plus, the slider, the mute button. */
+
 void Engine::on_options(const std::string &item) {
   const cJSON *page = current_ == "home" ? nullptr : page_config(current_);
+  // an item's icon in openHAB (its category) may have come: what shows it drawn anew -- after the rest (below)
+  const bool oh_icon = shows_oh_icon(page ? page : member(config_, "home"), item);
   // a group's members: its pages' rows made anew, the one shown drawn anew (its bindings hold the rows going)
   for (const cJSON *p = cJSON_IsArray(member(config_, "pages")) ? member(config_, "pages")->child : nullptr; p; p = p->next)
     if (str(p, "group") == item)
@@ -1612,6 +1745,11 @@ void Engine::on_options(const std::string &item) {
   if (page && type_of(page) == PageType::Light && str(member(page, "color_temperature"), "item") == item &&
       shown_ == "light")
     light_refresh(page);
+  if (oh_icon) {
+    drawn_.clear();
+    bindings_.clear();
+    show_current();
+  }
 }
 
 /* A weather page's days: its "days", or the page itself (a page of one day, as before "days" came). */
@@ -1651,6 +1789,16 @@ void Engine::on_message(const nextion::Message &m) {
   // not close the card (a touch on it does); any later touch down starts a touch of its own
   if ((m.kind == Kind::Touch || m.kind == Kind::Point) && m.press)
     wake_touch_ = asleep_;
+  if (confirm_ && confirm_->drawn && !note_drawn_ && (m.kind == Kind::Point || m.kind == Kind::Touch)) {
+    // a tile's question: a finger lifted on its buttons answers it (the one that woke the screen does nothing)
+    if (m.kind == Kind::Point && !m.press) {
+      if (wake_touch_)
+        wake_touch_ = false;
+      else
+        confirm_touch(m.x, m.y);
+    }
+    return;
+  }
   if (m.kind == Kind::Value && shown_ == "volpage" && (m.name == "vols" || m.name == "volu")) {
     volume_slider(m.name == "volu", static_cast<int>(m.value));
     return;
@@ -1710,11 +1858,12 @@ void Engine::on_message(const nextion::Message &m) {
    still come (the display reports the two in either order). */
 constexpr int64_t kSwipeQuietMs = 300;
 
-void Engine::on_event(const std::string &page, const std::string &component, const std::string &value) {
+void Engine::on_event(const std::string &from, const std::string &component, const std::string &value) {
   if (component == "currentpage") {
-    on_page_loaded(page);
+    on_page_loaded(from);
     return;
   }
+  const std::string &page = from == "home_clock" ? std::string("home") : from;   // home in its clock style
   if (value == "press")   // a finger down: the drawing rests until its release has come (kPressRestMs)
     draw_rest_until_ms_ = now_ms_ + kPressRestMs;
   // a touch that did not move (the design reports it as a swipe "none"): someone is at the panel -- counted as such
@@ -1777,6 +1926,11 @@ void Engine::act(const std::string &page, const std::string &component, const st
   if (page == "home") {
     if (component.rfind("short", 0) == 0 && value == "release")   // short1 .. short12
       act_shortcut(atoi(component.c_str() + 5) - 1);
+    else if (component.rfind("slot", 0) == 0 && value == "release") {   // the clock style's row (draw_home)
+      const size_t k = static_cast<size_t>(atoi(component.c_str() + 4) - 1);
+      if (k < clock_slots_.size() && clock_slots_[k] >= 0)
+        act_shortcut(clock_slots_[k]);
+    }
     else if (component == "weather" && value == "release") {
       const std::string target = str(member(config_, "home"), "weather_page");
       if (!target.empty())
@@ -1834,9 +1988,12 @@ void Engine::act_button(const cJSON *page, int index) {
   if (action == "open") {
     open(str(b, "open"));
   } else if (action == "toggle" && cb_.command && !item.empty()) {
-    cb_.command(item, toggle_command(b));
+    const std::string command = toggle_command(b);
+    if (!ask_confirm(page, b, item, command))
+      cb_.command(item, command);
   } else if (action == "command" && cb_.command && !item.empty()) {
-    cb_.command(item, str(b, "command"));
+    if (!ask_confirm(page, b, item, str(b, "command")))
+      cb_.command(item, str(b, "command"));
   }
 }
 
@@ -1855,7 +2012,10 @@ void Engine::hardware_button(int index) {
   const cJSON *r = slot(member(config_, "home"), "relays", index);
   // a button that opens a page ("open"): that page, the screen woken for it -- also at night, unlike a switch: one
   // presses it to look --; no relay switched by it (one with an item of its own follows that)
-  if (const std::string id = str(r, "open"); !id.empty()) {
+  if (const std::string id = str(r, "open"); id == "next" || id == "previous") {
+    step_row(id == "next");
+    return;
+  } else if (!id.empty()) {
     if (id != "home" && !page_config(id))
       return;
     touched_ms_ = now_ms_;
@@ -1886,7 +2046,7 @@ void Engine::hardware_button(int index) {
     if (cb_.command && status_.openhab)
       cb_.command(item, relays_[index] ? "ON" : "OFF");
   }
-  if (shown_ == "home")
+  if (home_shown())
     draw_relays();
 }
 
@@ -1901,9 +2061,13 @@ void Engine::on_state(const std::string &item) {
   follow_relays(&item);
   feed_state(item);
   weather_feed_state(item);
+  // what draws anew may bind anew (a tile shown or hidden by "visible": its page drawn again): the draws taken first
+  std::vector<std::function<void()>> draws;
   for (const auto &b : bindings_)
     if (b.item == item)
-      b.draw();
+      draws.push_back(b.draw);
+  for (const auto &d : draws)
+    d();
 }
 
 // ---------------------------------------------------------- notifications --
@@ -1996,13 +2160,16 @@ void Engine::sound(const std::string &tone, int volume) {
   cb_.sound(own != settings_.sound.melodies.end() ? own->second : tone, volume);
 }
 
-/* A touch that acts: its press sounds, or -- most of the design's objects report only that -- its release. Not
-   the page's own touch ("touch": only that the panel is in use), nor a swipe. */
+/* A touch that acts sounds as it is let go -- the release, which a swipe drops (on_event: a finger that came down
+   on a tile and swiped is no touch of it). The keypad's keys sound as they are pressed (no swiping there; typing a
+   code fast). Not the page's own touch ("touch": only that the panel is in use), nor a swipe. */
 void Engine::touch_sound(const std::string &page, const std::string &component, const std::string &value) {
   if (component == "touch" || component == "swipe")
     return;
   const std::string key = page + "/" + component;
   if (value == "press") {
+    if (page != "keypad")
+      return;
     pressed_ = key;
   } else if (value != "release") {
     return;
@@ -2209,6 +2376,7 @@ void Engine::redraw_states() {
 
 void Engine::idle(int64_t now_ms) {
   now_ms_ = now_ms;
+  meridiem_tick();
   cover_tick();
   thermo_tick();
   keypad_tick();
@@ -2232,11 +2400,15 @@ void Engine::idle(int64_t now_ms) {
     draw_rest_until_ms_ = now_ms;   // the clock went back (the host tests'): no rest from the future
   } else if (!pending_ && now_ms >= draw_rest_until_ms_ && (!logo_queue_.empty() || cover_job_)) {
     draw_next_logo();   // not while a touch waits: it comes first
-    if (logo_queue_.empty())
+    if (logo_queue_.empty()) {
       draw_art_step();
+      draw_image_step();
+    }
     draw_rest_until_ms_ = now_ms + kDrawRestMs;   // then a rest: the display can report a touch
   }
   fade_tick();
+  confirm_tick();
+  image_tick();
   feed_tick();
   weather_feed_tick();
   if (wheel_pending_ && now_ms - wheel_sent_ms_ >= kSlideMs)
@@ -2291,8 +2463,10 @@ bool Engine::stays(const cJSON *page) const {
 void Engine::show_current() {
   if (asleep_)
     show_physical("blank");
+  else if (confirm_)   // a tile's question over its page
+    show_physical("qr");
   else
-    show_physical(current_ == "home" ? "home" : template_of(page_config(current_)));
+    show_physical(current_ == "home" ? home_page() : template_of(page_config(current_)));
 }
 
 void Engine::set_level(int level) {
@@ -2324,8 +2498,17 @@ void Engine::screen_tick() {
   if (!started_ || shown_.empty())
     return;
   const ScreenSettings &s = screen_;
+  // display.screen.wake's item ON (a motion sensor): as if touched all the while, at night too; idle_after counts
+  // from when it goes off. A screen it wakes comes on as a touch wakes it (on the start page).
+  appoh::ItemState w;
+  const bool woken = !s.wake_item.empty() && cb_.state && cb_.state(s.wake_item, w) &&
+                     (w.state == "ON" || w.state == "OPEN");
+  if (woken != woken_) {
+    woken_ = woken;
+    touched_ms_ = now_ms_;
+  }
   // a card that keeps the screen on (wake_and_keep_on): as if just touched until it is closed
-  const int64_t quiet = note_ && note_->keep ? 0 : now_ms_ - touched_ms_;
+  const int64_t quiet = (note_ && note_->keep) || woken ? 0 : now_ms_ - touched_ms_;
   const bool idle = s.idle_after > 0 && quiet >= s.idle_after * 1000LL;
   bool off = false;
   int level = s.brightness;
@@ -2337,6 +2520,7 @@ void Engine::screen_tick() {
   }
   if (off) {
     if (!asleep_) {
+      drop_confirm();   // unanswered: the tile's page under the black one
       asleep_ = true;
       set_level(0);
       show_physical("blank");

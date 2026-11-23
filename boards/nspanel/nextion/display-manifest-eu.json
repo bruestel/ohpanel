@@ -406,6 +406,7 @@
     "title",
     "dots",
     "row1_icon",
+    "row1_badge",
     "row1_text",
     "row1_value",
     "row1_longtext",
@@ -413,6 +414,7 @@
     "row1_wide",
     "row1_textscr",
     "row2_icon",
+    "row2_badge",
     "row2_text",
     "row2_value",
     "row2_longtext",
@@ -420,6 +422,7 @@
     "row2_wide",
     "row2_textscr",
     "row3_icon",
+    "row3_badge",
     "row3_text",
     "row3_value",
     "row3_longtext",
@@ -427,6 +430,7 @@
     "row3_wide",
     "row3_textscr",
     "row4_icon",
+    "row4_badge",
     "row4_text",
     "row4_value",
     "row4_longtext",
@@ -434,6 +438,7 @@
     "row4_wide",
     "row4_textscr",
     "row5_icon",
+    "row5_badge",
     "row5_text",
     "row5_value",
     "row5_longtext",
@@ -441,6 +446,7 @@
     "row5_wide",
     "row5_textscr",
     "row6_icon",
+    "row6_badge",
     "row6_text",
     "row6_value",
     "row6_longtext",
@@ -448,6 +454,7 @@
     "row6_wide",
     "row6_textscr",
     "row7_icon",
+    "row7_badge",
     "row7_text",
     "row7_value",
     "row7_longtext",
@@ -589,6 +596,46 @@
     "k12"
    ],
    "close": true
+  },
+  "home_clock": {
+   "id": 20,
+   "background": true,
+   "crop": [
+    "clock",
+    "ampm",
+    "date",
+    "top1",
+    "top2",
+    "top3",
+    "top4",
+    "top5",
+    "top6",
+    "top7",
+    "top8",
+    "top9",
+    "top10",
+    "wifi",
+    "weather_icon",
+    "outdoor",
+    "relay1_text",
+    "relay2_text",
+    "slot1_icon",
+    "slot2_icon",
+    "slot3_icon",
+    "slot4_icon",
+    "slot5_icon",
+    "slot6_icon",
+    "slot7_icon",
+    "slot8_icon",
+    "slot9_icon",
+    "slot10_icon",
+    "slot11_icon",
+    "slot12_icon",
+    "slot13_icon",
+    "busy1",
+    "busy2",
+    "busy3"
+   ]
   }
  },
  "pictures": {
@@ -2066,6 +2113,11 @@
     300,
     46
    ],
+   "row1_badge": [
+    13,
+    44,
+    33
+   ],
    "row1_text": [
     2,
     214,
@@ -2095,6 +2147,11 @@
     2,
     382,
     1
+   ],
+   "row2_badge": [
+    13,
+    44,
+    33
    ],
    "row2_text": [
     2,
@@ -2126,6 +2183,11 @@
     382,
     1
    ],
+   "row3_badge": [
+    13,
+    44,
+    33
+   ],
    "row3_text": [
     2,
     214,
@@ -2155,6 +2217,11 @@
     2,
     382,
     1
+   ],
+   "row4_badge": [
+    13,
+    44,
+    33
    ],
    "row4_text": [
     2,
@@ -2186,6 +2253,11 @@
     382,
     1
    ],
+   "row5_badge": [
+    13,
+    44,
+    33
+   ],
    "row5_text": [
     2,
     214,
@@ -2216,6 +2288,11 @@
     382,
     1
    ],
+   "row6_badge": [
+    13,
+    44,
+    33
+   ],
    "row6_text": [
     2,
     214,
@@ -2245,6 +2322,11 @@
     2,
     382,
     1
+   ],
+   "row7_badge": [
+    13,
+    44,
+    33
    ],
    "row7_text": [
     2,
@@ -2283,85 +2365,125 @@
     300,
     46
    ],
+   "card1_badge": [
+    13,
+    46,
+    33
+   ],
    "card1_text": [
     0,
-    156,
-    39
+    148,
+    37
    ],
    "card1_value": [
     2,
-    156,
-    29
+    148,
+    27
+   ],
+   "card2_badge": [
+    13,
+    46,
+    33
    ],
    "card2_text": [
     0,
-    156,
-    39
+    148,
+    37
    ],
    "card2_value": [
     2,
-    156,
-    29
+    148,
+    27
+   ],
+   "card3_badge": [
+    13,
+    46,
+    33
    ],
    "card3_text": [
     0,
-    156,
-    39
+    148,
+    37
    ],
    "card3_value": [
     2,
-    156,
-    29
+    148,
+    27
+   ],
+   "card4_badge": [
+    13,
+    46,
+    33
    ],
    "card4_text": [
     0,
-    156,
-    39
+    148,
+    37
    ],
    "card4_value": [
     2,
-    156,
-    29
+    148,
+    27
+   ],
+   "card5_badge": [
+    13,
+    46,
+    33
    ],
    "card5_text": [
     0,
-    156,
-    39
+    148,
+    37
    ],
    "card5_value": [
     2,
-    156,
-    29
+    148,
+    27
+   ],
+   "card6_badge": [
+    13,
+    46,
+    33
    ],
    "card6_text": [
     0,
-    156,
-    39
+    148,
+    37
    ],
    "card6_value": [
     2,
-    156,
-    29
+    148,
+    27
+   ],
+   "card7_badge": [
+    13,
+    46,
+    33
    ],
    "card7_text": [
     0,
-    156,
-    39
+    148,
+    37
    ],
    "card7_value": [
     2,
-    156,
-    29
+    148,
+    27
+   ],
+   "card8_badge": [
+    13,
+    46,
+    33
    ],
    "card8_text": [
     0,
-    156,
-    39
+    148,
+    37
    ],
    "card8_value": [
     2,
-    156,
-    29
+    148,
+    27
    ]
   },
   "entities_rows": {
@@ -2369,6 +2491,11 @@
     3,
     300,
     46
+   ],
+   "row1_badge": [
+    14,
+    40,
+    33
    ],
    "row1_text": [
     2,
@@ -2395,6 +2522,11 @@
     372,
     67
    ],
+   "row2_badge": [
+    14,
+    40,
+    33
+   ],
    "row2_text": [
     2,
     214,
@@ -2419,6 +2551,11 @@
     2,
     372,
     67
+   ],
+   "row3_badge": [
+    14,
+    40,
+    33
    ],
    "row3_text": [
     2,
@@ -2445,6 +2582,11 @@
     372,
     67
    ],
+   "row4_badge": [
+    14,
+    40,
+    33
+   ],
    "row4_text": [
     2,
     214,
@@ -2469,6 +2611,11 @@
     2,
     372,
     67
+   ],
+   "row5_badge": [
+    14,
+    40,
+    33
    ],
    "row5_text": [
     2,
@@ -2495,6 +2642,11 @@
     372,
     67
    ],
+   "row6_badge": [
+    14,
+    40,
+    33
+   ],
    "row6_text": [
     2,
     214,
@@ -2519,6 +2671,11 @@
     2,
     372,
     67
+   ],
+   "row7_badge": [
+    14,
+    40,
+    33
    ],
    "row7_text": [
     2,
@@ -3011,6 +3168,48 @@
     1,
     26,
     5
+   ],
+   "relay1_text": [
+    1,
+    120,
+    26
+   ],
+   "relay1_bar": [
+    1,
+    120,
+    1
+   ],
+   "relay2_text": [
+    1,
+    120,
+    26
+   ],
+   "relay2_bar": [
+    1,
+    120,
+    1
+   ]
+  },
+  "home_clock": {
+   "clock": [
+    11,
+    426,
+    8
+   ],
+   "ampm": [
+    2,
+    32,
+    10
+   ],
+   "date": [
+    3,
+    205,
+    32
+   ],
+   "outdoor": [
+    3,
+    96,
+    16
    ],
    "relay1_text": [
     1,
@@ -6925,6 +7124,114 @@
      96
     ]
    ]
+  },
+  "11": {
+   "first": 32,
+   "widths": [
+    33,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    43,
+    35,
+    0,
+    81,
+    81,
+    81,
+    81,
+    81,
+    81,
+    81,
+    81,
+    81,
+    81,
+    35
+   ],
+   "lead": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    3,
+    8,
+    0,
+    7,
+    13,
+    8,
+    8,
+    5,
+    9,
+    9,
+    8,
+    8,
+    7,
+    8
+   ],
+   "trail": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    3,
+    7,
+    0,
+    7,
+    27,
+    10,
+    10,
+    5,
+    10,
+    7,
+    8,
+    7,
+    8,
+    7
+   ],
+   "ranges": [
+    [
+     32,
+     27
+    ]
+   ]
+  },
+  "13": {
+   "first": 32,
+   "widths": [],
+   "lead": [],
+   "trail": []
+  },
+  "14": {
+   "first": 32,
+   "widths": [],
+   "lead": [],
+   "trail": []
   },
   "2": {
    "first": 32,
@@ -15480,6 +15787,20 @@
    ]
   },
   "home": {},
+  "home_clock": {
+   "clock": [
+    12,
+    32,
+    426,
+    110
+   ],
+   "ampm": [
+    406,
+    48,
+    32,
+    22
+   ]
+  },
   "keypad": {
    "state_hs": [
     16,
@@ -15547,6 +15868,96 @@
     92,
     46
    ]
+  }
+ },
+ "badges": {
+  "13": {
+   "0": 11,
+   "1": 7,
+   "2": 10,
+   "3": 10,
+   "4": 10,
+   "5": 10,
+   "6": 10,
+   "7": 9,
+   "8": 10,
+   "9": 10,
+   "a": 12,
+   "b": 10,
+   "c": 12,
+   "d": 12,
+   "e": 9,
+   "f": 9,
+   "g": 12,
+   "h": 12,
+   "i": 6,
+   "j": 10,
+   "k": 11,
+   "l": 9,
+   "m": 12,
+   "n": 13,
+   "o": 13,
+   "p": 10,
+   "q": 13,
+   "r": 11,
+   "s": 10,
+   "t": 10,
+   "u": 12,
+   "v": 11,
+   "w": 12,
+   "x": 11,
+   "y": 10,
+   "z": 10,
+   "start": 4,
+   "end": 4,
+   "pad2": 2,
+   "pad3": 3,
+   "pad4": 4,
+   "pad8": 8
+  },
+  "14": {
+   "0": 10,
+   "1": 6,
+   "2": 9,
+   "3": 9,
+   "4": 9,
+   "5": 9,
+   "6": 9,
+   "7": 8,
+   "8": 9,
+   "9": 9,
+   "a": 10,
+   "b": 9,
+   "c": 11,
+   "d": 10,
+   "e": 8,
+   "f": 8,
+   "g": 11,
+   "h": 11,
+   "i": 5,
+   "j": 9,
+   "k": 10,
+   "l": 8,
+   "m": 11,
+   "n": 12,
+   "o": 11,
+   "p": 9,
+   "q": 11,
+   "r": 10,
+   "s": 9,
+   "t": 9,
+   "u": 10,
+   "v": 10,
+   "w": 11,
+   "x": 10,
+   "y": 9,
+   "z": 9,
+   "start": 3,
+   "end": 3,
+   "pad2": 2,
+   "pad3": 3,
+   "pad4": 4,
+   "pad8": 8
   }
  },
  "screen": {
@@ -15985,6 +16396,7 @@
    "title",
    "dots",
    "row1_icon",
+   "row1_badge",
    "row1_text",
    "row1_value",
    "row1_longtext",
@@ -15993,6 +16405,7 @@
    "row1_textscr",
    "row1_line",
    "row2_icon",
+   "row2_badge",
    "row2_text",
    "row2_value",
    "row2_longtext",
@@ -16001,6 +16414,7 @@
    "row2_textscr",
    "row2_line",
    "row3_icon",
+   "row3_badge",
    "row3_text",
    "row3_value",
    "row3_longtext",
@@ -16009,6 +16423,7 @@
    "row3_textscr",
    "row3_line",
    "row4_icon",
+   "row4_badge",
    "row4_text",
    "row4_value",
    "row4_longtext",
@@ -16017,6 +16432,7 @@
    "row4_textscr",
    "row4_line",
    "row5_icon",
+   "row5_badge",
    "row5_text",
    "row5_value",
    "row5_longtext",
@@ -16025,6 +16441,7 @@
    "row5_textscr",
    "row5_line",
    "row6_icon",
+   "row6_badge",
    "row6_text",
    "row6_value",
    "row6_longtext",
@@ -16033,6 +16450,7 @@
    "row6_textscr",
    "row6_line",
    "row7_icon",
+   "row7_badge",
    "row7_text",
    "row7_value",
    "row7_longtext",
@@ -16054,34 +16472,42 @@
    "dots",
    "card1_pic",
    "card1_icon",
+   "card1_badge",
    "card1_text",
    "card1_value",
    "card2_pic",
    "card2_icon",
+   "card2_badge",
    "card2_text",
    "card2_value",
    "card3_pic",
    "card3_icon",
+   "card3_badge",
    "card3_text",
    "card3_value",
    "card4_pic",
    "card4_icon",
+   "card4_badge",
    "card4_text",
    "card4_value",
    "card5_pic",
    "card5_icon",
+   "card5_badge",
    "card5_text",
    "card5_value",
    "card6_pic",
    "card6_icon",
+   "card6_badge",
    "card6_text",
    "card6_value",
    "card7_pic",
    "card7_icon",
+   "card7_badge",
    "card7_text",
    "card7_value",
    "card8_pic",
    "card8_icon",
+   "card8_badge",
    "card8_text",
    "card8_value",
    "close_hs",
@@ -16098,6 +16524,7 @@
    "dots",
    "row1_pic",
    "row1_icon",
+   "row1_badge",
    "row1_text",
    "row1_value",
    "row1_longtext",
@@ -16106,6 +16533,7 @@
    "row1_textscr",
    "row2_pic",
    "row2_icon",
+   "row2_badge",
    "row2_text",
    "row2_value",
    "row2_longtext",
@@ -16114,6 +16542,7 @@
    "row2_textscr",
    "row3_pic",
    "row3_icon",
+   "row3_badge",
    "row3_text",
    "row3_value",
    "row3_longtext",
@@ -16122,6 +16551,7 @@
    "row3_textscr",
    "row4_pic",
    "row4_icon",
+   "row4_badge",
    "row4_text",
    "row4_value",
    "row4_longtext",
@@ -16130,6 +16560,7 @@
    "row4_textscr",
    "row5_pic",
    "row5_icon",
+   "row5_badge",
    "row5_text",
    "row5_value",
    "row5_longtext",
@@ -16138,6 +16569,7 @@
    "row5_textscr",
    "row6_pic",
    "row6_icon",
+   "row6_badge",
    "row6_text",
    "row6_value",
    "row6_longtext",
@@ -16146,6 +16578,7 @@
    "row6_textscr",
    "row7_pic",
    "row7_icon",
+   "row7_badge",
    "row7_text",
    "row7_value",
    "row7_longtext",
@@ -16437,7 +16870,64 @@
    "b44_hs",
    "close_hs",
    "close"
+  ],
+  "home_clock": [
+   "swipe",
+   "swipe_tm",
+   "clock",
+   "ampm",
+   "date",
+   "top1",
+   "top2",
+   "top3",
+   "top4",
+   "top5",
+   "top6",
+   "top7",
+   "top8",
+   "top9",
+   "top10",
+   "wifi",
+   "weather_icon",
+   "outdoor",
+   "relay1_text",
+   "relay1_bar",
+   "relay2_text",
+   "relay2_bar",
+   "slot1_icon",
+   "slot2_icon",
+   "slot3_icon",
+   "slot4_icon",
+   "slot5_icon",
+   "slot6_icon",
+   "slot7_icon",
+   "slot8_icon",
+   "slot9_icon",
+   "slot10_icon",
+   "slot11_icon",
+   "slot12_icon",
+   "slot13_icon",
+   "weather_hs",
+   "clock_hs",
+   "date_hs",
+   "slot1_hs",
+   "slot2_hs",
+   "slot3_hs",
+   "slot4_hs",
+   "slot5_hs",
+   "slot6_hs",
+   "slot7_hs",
+   "slot8_hs",
+   "slot9_hs",
+   "slot10_hs",
+   "slot11_hs",
+   "slot12_hs",
+   "slot13_hs",
+   "busy1",
+   "busy2",
+   "busy3",
+   "busy_tm"
   ]
  },
- "design": "255a2db5"
+ "design": "9ed453be"
 }

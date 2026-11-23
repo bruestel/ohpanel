@@ -247,6 +247,9 @@ void link_down(Engine &engine, Link next, int64_t wait_us = 0) {
 }
 
 /* A message from the display: true if the engine is to have it. */
+/* The last answer to "sendme" (the reader's task: not posted, Display::begin) -- the link's heard_us counts it. */
+std::atomic<int64_t> g_page_heard_us{0};
+
 bool link_message(Engine &engine, const nextion::Message &m) {
   g_link.heard_us = esp_timer_get_time();
   using Kind = nextion::Message::Kind;
@@ -328,7 +331,7 @@ void link_step(Engine &engine) {
       if (g_display.lost()) {
         ESP_LOGW(TAG, "the display stopped answering -- looking for it again");
         link_down(engine, Link::Search);
-      } else if (now - g_link.heard_us > kQuietUs) {
+      } else if (now - std::max(g_link.heard_us, g_page_heard_us.load()) > kQuietUs) {
         // quiet for a while: still there? (one that restarted unheard -- a brownout -- says nothing)
         g_link.heard_us = now;
         if (!g_display.ping() && !g_display.ping()) {
@@ -368,7 +371,7 @@ void post(Job *job) {
     if (job->kind == Job::Kind::State)
       g_states_lost = true;
     else
-      ESP_LOGW(TAG, "queue full, dropping a display job");
+      ESP_LOGW(TAG, "queue full, dropping a display job (kind %d)", static_cast<int>(job->kind));
     delete job;
   }
 }
@@ -380,6 +383,7 @@ void task(void *) {
   cb.command = [](const std::string &item, const std::string &command) { appoh::send_command(item, command); };
   cb.request = [](const std::string &item, const std::string &command) { appoh::send_request(item, command); };
   cb.label = [](const std::string &item, std::string &out, int max_age_s) { return appoh::label(item, out, max_age_s); };
+  cb.category = [](const std::string &item, std::string &out) { return appoh::category(item, out); };
   cb.secret_command = [](const std::string &item, const std::string &command) {
     appoh::send_command(item, command, true);
   };
@@ -407,8 +411,8 @@ void task(void *) {
   // an item's options have come (from their own task): pages listing them redraw
   appoh::set_options_listener([](const std::string &item) { post(new Job{Job::Kind::Options, {}, item, {}, 0, false}); });
   // a cover picture: loaded in a task of its own (CoverLoad.cpp), drawn by the engine once it has come
-  cb.cover = [](const std::string &source, int size, int scale, int radius, Reveal reveal) {
-    cover_load(source, size, scale, radius, reveal);
+  cb.cover = [](const std::string &source, int size, int scale, int radius, Reveal reveal, int fit_w, int fit_h) {
+    cover_load(source, size, scale, radius, reveal, fit_w, fit_h);
   };
   cover_begin([](const std::string &source, std::shared_ptr<Cover> cover) {
     Job *job = new Job{Job::Kind::Cover, {}, source, {}, 0, false};
@@ -533,6 +537,14 @@ bool begin(const nextion::Config &uart, Hooks hooks) {
     return false;
   /* The UART first: the task talks to the display as soon as it runs. */
   if (!g_display.begin(uart, [](const nextion::Message &m) {
+        /* The answers to "sendme" are the driver's flow control (it waits for them itself, nextion::Display): not
+           a job. A cover drawn sends one every 512 bytes, hundreds, and the task takes a job per part it draws --
+           they filled the queue ("queue full, dropping a display job" by the dozen). That the display is there
+           the link tells by every other message, else by a ping of its own. */
+        if (m.kind == nextion::Message::Kind::Page) {
+          g_page_heard_us = esp_timer_get_time();   // still a sign it is there (link_step)
+          return;
+        }
         post(new Job{Job::Kind::Message, m, {}, {}, 0, false, esp_timer_get_time() / 1000});
       }))
     return false;
