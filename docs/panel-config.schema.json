@@ -1670,6 +1670,13 @@
             "sharpen",
             "wipe"
           ]
+        },
+        "weather_animation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "x-nspanel-pro": true,
+          "description": "the weather icons moving (Meteocons' animations): how fast, in % of Meteocons' own pace (default 15); 0: still"
         }
       },
       "additionalProperties": false

@@ -486,7 +486,11 @@ class Validator {
     if (!object(d, path))
       return;
     allowed(d, path, {"language", "date_format", "time_format", "background", "theme", "texts", "home_after", "screen",
-                      "sound", "notifications", "open_page", "current_page", "page_fade", "cover_reveal"});
+                      "sound", "notifications", "open_page", "current_page", "page_fade", "cover_reveal",
+                      "weather_animation"});   // the NSPanel Pro's own: taken, and ignored here
+    if (const cJSON *v = cJSON_GetObjectItem(d, "weather_animation");
+        v && (!cJSON_IsNumber(v) || v->valuedouble != v->valueint || v->valueint < 0 || v->valueint > 100))
+      fail(member(path, "weather_animation"), "must be 0 (still) to 100 (%)");
     // how the media page's cover appears (Cover.h)
     one_of(d, "cover_reveal", path, {"dissolve", "center", "sharpen", "wipe"});
     // a swipe to another page fades out and in, that many ms each way (0: not)
