@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import kotlinx.serialization.json.Json
@@ -180,6 +181,25 @@ class Design private constructor(private val context: Context) {
         if (name.isEmpty()) null
         else picture("design/${if (theme.weather == "line-strong") "weather-line-strong" else "weather"}/$name.png")
             ?: picture("design/weather/$name.png")
+
+    /** The Meteocons Lottie animations there are (assets design/weather-lottie). */
+    private val lotties: Set<String> = runCatching { context.assets.list("design/weather-lottie")?.map { it.removeSuffix(".json") }?.toSet() }.getOrNull().orEmpty()
+    fun hasLottie(name: String) = name in lotties
+
+    private val inks = HashMap<ImageBitmap, android.graphics.Rect>()
+
+    /** What a picture draws: the box round its pixels that are not (nearly) transparent (compose.py fit_icon). */
+    fun inkOf(pic: ImageBitmap): android.graphics.Rect = synchronized(inks) {
+        inks.getOrPut(pic) {
+            val w = pic.width; val h = pic.height
+            val px = IntArray(w * h).also { pic.asAndroidBitmap().getPixels(it, 0, w, 0, 0, w, h) }
+            var l = w; var t = h; var r = -1; var b = -1
+            for (y in 0 until h) for (x in 0 until w) if ((px[y * w + x] ushr 24) > 8) {
+                if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y
+            }
+            if (r < 0) android.graphics.Rect(0, 0, w, h) else android.graphics.Rect(l, t, r + 1, b + 1)
+        }
+    }
 
     /** A background at the screen's size: the one made for it, else the nearest made (scaled by the caller). */
     fun background(id: String, w: Int, h: Int): ImageBitmap? {

@@ -68,6 +68,7 @@ The NSPanel Pro takes the same configuration. Where it can do more or does it ot
 | `display.screen.wake_on_approach` | someone coming close counts as a touch (the proximity sensor; default `true`) |
 | `home.relay_style` | how home shows the relays (the Gen2 has two and no buttons for them): `label` (default) the ESP32's label with a bar under it, a touch on it switching; `pills`, `tiles` (icon, state and name), `switches` (a row with a switch): buttons to touch, lit while on; `none`: nothing, no label, no bar. A relay without an entry in `relays` shows as a button too, named by its number. The web interface's Panel page chooses it |
 | `home.relays[].icon` | the relay's icon on its pill, tile or row (default `power`) |
+| `display.weather_animation` | the weather icons moving, home's and the weather page's (Meteocons' animations, drawn as vectors): how fast, in % of Meteocons' own pace (1 to 100, default 15: calm); `0`: still. The web interface's Panel page has a slider for it. The White background keeps the design's still pictures |
 
 These are marked `"x-nspanel-pro"` in the schema; the ESP32 takes them and ignores them.
 

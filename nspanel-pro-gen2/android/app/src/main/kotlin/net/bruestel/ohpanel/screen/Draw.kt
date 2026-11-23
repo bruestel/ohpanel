@@ -131,3 +131,57 @@ fun Int.color() = Color(this)
 /** density of the screen, for a Geo */
 @Composable
 fun densityNow(): Pair<Float, Float> = LocalDensity.current.let { it.density to it.fontScale }
+
+
+/**
+ * A weather picture as the ESP32's design places it (compose.py fit_icon): cut to what it draws, scaled to fill its
+ * place with [margin] px free round it, its proportions kept, centred -- or standing on the place's bottom.
+ * [left], [top], [w], [h]: the place, in screen px within the parent Box.
+ */
+@Composable
+fun BoxScope.FittedPicture(pic: androidx.compose.ui.graphics.ImageBitmap, left: Float, top: Float, w: Float, h: Float, margin: Float, bottom: Boolean) {
+    val design = LocalDesign.current ?: return
+    val ink = design.inkOf(pic)
+    val k = minOf((w - 2 * margin) / ink.width(), (h - 2 * margin) / ink.height())
+    val dw = ink.width() * k; val dh = ink.height() * k
+    val x = left + (w - dw) / 2
+    val y = if (bottom) top + h - margin - dh else top + (h - dh) / 2
+    androidx.compose.foundation.Canvas(Modifier.offset { androidx.compose.ui.unit.IntOffset(x.roundToInt(), y.roundToInt()) }
+        .size(LocalGeo.current.dpOf(dw), LocalGeo.current.dpOf(dh))) {
+        drawImage(pic, androidx.compose.ui.unit.IntOffset(ink.left, ink.top), androidx.compose.ui.unit.IntSize(ink.width(), ink.height()),
+            dstSize = androidx.compose.ui.unit.IntSize(size.width.roundToInt(), size.height.roundToInt()),
+            filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
+    }
+}
+
+
+/**
+ * A weather icon (a Meteocons name) in its place as the ESP32 places its picture (FittedPicture): drawn as a vector
+ * from Meteocons' Lottie animation (assets design/weather-lottie, @meteocons/lottie), still or -- display.
+ * weather_animation, the NSPanel Pro's own -- moving; on the White background, and for an icon without a Lottie,
+ * the ESP32's picture. The vector is scaled so that what it draws fills the place as the picture's ink does.
+ */
+@Composable
+fun BoxScope.WeatherIcon(c: Ctx, name: String, left: Float, top: Float, w: Float, h: Float, margin: Float, bottom: Boolean) {
+    val design = LocalDesign.current ?: return
+    val g = LocalGeo.current
+    val pic = design.weatherPicture(name, c.theme)
+    val lottie = name.isNotEmpty() && c.theme.weather != "line-strong" && design.hasLottie(name)
+    if (!lottie) { pic?.let { FittedPicture(it, left, top, w, h, margin, bottom) }; return }
+    val comp by com.airbnb.lottie.compose.rememberLottieComposition(com.airbnb.lottie.compose.LottieCompositionSpec.Asset("design/weather-lottie/$name.json"))
+    // display.weather_animation: how fast, in % of Meteocons' own pace (default 15: calm, for a panel on the wall); 0: still
+    val speed = ((Format.int(Format.obj(c.config, "display"), "weather_animation") ?: 15).coerceIn(0, 100)) / 100f
+    val moving = speed > 0f
+    val progress by com.airbnb.lottie.compose.animateLottieCompositionAsState(comp, iterations = com.airbnb.lottie.compose.LottieConstants.IterateForever,
+        isPlaying = moving, speed = if (moving) speed else 1f)
+    // the picture's ink as a share of it: the vector's box that much larger, so its icon fills the place alike
+    val ink = pic?.let { design.inkOf(it) }
+    val fw = ink?.let { it.width().toFloat() / pic.width } ?: 0.75f
+    val fh = ink?.let { it.height().toFloat() / pic.height } ?: 0.75f
+    val fBottom = ink?.let { (pic.height - it.bottom).toFloat() / pic.height } ?: 0.12f
+    val k = minOf((w - 2 * margin) / fw, (h - 2 * margin) / fh)
+    val x = left + (w - k) / 2
+    val y = if (bottom) top + h - margin - k * (1 - fBottom) else top + (h - k) / 2
+    com.airbnb.lottie.compose.LottieAnimation(comp, { if (moving) progress else 0f },
+        Modifier.offset { androidx.compose.ui.unit.IntOffset(x.roundToInt(), y.roundToInt()) }.size(g.dpOf(k), g.dpOf(k)))
+}

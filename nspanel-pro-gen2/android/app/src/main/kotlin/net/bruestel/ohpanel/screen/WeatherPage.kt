@@ -102,37 +102,38 @@ private fun BoxScope.Day(c: Ctx, d: JsonObject, y: (Float, Float) -> Float) {
     val t = c.theme
     obj(d, "icon")?.let { icon ->
         val code = if (has(icon, "code")) str(icon, "code") else c.stateOf(icon)?.state
-        val pic = c.design.weatherPicture(c.design.weatherIcon(str(icon, "codes"), code), t)
-        Crossfade(pic, Modifier.offset { IntOffset(g.px(16f).roundToInt(), y(a, a).roundToInt()) }.size(g.dp(100f), g.dp(100f)),
-            animationSpec = tween(400), label = "weather") { p ->
-            if (p != null) Image(p, null, Modifier.fillMaxSize())
+        val name = c.design.weatherIcon(str(icon, "codes"), code)
+        Crossfade(name, Modifier.offset { IntOffset(g.px(16f).roundToInt(), y(a, a).roundToInt()) }.size(g.dp(100f), g.dp(100f)),
+            animationSpec = tween(400), label = "weather") { n ->
+            // as the ESP32's: filling its 100 px place, centred
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) { WeatherIcon(c, n, 0f, 0f, g.px(100f), g.px(100f), g.px(2f), bottom = false) }
         }
     }
     val mx = obj(d, "max"); val mn = obj(d, "min"); val cond = obj(d, "condition")
     val high = degrees(c, mx); val low = degrees(c, mn)
     val words = if (cond != null) c.valueOf(cond) else ""
-    val arrow = c.design.glyph("arrow-down-thin").ifEmpty { c.design.glyph("arrow-down") }
-    val x0 = g.px(128f)
-    if (words.isNotEmpty()) {
-        // the high a size smaller, the low right after it (at the next of its places the high's width leaves), the
-        // condition large under them
-        val bottom = y(a, 96f)
-        if (mx != null) TextAt(high, x0, bottom - g.px(Fonts.TEXT[4] * 0.21f), Fonts.TEXT[4], t.text.color(), maxWidth = g.px(150f))
-        if (mn != null) {
-            val need = 128f + (if (high.isEmpty()) 0f else measure(high, Fonts.TEXT[4]) / g.s + 10f)
-            val k = ceil((need - 172f) / 10f).toInt().coerceIn(0, 9)
-            val ax = 172f + k * 10f
-            IconAt(arrow, g.px(ax + 13f), y(a, 87f), Fonts.ICON24, t.dim.color())
-            TextAt(low, g.px(ax + 26f), bottom - g.px(Fonts.TEXT[3] * 0.25f), Fonts.TEXT[3], t.dim.color(), maxWidth = g.px(110f))
-        }
-        TextMid(words, x0, y(a, 120f), Fonts.TEXT[3], t.text.color(), maxWidth = g.w - g.px(12f) - x0)
-    } else {
-        if (mx != null) TextMid(high, x0, y(a, 77f), Fonts.TEXT[5], t.text.color(), maxWidth = g.px(300f))
-        if (mn != null) {
-            IconAt(arrow, g.px(141f), y(a, 121f), Fonts.ICON24, t.dim.color())
-            TextMid(low, g.px(156f), y(a, 121f), Fonts.TEXT[3], t.dim.color(), maxWidth = g.px(270f))
-        }
+    /* The high and the low on one line, the same size (font 4), each after its arrow ("↑ 16°  ↓ 11°"), as the ESP32
+       0.27.5 (forum #173: a high alone, large, read as the temperature now): with the condition in words the line at
+       the top and the words under it, without them in the middle beside the icon. The low at the first of its places
+       (6 px apart from x 200) past the high's width, as the ESP32's (layout WEATHER_LINE_*). */
+    val up = c.design.glyph("arrow-up-thin").ifEmpty { c.design.glyph("arrow-up") }
+    val down = c.design.glyph("arrow-down-thin").ifEmpty { c.design.glyph("arrow-down") }
+    val top = words.isNotEmpty()
+    val lineY = if (top) 50f else 73f
+    val base = y(a, lineY + 46f) - g.px(Fonts.TEXT[4] * 0.21f)     // the field's text on its bottom
+    val arrowCy = y(a, lineY + 4f + 21f)
+    if (mx != null) {
+        IconAt(up, g.px(128f + 16f), arrowCy, Fonts.ICON32, t.text.color())
+        TextAt(high, g.px(160f), base, Fonts.TEXT[4], t.text.color(), maxWidth = g.px(120f))
     }
+    if (mn != null) {
+        val highEnd = if (mx != null) 160f + measure(high, Fonts.TEXT[4]) / g.s + 8f else 128f
+        val k = ceil((highEnd - 200f) / 6f).toInt().coerceIn(0, 9)
+        val ax = if (mx != null) 200f + k * 6f else 128f
+        IconAt(down, g.px(ax + 16f), arrowCy, Fonts.ICON32, t.dim.color())
+        TextAt(low, g.px(ax + 32f), base, Fonts.TEXT[4], t.dim.color(), maxWidth = minOf(g.px(120f), g.w - g.px(12f) - g.px(ax + 32f)))
+    }
+    if (top) TextMid(words, g.px(128f), y(a, 120f), Fonts.TEXT[3], t.text.color(), maxWidth = g.w - g.px(12f) - g.px(128f))
 }
 
 /** The cards of the extras: three in a row, two rows (WEATHER_CHIPS). */

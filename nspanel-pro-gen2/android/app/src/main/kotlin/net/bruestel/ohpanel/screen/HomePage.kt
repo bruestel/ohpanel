@@ -48,7 +48,16 @@ fun HomePage(c: Ctx, relays: List<Boolean>, open: (String) -> Unit, relayPressed
     // x and y as the ESP32's design has them, scaled; the room a taller screen has besides goes, in three equal
     // parts, between the status row and the weather and clock, between those and the values, info lines and
     // shortcuts, and between those and the relays at the bottom -- each group stays as the design draws it
-    val extra = (g.h - 320f * g.s).coerceAtLeast(0f)
+    // the room the relays take at the bottom by how they show (home.relay_style): the ESP32's label and bar keep
+    // its design's (the whole 320 px); buttons their height and a margin; none (or no relays) nothing -- what is above
+    // ends that much higher, the rest spread between the parts above as before
+    val style = str(h, "relay_style", "label")
+    val shownRelays = relays.isNotEmpty() && style != "none"
+    val extra = when {
+        !shownRelays && style == "none" || relays.isEmpty() -> g.h - g.px(12f) - g.px(280f)
+        style == "label" -> g.h - 320f * g.s
+        else -> g.h - relayBand(style, g) - g.px(280f)
+    }.coerceAtLeast(0f)
     fun x(v: Float) = g.px(v)
     fun y(anchor: Float, inside: Float = anchor) = inside * g.s + when {
         anchor < 30f -> 0f
@@ -105,9 +114,8 @@ private fun BoxScope.Weather(c: Ctx, h: JsonObject?, x: (Float) -> Float, y: (Fl
     val weather = obj(h, "weather_icon")
     if (weather != null && has(weather, "item")) {
         val name = c.design.weatherIcon(str(weather, "codes"), c.stateOf(weather)?.takeIf { !it.undefined }?.state)
-        c.design.weatherPicture(name, c.theme)?.let { pic ->
-            Image(pic, null, Modifier.offset { IntOffset(x(12f).roundToInt(), y(a, a).roundToInt()) }.size(g.dp(116f), g.dp(116f)))
-        }
+        // as the ESP32's: cut to what it draws, filling the 116 px place, standing on its bottom 2 px above the edge
+        WeatherIcon(c, name, x(12f), y(a, a), g.px(116f), g.px(116f), g.px(2f), bottom = true)
         val page = str(h, "weather_page")
         if (page.isNotEmpty()) Hotspot(x(12f), y(a, a), g.px(116f), g.px(116f)) { open(page) }
     }
@@ -322,12 +330,18 @@ private fun BoxScope.Relays(c: Ctx, h: JsonObject?, relays: List<Boolean>, press
         }
         val margin = g.px(12f); val gap = g.px(12f)
         val w = (g.w - 2 * margin - gap) / 2
-        val bh = g.px(if (style == "tiles") 56f else 48f)
+        val bh = relayButtonHeight(style, g)
         val x = margin + i * (w + gap)
         val y = g.h - g.px(12f) - bh
         RelayButton(c, style, x, y, w, bh, label, c.design.glyph(str(r, "icon", "power")), on) { pressed(i) }
     }
 }
+
+/** A relay button's height by its look (pills and switches 60 design px, tiles 72). */
+private fun relayButtonHeight(style: String, g: Geo) = g.px(if (style == "tiles") 72f else 60f)
+
+/** What the relay buttons take at the bottom: their height and the margins round them. */
+private fun relayBand(style: String, g: Geo) = relayButtonHeight(style, g) + 2 * g.px(12f)
 
 /** A relay as a button on home: a pill, a tile (its state under its name) or a row with a switch; lit while on. */
 @Composable
@@ -361,20 +375,20 @@ private fun BoxScope.RelayButton(c: Ctx, style: String, x: Float, y: Float, w: F
         .clickable(press, indication = null, onClick = onClick)) {
         when (style) {
             "pills" -> {
-                val lw = measure(label, Fonts.TEXT[2]).coerceAtMost(w - h - g.px(36f))
-                val x0 = (w - (g.px(28f) + lw)) / 2
-                IconAt(glyph, x0 + g.px(11f), h / 2, Fonts.ICON24, iconInk)
-                TextMid(label, x0 + g.px(28f), h / 2, Fonts.TEXT[2], ink, maxWidth = w - h - g.px(36f))
+                val lw = measure(label, Fonts.TEXT[3]).coerceAtMost(w - h - g.px(36f))
+                val x0 = (w - (g.px(32f) + lw)) / 2
+                IconAt(glyph, x0 + g.px(13f), h / 2, Fonts.ICON32, iconInk)
+                TextMid(label, x0 + g.px(32f), h / 2, Fonts.TEXT[3], ink, maxWidth = w - h - g.px(36f))
             }
             "tiles" -> {
-                IconAt(glyph, g.px(28f), h / 2, Fonts.ICON32, iconInk)
-                TextMid(if (on) c.lang.on else c.lang.off, g.px(52f), h / 2 - g.px(10f), Fonts.TEXT[0], ink.copy(alpha = 0.7f), maxWidth = w - g.px(60f))
-                TextMid(label, g.px(52f), h / 2 + g.px(9f), Fonts.TEXT[2], ink, maxWidth = w - g.px(60f))
+                IconAt(glyph, g.px(32f), h / 2, Fonts.ICON48, iconInk)
+                TextMid(if (on) c.lang.on else c.lang.off, g.px(62f), h / 2 - g.px(12f), Fonts.TEXT[1], ink.copy(alpha = 0.7f), maxWidth = w - g.px(64f))
+                TextMid(label, g.px(62f), h / 2 + g.px(11f), Fonts.TEXT[3], ink, maxWidth = w - g.px(64f))
             }
             else -> {   // a row: the icon, the name, a switch at its end
-                IconAt(glyph, g.px(24f), h / 2, Fonts.ICON24, iconInk)
-                val sw = g.px(44f); val sh = g.px(24f)
-                TextMid(label, g.px(44f), h / 2, Fonts.TEXT[2], ink, maxWidth = w - g.px(44f) - sw - g.px(16f))
+                IconAt(glyph, g.px(26f), h / 2, Fonts.ICON32, iconInk)
+                val sw = g.px(52f); val sh = g.px(30f)
+                TextMid(label, g.px(50f), h / 2, Fonts.TEXT[3], ink, maxWidth = w - g.px(50f) - sw - g.px(16f))
                 val knob by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f,
                     androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 500f), label = "knob")
                 val track by animateColorAsState(if (on) t.accent.color() else t.track.color(), anim, label = "track")

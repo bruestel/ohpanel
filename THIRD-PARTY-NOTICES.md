@@ -118,3 +118,34 @@ OHpanel is a community project and is not affiliated with or endorsed by the
 openHAB project or the openHAB Foundation. "openHAB" is a trademark of the
 openHAB Foundation e.V. The logo borrows only openHAB's brand colour; its
 shapes are our own.
+
+## NSPanel Pro app
+
+The Android app for the NSPanel Pro (`nspanel-pro-gen2/android`) is OHpanel's own code under the Apache License 2.0.
+Its APK carries, besides it, the libraries Gradle fetches (pinned in `nspanel-pro-gen2/android/gradle/libs.versions.toml`),
+the web interface's (pinned in `nspanel-pro-gen2/android/web/package-lock.json`) and these assets; the licence texts
+the APK carries are in its `assets/licenses` (`nspanel-pro-gen2/android/app/src/main/assets/licenses`) and
+`assets/design/licenses`.
+
+| What | Licence | Source |
+|---|---|---|
+| Jetpack Compose, AndroidX, Kotlin and kotlinx (the app's screen and runtime) | Apache 2.0 | [developer.android.com/jetpack](https://developer.android.com/jetpack), [kotlinlang.org](https://kotlinlang.org) |
+| Ktor and Netty (the web server) | Apache 2.0 | [ktor.io](https://ktor.io), [netty.io](https://netty.io) |
+| Bouncy Castle (the certificates) | Bouncy Castle Licence (MIT) | [bouncycastle.org](https://www.bouncycastle.org) |
+| jmDNS (the panel's .local name, finding openHAB) | Apache 2.0 | [jmdns/jmdns](https://github.com/jmdns/jmdns) |
+| Eclipse Paho MQTT v5 client (the eWeLink app's broker) | EPL 2.0 / EDL 1.0 | [eclipse/paho.mqtt.java](https://github.com/eclipse/paho.mqtt.java) |
+| OkHttp (openHAB, pictures) | Apache 2.0 | [square/okhttp](https://github.com/square/okhttp) |
+| json-schema-validator by OptimumCode (the panel configuration's check) | MIT | [OptimumCode/json-schema-validator](https://github.com/OptimumCode/json-schema-validator) |
+| LiteRT (the wake word's models) | Apache 2.0 | [google-ai-edge/LiteRT](https://github.com/google-ai-edge/LiteRT) |
+| ZXing core (the QR page's codes) | Apache 2.0 | [zxing/zxing](https://github.com/zxing/zxing) |
+| Lottie for Android (the weather icons drawn and animated) | Apache 2.0 | [airbnb/lottie-android](https://github.com/airbnb/lottie-android) |
+| Vue and Vue Router (the web interface) | MIT | [vuejs/core](https://github.com/vuejs/core), [vuejs/router](https://github.com/vuejs/router) |
+| The wake word's models and their training data, see `assets/licenses/WAKE-WORD.txt` and `assets/licenses/hey_openhab` | Apache 2.0 (models); the data's licences there | [esphome/micro-wake-word-models](https://github.com/esphome/micro-wake-word-models), [kahrendt/microWakeWord](https://github.com/kahrendt/microWakeWord) |
+| Silero VAD v5's weights (the end of what is said) | MIT (`assets/licenses/SILERO-VAD.txt`) | [snakers4/silero-vad](https://github.com/snakers4/silero-vad) |
+| KISS FFT's approach in the wake word's feature frontend | BSD 3-Clause (`assets/licenses/KISSFFT-BSD-3-Clause.txt`) | [mborgerding/kissfft](https://github.com/mborgerding/kissfft) |
+| The display design's fonts, taken as they are for the panel's own screen: Ubuntu Regular 0.83 (Canonical Ltd.) and the Material Design Icons webfont | Ubuntu Font Licence 1.0 (`assets/licenses/UFL.txt`); Apache 2.0 (`assets/design/licenses/MDI-LICENSE.txt`) | [Ubuntu font](https://design.ubuntu.com/font), [Material Design Icons](https://pictogrammers.com/library/mdi/) |
+| The weather pictures of the display design (Meteocons 2.0.0, see *Display design* above), for the White background and an icon without an animation | MIT (`assets/design/licenses/METEOCONS-LICENSE.txt`) | [basmilius/weather-icons](https://github.com/basmilius/weather-icons) |
+| Weather icons: Meteocons by Bas Milius, the Lottie animations of `@meteocons/lottie` 0.1.0, style "fill" (the icons the weather code tables use; `assets/design/weather-lottie`) | MIT (`assets/licenses/meteocons-lottie/LICENSE`) | [basmilius/meteocons](https://github.com/basmilius/meteocons) |
+
+The backgrounds (`nspanel-pro-gen2/tools/backgrounds.py`) and OHpanel's own icons (`nspanel-pro-gen2/tools/own_icons.py`)
+are drawn by the display design's own code (see *Display design* and *OHpanel's own icons*): OHpanel's, Apache 2.0.

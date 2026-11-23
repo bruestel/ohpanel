@@ -128,6 +128,7 @@ dependencies {
     implementation(libs.jmdns)
     implementation(libs.paho.mqttv5)
     implementation(libs.okhttp)
+    implementation(libs.lottie.compose)
     implementation(libs.zxing.core)
     // the panel config checked against docs/panel-config.schema.json, the one the ESP32 has too
     implementation(libs.jsonschema)
@@ -231,6 +232,9 @@ val designFiles = mapOf(
     "boards/nspanel/nextion/assets/weather-line-strong" to "weather-line-strong",
     "components/app_display/texts.json" to "texts.json",
     "components/app_display/openhab-icons.json" to "openhab-icons.json",
+    // their licences, in the APK beside them
+    "boards/nspanel/nextion/assets/fonts/MDI-LICENSE.txt" to "licenses/MDI-LICENSE.txt",
+    "boards/nspanel/nextion/assets/meteocons/LICENSE" to "licenses/METEOCONS-LICENSE.txt",
 )
 val copyDesign = tasks.register<CopyDesign>("copyDesign") {
     val root = rootProject.layout.projectDirectory.dir("../..")

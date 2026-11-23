@@ -101,6 +101,11 @@ function editRelay(i: number, key: 'label' | 'icon', value: string) {
   while (list.length && list[list.length - 1] === null) list.pop()
   editHome('relays', list.length ? list : undefined)
 }
+// the weather icons' pace (display.weather_animation): % of Meteocons' own, 15 by default, 0 still
+const weatherPace = computed(() => {
+  const v = (panel.cfg?.display?.weather_animation as number | undefined) ?? 15
+  return v ? `${v} %` : 'still'
+})
 const language = computed({
   get: () => (panel.cfg?.display?.language as string | undefined) ?? 'en',
   set: (v: string) => editDisplay('language', v, 'en'),
@@ -119,6 +124,13 @@ const language = computed({
           <option v-for="[code, name] in LANGUAGES" :key="code" :value="code">{{ name }}</option>
         </select></label>
       </div>
+      <div class="screen wide">
+        <label>Weather icons moving<div class="slider"><input type="range" min="0" max="100" step="5" :disabled="!panel.cfg"
+          :value="(panel.cfg?.display?.weather_animation as number | undefined) ?? 15" aria-label="Weather icons' pace"
+          @input="editDisplay('weather_animation', Number(($event.target as HTMLInputElement).value), 15)">
+          <output>{{ weatherPace }}</output></div></label>
+      </div>
+      <p class="pace-hint">How fast the weather icons move, in % of Meteocons' own pace (15 % by default); 0: still. On home and the weather page; the White background keeps still pictures.</p>
     </div>
 
     <div v-if="relayCount > 0 && panel.cfg" class="card">
@@ -255,6 +267,7 @@ const language = computed({
 </template>
 
 <style scoped>
+.pace-hint { margin: -.3rem 0 0; font-size: 13px; color: var(--dim) }
 .relay-name { display: block; width: 100%; box-sizing: border-box; margin-top: .3rem; padding: .6rem .7rem; border: 0;
   border-radius: 6px; background: var(--surface2); color: var(--fg); font: inherit }
 .styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .6rem; margin-bottom: .8rem }
