@@ -486,8 +486,8 @@ class Validator {
     if (!object(d, path))
       return;
     allowed(d, path, {"language", "date_format", "time_format", "background", "theme", "texts", "home_after", "screen",
-                      "sound", "notifications", "open_page", "current_page", "page_fade", "cover_reveal",
-                      "weather_animation"});   // the NSPanel Pro's own: taken, and ignored here
+                      "sound", "notifications", "open_page", "current_page", "start_page", "page_fade", "cover_reveal",
+                      "weather_animation"});   // weather_animation: the NSPanel Pro's own, taken and ignored here
     if (const cJSON *v = cJSON_GetObjectItem(d, "weather_animation");
         v && (!cJSON_IsNumber(v) || v->valuedouble != v->valueint || v->valueint < 0 || v->valueint > 100))
       fail(member(path, "weather_animation"), "must be 0 (still) to 100 (%)");
@@ -510,6 +510,14 @@ class Validator {
     // an item whose state, a page id, opens that page; the panel sets it to NULL after
     if (const cJSON *o = cJSON_GetObjectItem(d, "open_page")) {
       const std::string p = member(path, "open_page");
+      if (object(o, p)) {
+        allowed(o, p, {"item"});
+        item_name(cJSON_GetObjectItem(o, "item"), member(p, "item"));
+      }
+    }
+    // an item whose state, a page id, is the start page while it names one
+    if (const cJSON *o = cJSON_GetObjectItem(d, "start_page")) {
+      const std::string p = member(path, "start_page");
       if (object(o, p)) {
         allowed(o, p, {"item"});
         item_name(cJSON_GetObjectItem(o, "item"), member(p, "item"));
@@ -905,8 +913,10 @@ class Validator {
     // buttons for -- taken, and ignored here
     one_of(h, "relay_style", path, {"label", "pills", "tiles", "switches", "none"});
     slots(h, "relays", path, kMaxRelays, [&](const cJSON *e, const std::string &p) {
-      allowed(e, p, {"label", "item", "relay", "hidden", "open", "icon"});   // icon: the NSPanel Pro's own
+      allowed(e, p, {"label", "text", "item", "relay", "hidden", "open", "events", "double", "triple", "hold",
+                     "icon"});   // icon: the NSPanel Pro's own
       string(e, "label", p, false, 24);
+      item_ref(e, "text", p);   // the label from an item's state, the fixed one while it has none
       icon(e, p);
       optional_item(e, p);
       boolean(e, "hidden", p);
@@ -922,6 +932,31 @@ class Validator {
           fail(member(p, "relay"), "the button opens a page: it switches no relay (\"relay\": {\"item\"} gives the relay an item)");
         if (cJSON_IsTrue(cJSON_GetObjectItem(e, "hidden")))
           fail(member(p, "hidden"), "a button that opens a page shows its label");
+      }
+      // every press, double, triple press, hold and its end to an item, as a command (SINGLE ... CLEAR): for rules
+      if (const cJSON *v = cJSON_GetObjectItem(e, "events"))
+        item_name(v, member(p, "events"));
+      // what a double or triple press and a hold do: one of what a press does -- switch the relay, toggle an item,
+      // open a page (or step the swipe row)
+      for (const char *g : {"double", "triple", "hold"}) {
+        const cJSON *act = cJSON_GetObjectItem(e, g);
+        const std::string gp = member(p, g);
+        if (!act || !object(act, gp))
+          continue;
+        allowed(act, gp, {"relay", "item", "open"});
+        const int n = !!cJSON_GetObjectItem(act, "relay") + !!cJSON_GetObjectItem(act, "item") +
+                      !!cJSON_GetObjectItem(act, "open");
+        if (n != 1) {
+          fail(gp, "takes one of \"relay\": true, \"item\" or \"open\"");
+          continue;
+        }
+        if (const cJSON *v = cJSON_GetObjectItem(act, "relay"); v && !cJSON_IsTrue(v))
+          fail(member(gp, "relay"), "must be true (the button's relay switched)");
+        if (const cJSON *v = cJSON_GetObjectItem(act, "item"))
+          item_name(v, member(gp, "item"));
+        if (const cJSON *v = cJSON_GetObjectItem(act, "open");
+            !(cJSON_IsString(v) && (std::strcmp(v->valuestring, "next") == 0 || std::strcmp(v->valuestring, "previous") == 0)))
+          open(act, gp);
       }
       // true, false or an item of its own
       if (const cJSON *own = cJSON_GetObjectItem(e, "relay"); cJSON_IsObject(own)) {
@@ -1120,17 +1155,45 @@ class Validator {
       if (has_rows && (cJSON_GetObjectItem(pg, "icon") || cJSON_GetObjectItem(pg, "value_style")))
         fail(p, "\"icon\", \"color\", \"value_style\" and \"format\" on the page are for \"group\"; give them per row");
     } else if (t == "cover") {
-      allowed(pg, p, {"id", "type", "title", "icon", "item", "group", "hide_slider", "commands", "live", "style",
+      allowed(pg, p, {"id", "type", "title", "icon", "item", "group", "pair", "hide_slider", "commands", "live", "style",
                       "reverse", "presets", "moving", "metadata", "from"});
       one_of(pg, "from", p, {"left", "right"});   // a gate: the side it comes in from (default right)
       boolean(pg, "live", p);   // the position sent while the finger moves on the drawing (default: when let go)
       icon(pg, p);
-      // one cover ("item") or a group's members as rows ("group", its own commands to all of them)
+      // one cover ("item"), a group's members as rows ("group", its own commands to all of them) or two side by side
+      // ("pair": [{item, label?}, {item, label?}], the pills choosing what the buttons move)
       const cJSON *item = cJSON_GetObjectItem(pg, "item"), *group = cJSON_GetObjectItem(pg, "group");
-      if (!item && !group)
-        fail(member(p, "item"), "is required (or \"group\")");
+      const cJSON *pair = cJSON_GetObjectItem(pg, "pair");
+      if (!item && !group && !pair)
+        fail(member(p, "item"), "is required (or \"group\" or \"pair\")");
+      else if (pair && (item || group))
+        fail(member(p, "pair"), "goes without \"item\" or \"group\"");
       else if (item && group)
         fail(member(p, "group"), "goes without \"item\"");
+      if (pair) {
+        const std::string pp = member(p, "pair");
+        if (!cJSON_IsArray(pair) || cJSON_GetArraySize(pair) != 2) {
+          fail(pp, "must be a list of two covers");
+        } else {
+          int k = 0;
+          for (const cJSON *e = pair->child; e; e = e->next, k++) {
+            const std::string ep = pp + "[" + std::to_string(k) + "]";
+            if (!object(e, ep))
+              continue;
+            allowed(e, ep, {"item", "label"});
+            if (const cJSON *ei = cJSON_GetObjectItem(e, "item"))
+              item_name(ei, member(ep, "item"));
+            else
+              fail(member(ep, "item"), "is required");
+            string(e, "label", ep, false, 16);
+          }
+        }
+        for (const char *key : {"presets", "moving"})   // each cover's own, in its metadata
+          if (cJSON_GetObjectItem(pg, key))
+            fail(member(p, key), "goes without \"pair\" (give each cover's in its metadata)");
+        if (cJSON_GetObjectItem(cJSON_GetObjectItem(pg, "commands"), "item"))
+          fail(member(member(p, "commands"), "item"), "goes without \"pair\" (each cover's \"command_item\" in its metadata)");
+      }
       if (item)
         item_name(item, member(p, "item"));
       if (group)

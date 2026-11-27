@@ -3,6 +3,7 @@
    design, driven by the events the display sends.
 */
 
+#include "appdisplay/ButtonGesture.h"
 #include "appdisplay/Engine.h"
 #include "appdisplay/Icons.h"
 #include "appdisplay/OhIcons.h"
@@ -313,11 +314,20 @@ int main(int argc, char **argv) {
   CHECK(rec.has("clock.txt=\"12:33\""));
   // outdoors as weather apps show it: degrees only, the sign in the number's size and colour (its wide field)
   CHECK(rec.has("outdoor.txt=\"17°\"") && rec.has("vis outdoor,1") && rec.has("vis outdoor_n4,0"));
-  // today's low and high: "↓9° ↑19°", the low in a field as wide as it (21 px: three half digits),
-  // the high's arrow and value right after it
-  CHECK(rec.has("low3.txt=\"9°\"") && rec.has("vis low3,1") && rec.has("vis low_arrow,1"));
-  CHECK(rec.has("high3.txt=\"19°\"") && rec.has("vis high_arrow3,1") && rec.has("vis high3,1"));
-  CHECK(rec.has("vis high0,0") && rec.pos("vis high0,0") < rec.pos("vis high3,1"));   // hidden first
+  // today's high and low: "↑19° ↓9°", the high first as on the weather page (forum #182): in the design's first
+  // field (lowK, as wide as it), its arrow written up; the low's arrow (written down) and value right after it
+  {
+    CHECK(rec.has("low_arrow.txt=\"\xEF\xA6\xB1\"") && rec.has("vis low_arrow,1"));
+    int k = 0;   // the high's place: as many half digits as "19°" needs
+    for (int j = 1; j <= 7 && !k; j++)
+      if (rec.has("low" + std::to_string(j) + ".txt=\"19°\""))
+        k = j;
+    CHECK(k > 0 && rec.has("vis low" + std::to_string(k) + ",1"));
+    const std::string K = std::to_string(k);
+    CHECK(rec.has("high_arrow" + K + ".txt=\"\xEF\xA6\xB2\"") && rec.has("high" + K + ".txt=\"9°\""));
+    CHECK(rec.has("vis high_arrow" + K + ",1") && rec.has("vis high" + K + ",1"));
+    CHECK(rec.has("vis high0,0") && rec.pos("vis high0,0") < rec.pos("vis high" + K + ",1"));   // hidden first
+  }
   CHECK(rec.has("date.txt=\"Mo, 5. Okt. 26\""));
   CHECK(rec.has("date.font=3"));                          // fits: the design's font
   CHECK(!rec.has_prefix("date.pco="));                    // coloured by the page (th_dim)
@@ -456,6 +466,7 @@ int main(int argc, char **argv) {
     e.on_message(event("home", "short1", "release"));
     CHECK(e.current() == "guest-wifi");
     e.on_message(event("guest-wifi", "close", "release"));
+    e.on_message(loaded("home"));   // home's states bound again once it has loaded
     set_state("Battery_Power", "7 W", "Quantity", nullptr, 7, true);
     rec.out.clear();
     e.on_state("Battery_Power");
@@ -1174,10 +1185,12 @@ int main(int argc, char **argv) {
     rec.out.clear();
     e.on_message(loaded("weather"));
     CHECK(rec.has_prefix("title.txt=\"Heute · "));            // no title of its own: today, then the date
-    // with the condition in words: the high smaller, the low right after it, the condition under them
-    CHECK(rec.has("high_line.txt=\"19°\"") && rec.has("vis high_line,1") && rec.has("vis high,0"));
+    // with the condition in words: the high and the low on the line at the top, each after its arrow, the
+    // condition under them; the line in the middle hidden (forum #173)
+    CHECK(rec.has("high_line.txt=\"19°\"") && rec.has("vis high_line,1") && rec.has("vis line_arrow,1"));
+    CHECK(rec.has("vis high,0") && rec.has("vis high_arrow,0") && rec.has("vis mlow1,0"));
     CHECK(rec.has("condition.txt=\"Light rain\"") && rec.has("vis condition,1"));
-    CHECK(rec.has_prefix("vis low_arrow") && rec.has_prefix("low") && rec.has("vis low_arrow,0") && rec.has("vis low,0"));
+    CHECK(rec.has_prefix("vis low_arrow") && rec.has_prefix("low"));
     {
       const std::string low = rec.with_prefix("low");   // lowK.txt="9°", K the place after "19°"
       CHECK(low.find(".txt=\"9°\"") != std::string::npos && low != "low.txt=\"9°\"");
@@ -1193,7 +1206,9 @@ int main(int argc, char **argv) {
     rec.out.clear();
     e.on_message(loaded("weather"));
     CHECK(rec.has_prefix("title.txt=\"Morgen · ") && rec.has("dots.txt=\"" + small + full + small + "\""));
-    CHECK(rec.has("vis high,1") && rec.has("vis condition,0"));   // no condition that day: the high large, as before
+    // no condition that day: the line in the middle beside the icon, the one at the top hidden
+    CHECK(rec.has("vis high,1") && rec.has("vis high_arrow,1") && rec.has("vis condition,0"));
+    CHECK(rec.has("vis high_line,0") && rec.has_prefix("mlow") && rec.with_prefix("mlow").find(".txt=\"") != std::string::npos);
     e.on_message(event("weather", "swipe", "left"));           // the day after: its weekday
     rec.out.clear();
     e.on_message(loaded("weather"));
@@ -2276,7 +2291,7 @@ int main(int argc, char **argv) {
   {  // without an outdoor temperature in the configuration it does not show
     cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
     cJSON_DeleteItemFromObject(cJSON_GetObjectItem(doc, "home"), "outdoor_temperature");
-    cJSON_DeleteItemFromObject(cJSON_GetObjectItem(doc, "home"), "outdoor_low");  // a high alone: in front
+    cJSON_DeleteItemFromObject(cJSON_GetObjectItem(doc, "home"), "outdoor_high");  // a low alone: in front
     // a second value row, and the first info line's left field as a red badge
     cJSON *home = cJSON_GetObjectItem(doc, "home");
     cJSON_AddItemToArray(cJSON_GetObjectItem(home, "values"),
@@ -2293,7 +2308,8 @@ int main(int argc, char **argv) {
     rec.out.clear();
     e.on_message(loaded("home"));
     CHECK(rec.has("vis outdoor,0"));
-    CHECK(rec.has("high0.txt=\"19°\"") && rec.has("vis high_arrow0,1") && rec.has("vis low_arrow,0"));
+    CHECK(rec.has("high0.txt=\"9°\"") && rec.has("vis high_arrow0,1") && rec.has("vis low_arrow,0"));
+    CHECK(rec.has("high_arrow0.txt=\"\xEF\xA6\xB2\""));   // its arrow down
     CHECK(rec.has("vis row1_icon,1"));
     CHECK(rec.has("vis weather_pic,1"));
     CHECK(rec.has("vis row2,1"));
@@ -3279,6 +3295,58 @@ int main(int argc, char **argv) {
     e.on_message(loaded("covers"));
     CHECK(rec.has("vis row1_hs,0") && rec.has("vis preset1_hs,1") && rec.has("vis dots,1"));
     metadata.erase("gFront");
+    e.set_config(read("test/host/data/office.json"));
+  }
+
+  {  // two covers side by side ("pair"): the pills choose what up / stop / down move (both as the page opens), a
+     // finger on a drawing sets that cover -- the one it came down on
+    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON_AddItemToArray(cJSON_GetObjectItem(doc, "pages"), cJSON_Parse(R"({"id": "pair", "type": "cover",
+        "title": "Living", "pair": [{"item": "Blind_L", "label": "Left"}, {"item": "Blind_R"}]})"));
+    cJSON *lights = nullptr;
+    for (cJSON *pg = cJSON_GetObjectItem(doc, "pages")->child; pg; pg = pg->next)
+      if (std::string(cJSON_GetStringValue(cJSON_GetObjectItem(pg, "id"))) == "lights")
+        lights = pg;
+    cJSON_ReplaceItemInArray(cJSON_GetObjectItem(lights, "buttons"), 0,
+                             cJSON_Parse(R"({"label": "Living", "icon": "blinds", "open": "pair"})"));
+    char *text = cJSON_PrintUnformatted(doc);
+    e.set_config(text);
+    cJSON_free(text);
+    cJSON_Delete(doc);
+    set_state("Blind_L", "30", "Percent", nullptr, 30, true);
+    set_state("Blind_R", "70", "Percent", nullptr, 70, true);
+    e.on_message(loaded("home"));
+    e.on_message(event("home", "swipe", "left"));
+    e.on_message(loaded("buttons"));
+    rec.out.clear();
+    e.on_message(event("buttons", "tile1", "release"));
+    CHECK(e.current() == "pair");
+    CHECK(rec.has(page_cmd("cover2")));                                  // the design's page of two
+    e.on_message(loaded("cover2"));
+    CHECK(rec.has("value1.txt=\"30 %\"") && rec.has("value2.txt=\"70 %\""));
+    commands.clear();
+    e.on_message(event("cover2", "close_cover", "release"));          // both
+    CHECK(commands.size() == 2 && commands[0] == std::make_pair(std::string("Blind_L"), std::string("DOWN")) &&
+          commands[1] == std::make_pair(std::string("Blind_R"), std::string("DOWN")));
+    e.on_message(event("cover2", "pick3", "release"));               // the right one only
+    commands.clear();
+    e.on_message(event("cover2", "open_cover", "release"));
+    CHECK(commands.size() == 1 && commands[0] == std::make_pair(std::string("Blind_R"), std::string("UP")));
+    commands.clear();
+    e.on_message(value("cdrw", 80 * 1000 + 219));                    // a finger on the left drawing, half way down
+    CHECK(commands.empty());                                         // shown only
+    e.on_message(value("cdrw", 200 * 1000 + 219));                   // moving off it: still the left one
+    e.on_message(value("cdru", 200 * 1000 + 219));
+    CHECK(commands.size() == 1 && commands[0].first == "Blind_L");
+    e.on_message(event("cover2", "close", "release"));
+    e.on_message(loaded("buttons"));
+    e.on_message(event("buttons", "tile1", "release"));               // opened again: both chosen
+    e.on_message(loaded("cover2"));
+    commands.clear();
+    e.on_message(event("cover2", "stop_cover", "release"));
+    CHECK(commands.size() == 2);
+    e.on_message(event("cover2", "close", "release"));
+    e.on_message(loaded("buttons"));
     e.set_config(read("test/host/data/office.json"));
   }
 
@@ -4491,10 +4559,152 @@ int main(int argc, char **argv) {
       // only the weather block drawn again, not the page (home's "vis 255,1" would show what its hiding, not sent
       // again, hid: empty fields over the values and the relays' labels)
       CHECK(!r.has_prefix("page ") && !r.has("vis 255,1") && r.has("vis weather_pic,1"));
-      CHECK(r.has("outdoor.txt=\"17°\"") && r.has_suffix_of("high", "\"19°\""));
+      CHECK(r.has("outdoor.txt=\"17°\"") && r.has_suffix_of("low", "\"19°\""));   // the high first, in the field named low
       CHECK(r.has(pic_cmd("weather_pic", "aurora", "weather_home", "partly-cloudy-day-rain")));
       if (g_failures) r.dump();
     }
+  }
+  {  // a relay's label from an item's state ("text", forum #181), the fixed one while it has none
+    Recorder r;
+    Engine w(r, cb);
+    w.release_wait(0);
+    CHECK(w.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
+                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
+    w.set_config(R"({"version": 1, "home": {"relays": [
+      {"label": "Light", "item": "Lamp", "relay": false, "text": {"item": "Lamp_Name"}}, {"label": "Fan"}]}})");
+    set_state("Lamp_Name", "NULL", "UnDef");
+    int64_t t = 1000;
+    w.tick(1791196439);
+    w.idle(t);
+    w.start();
+    w.idle(t += 5000);
+    r.out.clear();
+    w.on_message(loaded("home"));
+    CHECK(r.has("relay1_text.txt=\"Light\"") && r.has("relay2_text.txt=\"Fan\""));   // no state yet: the label
+    r.out.clear();
+    set_state("Lamp_Name", "Reading lamp", "String");
+    w.on_state("Lamp_Name");
+    w.idle(t += 100);
+    CHECK(r.has("relay1_text.txt=\"Reading lamp\"") && !r.has_prefix("relay2_text.txt="));
+    if (g_failures) r.dump();
+  }
+  {  // the start page from an item (display.start_page): a page it names is the start page while it names one
+    Recorder r;
+    Engine w(r, cb);
+    w.release_wait(0);
+    CHECK(w.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
+                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
+    set_state("Start_Page", "NULL", "UnDef");
+    w.set_config(R"({"version": 1, "swipe": ["home", "a"], "display": {"start_page": {"item": "Start_Page"}},
+      "pages": [{"id": "a", "type": "entities", "title": "A", "entities": []},
+                {"id": "cellar", "type": "entities", "title": "Cellar", "entities": []}]})");
+    int64_t t = 1000;
+    w.tick(1791196439);
+    w.idle(t);
+    w.start();
+    w.idle(t += 5000);
+    CHECK(w.current() == "home");
+    set_state("Start_Page", "a", "String");        // on the start page: the new one at once
+    w.on_state("Start_Page");
+    CHECK(w.current() == "a");
+    set_state("Start_Page", "nope", "String");     // not a page: the row's first again
+    w.on_state("Start_Page");
+    CHECK(w.current() == "home");
+    set_state("Start_Page", "cellar", "String");   // a page, but not in the row: none either
+    w.on_state("Start_Page");
+    CHECK(w.current() == "home");
+    set_state("Start_Page", "a", "String");
+    w.on_state("Start_Page");
+    CHECK(w.current() == "a");
+    set_state("Start_Page", "", "String");         // empty: the row's first
+    w.on_state("Start_Page");
+    CHECK(w.current() == "home");
+    if (g_failures) r.dump();
+  }
+  {  // more than a press (forum #179): a double press opens a page, a hold toggles an item, a triple press switches
+     // the relay; every one told to the "events" item as Tasmota names them
+    Recorder r;
+    Engine w(r, cb);
+    w.release_wait(0);
+    CHECK(w.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
+                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
+    w.set_config(R"({"version": 1, "home": {"relays": [
+      {"label": "Light", "events": "Btn1_Event", "double": {"open": "p2"}, "hold": {"item": "All_Off"},
+       "triple": {"relay": true}},
+      {"label": "Fan", "double": {"relay": true}}]},
+      "pages": [{"id": "p2", "type": "entities", "title": "Two", "entities": []}]})");
+    PanelStatus online;
+    online.openhab = true;
+    w.set_status(online);
+    int64_t t = 1000;
+    w.tick(1791196439);
+    w.idle(t);
+    w.start();
+    w.idle(t += 5000);
+    w.on_message(loaded("home"));
+    // what each button listens for: the first all (events), the second a double press, no hold
+    CHECK(w.button_wants(0).presses == 3 && w.button_wants(0).hold);
+    CHECK(w.button_wants(1).presses == 2 && !w.button_wants(1).hold);
+    commands.clear();
+    relays.clear();
+    w.hardware_gesture(0, Gesture::Double);
+    CHECK(commands.size() == 1 && commands[0] == std::make_pair(std::string("Btn1_Event"), std::string("DOUBLE")));
+    CHECK(w.current() == "p2");
+    commands.clear();
+    w.hardware_gesture(0, Gesture::Hold);
+    CHECK(commands.size() == 2 && commands[0].second == "HOLD" && commands[1].first == "All_Off");
+    commands.clear();
+    w.hardware_gesture(0, Gesture::Clear);   // only told
+    CHECK(commands.size() == 1 && commands[0].second == "CLEAR" && relays.empty());
+    w.hardware_gesture(0, Gesture::Triple);
+    CHECK(!relays.empty() && relays.back() == std::make_pair(0, true));
+    w.hardware_gesture(0, Gesture::Single);   // a single press as before: the relay (no item)
+    CHECK(relays.back() == std::make_pair(0, false));
+    commands.clear();
+    w.hardware_gesture(1, Gesture::Hold);     // nothing for it, no events item
+    CHECK(commands.empty() && relays.back() == std::make_pair(0, false));
+    w.hardware_gesture(1, Gesture::Double);
+    CHECK(relays.back() == std::make_pair(1, true));
+    relays.clear();
+    w.hardware_gesture(1, Gesture::Triple);   // nothing for it: three presses, as before
+    CHECK(relays.size() == 3 && relays.back() == std::make_pair(1, false));
+    if (g_failures) r.dump();
+  }
+  {  // the presses told apart: a press acts on release, at once with nothing more wanted; else after the gap, or
+     // at once once as many as wanted came; a hold while down, its end on release; both buttons: nothing
+    ButtonGesture b;
+    const GestureWants one{1, false}, all{3, true};
+    int64_t t = 0;
+    auto press = [&](GestureWants w, int64_t ms, bool other = false) {
+      Gesture g = b.step(true, other, t += 1000, w);
+      for (int64_t at = 20; at < ms; at += 20)
+        if (const Gesture x = b.step(true, other, t += 20000, w); x != Gesture::None) g = x;
+      const Gesture up = b.step(false, false, t += 20000, w);
+      return up != Gesture::None ? up : g;
+    };
+    auto wait = [&](GestureWants w, int64_t ms) {
+      Gesture g = Gesture::None;
+      for (int64_t at = 0; at < ms; at += 20)
+        if (const Gesture x = b.step(false, false, t += 20000, w); x != Gesture::None) g = x;
+      return g;
+    };
+    CHECK(press(one, 100) == Gesture::Single);
+    CHECK(press(one, 1500) == Gesture::Single);       // no hold wanted: up to 2 s a press
+    CHECK(press(one, 2500) == Gesture::None);         // longer: nothing
+    CHECK(press(one, 100, true) == Gesture::None);    // the other one down too: the recovery's
+    CHECK(press(all, 100) == Gesture::None && wait(all, 500) == Gesture::Single);
+    CHECK(press(all, 100) == Gesture::None && wait(all, 100) == Gesture::None && press(all, 100) == Gesture::None &&
+          wait(all, 500) == Gesture::Double);
+    CHECK(press(all, 100) == Gesture::None && press(all, 100) == Gesture::None && press(all, 100) == Gesture::Triple);
+    CHECK(press({2, false}, 100) == Gesture::None && press({2, false}, 100) == Gesture::Double);   // no wait for a third
+    // a bounce between: the press before still waits for its next one
+    CHECK(press(all, 100) == Gesture::None && press(all, 20) == Gesture::None && wait(all, 500) == Gesture::Single);
+    // held: HOLD while down, CLEAR on release, no press
+    bool held = false;
+    b.step(true, false, t += 1000, all);
+    for (int i = 0; i < 50; i++)
+      held = held || b.step(true, false, t += 20000, all) == Gesture::Hold;
+    CHECK(held && b.step(false, false, t += 20000, all) == Gesture::Clear && wait(all, 500) == Gesture::None);
   }
   {  // the weather from one item: the days a rule writes as JSON ("feed"), home's weather block from today's
      // ("weather_feed"); the days before today left out; drawn anew when the item changes and when a day begins
@@ -4519,7 +4729,7 @@ int main(int argc, char **argv) {
     r.out.clear();
     w.on_message(loaded("home"));
     CHECK(r.has("outdoor.txt=\"17°\""));                                  // "now"
-    CHECK(r.has_suffix_of("low", "\"9°\"") && r.has_suffix_of("high", "\"19°\""));   // today's, in whole degrees
+    CHECK(r.has_suffix_of("low", "\"19°\"") && r.has_suffix_of("high", "\"9°\""));   // today's, in whole degrees: the high first
     CHECK(r.has(pic_cmd("weather_pic", "aurora", "weather_home", "partly-cloudy-day-rain")));   // bom "shower"
     w.on_message(event("home", "weather", "release"));
     CHECK(w.current() == "wx");
@@ -4551,7 +4761,7 @@ int main(int argc, char **argv) {
     r.out.clear();
     w.idle(t += 1000);
     CHECK(!r.has_prefix("page ") && !r.has("vis 255,1"));
-    CHECK(r.has_suffix_of("high", "\"23°\"") && r.has(pic_cmd("weather_pic", "aurora", "weather_home", "cloudy")));
+    CHECK(r.has_suffix_of("low", "\"23°\"") && r.has(pic_cmd("weather_pic", "aurora", "weather_home", "cloudy")));
     CHECK(!r.has("outdoor.txt=\"17°\""));   // no "now": no temperature
     // no icon set given: the default one (OpenWeatherMap's ids); below zero rounded as C rounds
     w.set_config(R"({"version": 1, "home": {"weather_feed": {"item": "Wx"}, "weather_page": "wx"},
@@ -4560,7 +4770,7 @@ int main(int argc, char **argv) {
     r.out.clear();
     w.on_message(loaded("home"));
     CHECK(r.has(pic_cmd("weather_pic", "aurora", "weather_home", "rain")));
-    CHECK(r.has_suffix_of("low", "\"-3°\"") && r.has_suffix_of("high", "\"0°\""));
+    CHECK(r.has_suffix_of("low", "\"0°\"") && r.has_suffix_of("high", "\"-3°\""));   // the high first
     // no state, or a text: the page says so in one day; home shows no weather
     set_state("Wx", "No connection to the BOM", "String");
     w.on_state("Wx");

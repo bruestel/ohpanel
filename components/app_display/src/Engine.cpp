@@ -445,6 +445,10 @@ void Engine::set_config(const std::string &json) {
     open_known_ = false;
   }
   page_item_ = str(member(member(config_, "display"), "current_page"), "item");
+  start_item_ = str(member(member(config_, "display"), "start_page"), "item");
+  start_over_.clear();
+  if (const std::string id = start_state_id(); !id.empty())
+    start_over_ = id;   // taken as it is: what is shown is settled below
   if (settings_.sound.play_item != play_item_) {
     play_item_ = settings_.sound.play_item;
     play_known_ = false;
@@ -719,23 +723,38 @@ void Engine::pill_shape(const Box &b, int colour) {
 }
 
 /* A pill: its ends discs of radius r (2r + 1 px across), the middle as high -- else the ends stand out --; the label
-   drawn on it (a field's corners would stand out of it). */
-void Engine::pill(const Box &b, int colour, int ink, const std::string &label, const std::string &glyph) {
-  const int r = (b.h - 1) / 2, top = b.y + (b.h - (2 * r + 1)) / 2;
+   drawn on it (a field's corners would stand out of it) on the pill's colour, not without a background: the font's
+   smoothed edges are mixed with the background given, black would fray them. Its box as high as the text and in
+   from the ends as far as the round ends leave that height (it would cut into them). */
+void Engine::pill(const Box &b, int colour, int ink, const std::string &label, const std::string &glyph, int font) {
+  const int r = (b.h - 1) / 2, top = b.y + (b.h - (2 * r + 1)) / 2, cy = top + r;
   pill_shape(b, colour);
+  // a box half `h` high: in from the ends as far as the round ends (pill_shape: radius r + 0.5) are that high
+  const auto in_from = [r](int h) {
+    return r - static_cast<int>(std::sqrt(std::max(0.0, (r + 0.5) * (r + 0.5) - h * h)));
+  };
+  const int hh = std::min(font == 1 ? 9 : 11, r);   // the font's cell, 18 or 22 px
+  const int inset = in_from(hh);
+  const std::string bg = std::to_string(colour);
   if (glyph.empty()) {
-    send("xstr " + std::to_string(b.x + 6) + "," + std::to_string(top) + "," + std::to_string(b.w - 12) + "," +
-         std::to_string(2 * r + 1) + ",2," + std::to_string(ink) + ",0,1,1,3,\"" + nextion::quote(label) + "\"");
+    send("xstr " + std::to_string(b.x + inset) + "," + std::to_string(cy - hh) + "," + std::to_string(b.w - 2 * inset) +
+         "," + std::to_string(2 * hh) + "," + std::to_string(font) + "," + std::to_string(ink) + "," + bg + ",1,1,1,\"" +
+         nextion::quote(shorten(font, label, b.w - 2 * inset - 2, false)) +
+         "\"");
     return;
   }
   // the icon (24 px font, 3 px higher: it draws its icons low in its cell) and the label, centred together
   constexpr int kIconW = 24, kGap = 6, kIconUp = 3;
-  const std::string word = shorten(2, label, b.w - 12 - kIconW - kGap, false);
-  const int tw = text_width(2, word), x = b.x + (b.w - (kIconW + kGap + tw)) / 2;
-  send("xstr " + std::to_string(x) + "," + std::to_string(top - kIconUp) + "," + std::to_string(kIconW) + "," +
-       std::to_string(2 * r + 1) + ",7," + std::to_string(ink) + ",0,1,1,3,\"" + nextion::quote(glyph) + "\"");
-  send("xstr " + std::to_string(x + kIconW + kGap) + "," + std::to_string(top) + "," + std::to_string(tw + 2) + "," +
-       std::to_string(2 * r + 1) + ",2," + std::to_string(ink) + ",0,0,1,3,\"" + nextion::quote(word) + "\"");
+  const int ih_half = std::min(12, r);   // the icon font's 24 px
+  const std::string word = shorten(font, label, b.w - 2 * in_from(ih_half) - kIconW - kGap, false);
+  const int tw = text_width(font, word), x = b.x + (b.w - (kIconW + kGap + tw)) / 2;
+  // its box not above the pill (a low pill: raised less, its background would show over the page)
+  const int iy = std::max(top, cy - ih_half - kIconUp), ih = cy + ih_half - kIconUp - iy;
+  send("xstr " + std::to_string(x) + "," + std::to_string(iy) + "," + std::to_string(kIconW + kGap) + "," +
+       std::to_string(ih) + ",7," + std::to_string(ink) + "," + bg + ",0,1,1,\"" + nextion::quote(glyph) + "\"");
+  send("xstr " + std::to_string(x + kIconW + kGap) + "," + std::to_string(cy - hh) + "," + std::to_string(tw + 2) + "," +
+       std::to_string(2 * hh) + "," + std::to_string(font) + "," + std::to_string(ink) + "," + bg + ",0,1,1,\"" +
+       nextion::quote(word) + "\"");
 }
 
 void Engine::restore(int x, int y, int w, int h) {
@@ -810,6 +829,7 @@ std::string Engine::template_of(const cJSON *page) const {
   if (type_of(page) == PageType::MediaFavorites) return "buttons";   // tiles as on a button page
   if (type_of(page) == PageType::Image) return "qr";   // its title and close cross; the picture where the code goes
   if (type_of(page) == PageType::Cover && member(page, "group") && pages_.count("covers")) return "covers";   // its rows
+  if (type_of(page) == PageType::Cover && member(page, "pair") && pages_.count("cover2")) return "cover2";   // two
   if (type_of(page) == PageType::Entities) {
     const std::string style = str(page, "style");
     if ((style == "cards" || style == "rows") && pages_.count("entities_" + style))
@@ -924,40 +944,46 @@ void Engine::show_number(const std::string &prefix, bool shown, const std::strin
   place(k, true);
 }
 
-/* Today's low and high under the outdoor temperature: "↓9° ↑22°"
-   (home_page in boards/nspanel/nextion/ohpanel_hmi.py, manifest "range"). The low in the
-   field as wide as it (low1..n, half digits), the high's arrow and value
-   right after it (high_arrowN/highN, the same place; place 0, at the low's own
-   place, for a high without a low). Fields that go are hidden first: hiding
-   repaints the background over a field's box. */
+/* Today's high and low under the outdoor temperature: "↑22° ↓9°", the high first as on the weather page (forum
+   #182) (home_page in boards/nspanel/nextion/ohpanel_hmi.py, manifest "range"). The design names its fields for
+   the old order, low first: the first value goes in the field as wide as it (low1..n, half digits, its arrow
+   low_arrow), the second's arrow and value right after it (high_arrowN/highN, the same place; place 0, at the
+   first's own place, for a second without a first). The firmware writes the arrows, so a design of before
+   0.27.6 shows the new order too. Fields that go are hidden first: hiding repaints the background over a
+   field's box. */
 void Engine::draw_range(const cJSON *home) {
-  const cJSON *lo = home_weather(home, "outdoor_low"), *hi = home_weather(home, "outdoor_high");
+  const cJSON *hi = home_weather(home, "outdoor_high"), *lo = home_weather(home, "outdoor_low");
   const auto text = [this](const cJSON *ref) {
     std::string number, unit;
     number_and_unit(ref, number, unit);
     return number + degrees_only(unit);
   };
-  const std::string low = lo ? text(lo) : "", high = hi ? text(hi) : "";
+  static const std::string kUp = "\xEF\xA6\xB1", kDown = "\xEF\xA6\xB2";   // MDI arrow-up-thin / arrow-down-thin
+  // the first value and the second: the high, then the low (a low alone at place 0, in front)
+  const cJSON *first = hi, *second = lo;
+  const std::string a = first ? text(first) : "", b = second ? text(second) : "";
   const int n = std::max(1, range_.n), step = std::max(1, range_.step);
-  const int k = lo ? std::clamp((text_width(range_.font, low) + step - 1) / step, 1, n) : 0;
+  const int k = first ? std::clamp((text_width(range_.font, a) + step - 1) / step, 1, n) : 0;
   const auto at = [](const char *part, int j) { return std::string(part) + std::to_string(j); };
-  if (!lo)
+  if (!first)
     vis("low_arrow", false);
   for (int j = 0; j <= n; j++) {
-    if (j && (!lo || j != k))
+    if (j && (!first || j != k))
       vis(at("low", j), false);
-    if (!hi || j != k) {
+    if (!second || j != k) {
       vis(at("high_arrow", j), false);
       vis(at("high", j), false);
     }
   }
-  if (lo) {
-    txt(at("low", k), low);
+  if (first) {
+    txt("low_arrow", kUp);
+    txt(at("low", k), a);
     vis("low_arrow", true);
     vis(at("low", k), true);
   }
-  if (hi) {
-    txt(at("high", k), high);
+  if (second) {
+    txt(at("high_arrow", k), kDown);
+    txt(at("high", k), b);
     vis(at("high_arrow", k), true);
     vis(at("high", k), true);
   }
@@ -1219,6 +1245,9 @@ void Engine::show_physical(const std::string &wanted) {
   logo_queue_.clear();
   cover_job_.reset();
   anims_.clear();   // their frames too: until the display reports the next page they went to its objects (0x1A)
+  // and the states drawn on the page going: a state coming before the next page has loaded drew there (home's
+  // upright labels, written straight onto the screen, over the next page); the next page binds its own as it loads
+  bindings_.clear();
   // the start page (not home) has no close cross: the page hides it as it loads (ohpanel_hmi.py no_close_on_start)
   const cJSON *cfg = current_ == "home" ? nullptr : page_config(current_);
   const bool no_close = cfg && current_ == start_page() && name == template_of(cfg);
@@ -1271,6 +1300,9 @@ void Engine::open(const std::string &id, bool remember, bool last_sheet) {
   }
   sheet_ = last_sheet ? std::max(0, sheets_of(page) - 1) : 0;   // a swipe back: where it ends
   light_view_ = 0;
+  cover2_pick_ = 1;   // both
+  cover2_dragging_ = -1;
+  cover2_held_ = -1;
   station_sheet_ = 0;
   favorites_asked_ = false;
   group_asked_ = false;
@@ -1293,7 +1325,7 @@ void Engine::back() {
 /* left/right walk the configured row -- or the sheets of a long entity list (not in the row). */
 void Engine::swipe(const std::string &direction) {
   const cJSON *page = current_ == "home" ? nullptr : page_config(current_);
-  if ((shown_ == "cover" && now_ms_ - cover_drag_.since_ms < 1000) ||
+  if (((shown_ == "cover" || shown_ == "cover2") && now_ms_ - cover_drag_.since_ms < 1000) ||
       (shown_ == "thermostat" && !thermo_swiped_ && now_ms_ - thermo_drag_.since_ms < 1000))
     return;   // a finger moving on the cover's drawing, on the thermostat's ring (not off it sideways): not a swipe
   const std::vector<std::string> &row = swipe_row();
@@ -1426,17 +1458,21 @@ void Engine::fade_tick() {
    it, and pages of the types that may be in it -- buttons, entities, weather, QR, info (the configuration checks
    that too, Schema); the others open from a tile or a shortcut. Its first is the start page (start_page()); none
    (no row): home alone. */
+bool Engine::startable(const std::string &id) const {
+  // the same types as the configuration's check (panel/Schema.cpp swipe_type: another component)
+  const PageType type = type_of(page_config(id));
+  return id == "home" || type == PageType::Buttons || type == PageType::Entities || type == PageType::Weather ||
+         type == PageType::Qr || type == PageType::System || type == PageType::Thermostat ||
+         type == PageType::Keypad || type == PageType::Image;
+}
+
 void Engine::make_swipe_row() {
   swipe_row_.clear();
   const cJSON *list = member(config_, "swipe");
   for (const cJSON *e = cJSON_IsArray(list) ? list->child : nullptr; e; e = e->next) {
     if (!cJSON_IsString(e) || std::find(swipe_row_.begin(), swipe_row_.end(), e->valuestring) != swipe_row_.end())
       continue;
-    // the same types as the configuration's check (panel/Schema.cpp swipe_type: another component)
-    const PageType type = type_of(page_config(e->valuestring));
-    if (std::string(e->valuestring) == "home" || type == PageType::Buttons || type == PageType::Entities ||
-        type == PageType::Weather || type == PageType::Qr || type == PageType::System ||
-        type == PageType::Thermostat || type == PageType::Keypad || type == PageType::Image)
+    if (startable(e->valuestring))
       swipe_row_.push_back(e->valuestring);
   }
   if (swipe_row_.empty())
@@ -1659,6 +1695,9 @@ void Engine::prefetch_options() {
       std::vector<appoh::Member> members;
       if (cb_.metadata && !str(pg, "item").empty())
         cb_.metadata(str(pg, "item"), md, false);
+      for (int k = 0; cb_.metadata && k < 2; k++)   // a pair's
+        if (const std::string it = pair_item(pg, k); !it.empty())
+          cb_.metadata(it, md, false);
       if (cb_.members && !str(pg, "group").empty())
         cb_.members(str(pg, "group"), members, false);
       if (cb_.metadata && !str(pg, "group").empty())   // the group's presets
@@ -1717,7 +1756,18 @@ void Engine::on_options(const std::string &item) {
   }
   // a cover's metadata: only if it changes what the page shows (its style, presets) -- the page anew then (its
   // pills where they are now); else only what it says
-  if (page && type_of(page) == PageType::Cover && shown_ == "cover" && str(page, "item") == item) {
+  if (page && type_of(page) == PageType::Cover && shown_ == "cover2" &&
+      (pair_item(page, 0) == item || pair_item(page, 1) == item)) {
+    if (cover_look_key(cover_look(page, pair_item(page, 0))) + "|" + cover_look_key(cover_look(page, pair_item(page, 1))) !=
+        cover_drawn_key_) {
+      drawn_.clear();
+      bindings_.clear();
+      show_physical("cover2");
+    } else {
+      cover2_refresh(page);
+    }
+  }
+  if (page && type_of(page) == PageType::Cover && shown_ == "cover" && cover_item(page) == item) {
     if (cover_look_key(cover_look(page)) != cover_drawn_key_) {
       drawn_.clear();
       bindings_.clear();
@@ -1844,6 +1894,8 @@ void Engine::on_message(const nextion::Message &m) {
         light_value(m.name, static_cast<int>(m.value));
       else if (!asleep_ && shown_ == "cover")
         cover_value(m.name, static_cast<int>(m.value));
+      else if (!asleep_ && shown_ == "cover2")
+        cover2_value(m.name, static_cast<int>(m.value));
       else if (!asleep_ && shown_ == "thermostat")
         thermo_value(m.name, static_cast<int>(m.value));
       break;
@@ -1953,6 +2005,8 @@ void Engine::act(const std::string &page, const std::string &component, const st
       act_button(cfg, component[4] - '1');
   } else if (page == "cover" && value == "release") {
     cover_event(cfg, component);
+  } else if (page == "cover2" && value == "release") {
+    cover2_event(cfg, component);
   } else if (page == "covers" && value == "release") {
     covers_event(cfg, component);
   } else if (page == "thermostat" && value == "release") {
@@ -2012,21 +2066,8 @@ void Engine::hardware_button(int index) {
   const cJSON *r = slot(member(config_, "home"), "relays", index);
   // a button that opens a page ("open"): that page, the screen woken for it -- also at night, unlike a switch: one
   // presses it to look --; no relay switched by it (one with an item of its own follows that)
-  if (const std::string id = str(r, "open"); id == "next" || id == "previous") {
-    step_row(id == "next");
-    return;
-  } else if (!id.empty()) {
-    if (id != "home" && !page_config(id))
-      return;
-    touched_ms_ = now_ms_;
-    if (asleep_) {
-      asleep_ = false;       // woken on that page, not the start page (screen_tick)
-      open(id);
-    } else if (fade_.phase == 1) {
-      fade_.target = id;     // a swipe fading out: it lands there instead
-    } else if (id != current_) {
-      open(id);
-    }
+  if (const std::string id = str(r, "open"); !id.empty()) {
+    button_opens(id);
     return;
   }
   const std::string item = str(r, "item");
@@ -2038,10 +2079,42 @@ void Engine::hardware_button(int index) {
       cb_.command(item, toggle_command(r));
     return;
   }
+  button_relay(index);
+}
+
+void Engine::button_opens(const std::string &id) {
+  if (id == "next" || id == "previous") {
+    step_row(id == "next");
+    return;
+  }
+  if (id != "home" && !page_config(id))
+    return;
+  touched_ms_ = now_ms_;
+  if (asleep_) {
+    asleep_ = false;       // woken on that page, not the start page (screen_tick)
+    open(id);
+  } else if (fade_.phase == 1) {
+    fade_.target = id;     // a swipe fading out: it lands there instead
+  } else if (id != current_) {
+    open(id);
+  }
+}
+
+/* The button's relay switched: at once, its item (the button's, or one of its own) told. A relay that follows an
+   item of its own ("relay": {"item"}) switches as that item does: the item is sent the command, the relay follows its
+   state (follow_relays) -- without openHAB nothing happens. */
+void Engine::button_relay(int index) {
+  const cJSON *r = slot(member(config_, "home"), "relays", index);
+  const cJSON *ref = relay_ref(r);
+  if (ref && ref != r) {
+    if (cb_.command && status_.openhab)
+      cb_.command(str(ref, "item"), relays_[index] ? "OFF" : "ON");
+    return;
+  }
   relays_[index] = !relays_[index];
   if (cb_.relay)
     cb_.relay(index, relays_[index]);
-  if (!item.empty()) {
+  if (const std::string item = str(ref, "item"); !item.empty()) {
     relay_pending_[index] = !status_.openhab;
     if (cb_.command && status_.openhab)
       cb_.command(item, relays_[index] ? "ON" : "OFF");
@@ -2050,11 +2123,58 @@ void Engine::hardware_button(int index) {
     draw_relays();
 }
 
+namespace {
+const char *gesture_key(Gesture g) {
+  return g == Gesture::Double ? "double" : g == Gesture::Triple ? "triple" : g == Gesture::Hold ? "hold" : nullptr;
+}
+}  // namespace
+
+void Engine::hardware_gesture(int index, Gesture gesture) {
+  const cJSON *r = slot(member(config_, "home"), "relays", index);
+  // its "events" item hears every one, as Tasmota names them: a rule decides
+  if (const std::string events = str(r, "events"); !events.empty() && cb_.command && status_.openhab)
+    cb_.command(events, gesture_name(gesture));
+  if (gesture == Gesture::Single) {
+    hardware_button(index);
+    return;
+  }
+  const char *key = gesture_key(gesture);
+  const cJSON *act = key ? member(r, key) : nullptr;
+  if (!cJSON_IsObject(act)) {
+    // pressed twice or three times with nothing for it (waited for by "events" or a "triple"): each press what a
+    // press does, as before
+    for (int n = gesture == Gesture::Double ? 2 : gesture == Gesture::Triple ? 3 : 0; n > 0; n--)
+      hardware_button(index);
+    return;
+  }
+  if (!asleep_)
+    touched_ms_ = now_ms_;
+  if (const std::string id = str(act, "open"); !id.empty())
+    button_opens(id);
+  else if (const std::string item = str(act, "item"); !item.empty()) {
+    if (cb_.command && status_.openhab)
+      cb_.command(item, toggle_command(act));
+  } else if (flag(act, "relay")) {
+    button_relay(index);
+  }
+}
+
+GestureWants Engine::button_wants(int index) const {
+  const cJSON *r = slot(member(config_, "home"), "relays", index);
+  GestureWants w;
+  const bool events = !str(r, "events").empty();
+  w.presses = events || cJSON_IsObject(member(r, "triple")) ? 3 : cJSON_IsObject(member(r, "double")) ? 2 : 1;
+  w.hold = events || cJSON_IsObject(member(r, "hold"));
+  return w;
+}
+
 void Engine::on_state(const std::string &item) {
   if (item == notify_item_)
     notify_state();
   if (item == open_item_)
     open_state();
+  if (item == start_item_)
+    start_state();
   if (item == play_item_)
     play_state();
   screen_item(item);
@@ -2147,6 +2267,43 @@ void Engine::open_state() {
   }
   if (cb_.update)
     cb_.update(open_item_, "NULL");
+}
+
+// ------------------------------------------------------- start from item --
+
+/* The page display.start_page's item names: one of the swipe row's, so a swipe still reaches the others; "" for
+   none (NULL, UNDEF, empty, an id not in the row). */
+std::string Engine::start_state_id() const {
+  appoh::ItemState st;
+  if (start_item_.empty() || !cb_.state || !cb_.state(start_item_, st) || st.undefined())
+    return "";
+  return std::find(swipe_row_.begin(), swipe_row_.end(), st.state) != swipe_row_.end() ? st.state : "";
+}
+
+/* display.start_page's item changed: its page is the start page now (home_after, waking, the close cross), until
+   it names none -- the row's first again. A panel on the start page before goes to the new one at once; one on
+   another page later, as always. */
+void Engine::start_state() {
+  const std::string id = start_state_id();
+  if (id == start_over_)
+    return;
+  const std::string before = start_page();
+  start_over_ = id;
+  const std::string now = start_page();
+  if (before == now || !started_)
+    return;
+  if (current_ == before) {
+    history_.clear();
+    if (asleep_)
+      current_ = now;          // woken there
+    else if (fade_.phase == 1)
+      fade_.target = now;      // a swipe fading out: it lands there instead
+    else
+      open(now, false);
+  } else if (current_ == now && !asleep_) {
+    history_.clear();
+    show_current();            // the start page now: no close cross
+  }
 }
 
 // ------------------------------------------------------------------ sound --

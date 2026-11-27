@@ -527,27 +527,30 @@ def weather_page(p: Project) -> None:
     """The days of the forecast (page type "weather", boards/nspanel/nextion/layout.py
     WEATHER_*), a sheet each (swiped left and right, dots at the bottom): the
     day and its date as the title, the icon (a picture per background), the
-    high large beside it and the low with its arrow under it -- or, with the
-    condition in words, the high smaller with the low right after it and the
-    condition large under them --, six cards of an
-    extra -- an icon, the value, a small label -- on their pictures."""
+    high and the low beside it on one line, the same size, each after its
+    arrow -- at the top with the condition in words under them, in the middle
+    beside the icon without --, six cards of an extra -- an icon, the value, a
+    small label -- on their pictures."""
     page = new_page(p, "weather", touch=True)
     title(page)
     pics = PICTURES["weather_page"]
     picture(page, "weather_pic", layout.WEATHER_PAGE, pics[sorted(pics)[0]])
-    text(page, "high", layout.WEATHER_HIGH, 5, ycen=1, maxl=12)
-    # Material Design Icons arrow-down-thin, as on home
-    text(page, "low_arrow", layout.WEATHER_LOW_ARROW, ICON_FONT, xcen=1, maxl=10, pco=LIGHT_GREY, txt=bytes.fromhex("EFA6B2"))
-    text(page, "low", layout.WEATHER_LOW, TEXT_FONT, ycen=1, maxl=12, pco=LIGHT_GREY)
-    # with the condition: the high smaller, the low after it (a place per width), the condition under them
-    text(page, "high_line", layout.WEATHER_LINE_HIGH, 4, ycen=2, maxl=12)
-    for k in range(1, layout.WEATHER_LINE_STEPS + 1):
-        x = layout.WEATHER_LINE_LOW_X0 + (k - 1) * layout.WEATHER_LINE_STEP
-        text(page, f"low_arrow{k}", (x, layout.WEATHER_LINE_LOW_Y + 4, 26, layout.WEATHER_LINE_LOW_H - 4), ICON_FONT,
-             xcen=1, ycen=2, maxl=10, pco=LIGHT_GREY, txt=bytes.fromhex("EFA6B2"))
-        text(page, f"low{k}", (x + 26, layout.WEATHER_LINE_LOW_Y, layout.WEATHER_LINE_LOW_W, layout.WEATHER_LINE_LOW_H),
-             TEXT_FONT, ycen=2,
-             maxl=12, pco=LIGHT_GREY)
+    # the line twice (the display moves no fields): at the top ("line_arrow", "high_line", "low_arrowK", "lowK"),
+    # in the middle ("high_arrow", "high", "mlow_arrowK", "mlowK"); Material Design Icons arrow-up-thin and
+    # arrow-down-thin, as on home; the low and its arrow at a place per the high's width, as home's
+    ax, aw, af = layout.WEATHER_LINE_ARROW_X, layout.WEATHER_LINE_ARROW_W, layout.WEATHER_LINE_ARROW_FONT
+    hx, hw, lh = layout.WEATHER_LINE_HIGH_X, layout.WEATHER_LINE_HIGH_W, layout.WEATHER_LINE_H
+    for y, arrow, high, low_arrow, low in ((layout.WEATHER_LINE_TOP_Y, "line_arrow", "high_line", "low_arrow", "low"),
+                                           (layout.WEATHER_LINE_MID_Y, "high_arrow", "high", "mlow_arrow", "mlow")):
+        text(page, arrow, (ax, y + 4, aw, lh - 4), af, xcen=1, ycen=2, maxl=10, txt=bytes.fromhex("EFA6B1"))
+        text(page, high, (hx, y, hw, lh), 4, ycen=2, maxl=12)
+        for k in range(1, layout.WEATHER_LINE_STEPS + 1):
+            x = layout.WEATHER_LINE_LOW_X0 + (k - 1) * layout.WEATHER_LINE_STEP
+            text(page, f"{low_arrow}{k}", (x, y + 4, aw, lh - 4), af, xcen=1, ycen=2, maxl=10, pco=LIGHT_GREY,
+                 txt=bytes.fromhex("EFA6B2"))
+            w = min(120, layout.WEATHER_LINE_RIGHT - (x + aw))
+            assert w >= layout.WEATHER_LINE_LOW_MIN_W, "the low's field too narrow at place %d" % k
+            text(page, f"{low}{k}", (x + aw, y, w, lh), 4, ycen=2, maxl=12, pco=LIGHT_GREY)
     text(page, "condition", layout.WEATHER_CONDITION, TEXT_FONT, ycen=1, maxl=48)
     w, h = layout.WEATHER_CHIP_W, layout.WEATHER_CHIP_H
     for k, (x, y) in enumerate(layout.WEATHER_CHIPS, start=1):
@@ -769,6 +772,33 @@ def cover_page(p: Project) -> None:
     close(page)
     # everything hidden while the page loads: the firmware shows what the cover has; the title and the close
     # cross at once
+    on_load(page, loaded(page) + ["vis 255,0", "vis title,1", "vis close_hs,1", "vis close,1"])
+
+
+def cover2_page(p: Project) -> None:
+    """The page of two covers (boards/nspanel/nextion/layout.py COVER2_*; Engine::draw_cover2): three pills at the top
+    -- the first cover, both, the second; the firmware draws them with their labels, a touch area on each -- choose
+    what up / stop / down move; each cover's position over its drawing, drawn by the firmware in its style. A touch
+    on a drawing, and the finger moving, report where ("cdrw": x * 1000 + y) and where it was let go ("cdru") as on
+    the cover page: the firmware tells the two apart by where the finger came down."""
+    page = new_page(p, "cover2", touch=True)
+    title(page)
+    for k, box in enumerate(layout.COVER2_PICKS, start=1):
+        hotspot(page, f"pick{k}_hs", box, event("cover2", f"pick{k}", "release"))
+    for k, box in enumerate(layout.COVER2_VALUES, start=1):
+        text(page, f"value{k}", box, 4, xcen=1, maxl=8)
+    where = ["sys2=tch0*1000", "sys2+=tch1", "printh 91", 'prints "cdrw",0', "printh 00", "prints sys2,0",
+             "printh FF FF FF"]
+    timer(page, "draw_tm", WHEEL_TICK_MS, ["if(tch0>0)", "{"] + ["  " + l for l in where] + ["}"])
+    let_go = ["draw_tm.en=0", "printh 91", 'prints "cdru",0', "printh 00", "prints sys2,0", "printh FF FF FF"]
+    for k, box in enumerate(layout.COVER2_DRAWS, start=1):
+        hotspot(page, f"draw{k}_hs", box, let_go, where + ["draw_tm.en=1"])
+    for k, (x, y, w, h) in enumerate(layout.COVER2_BUTTONS, start=1):
+        icon(page, f"btn{k}_icon", x + w / 2, y + h / 2, ICON_FONT_LARGE, pco=LIGHT_GREY, bco=TILE_OFF_565)
+        hotspot(page, f"btn{k}_hs", (x, y, w, h),
+                event("cover2", ("open_cover", "stop_cover", "close_cover")[k - 1], "release"),
+                [f"btn{k}_icon.pco=th_accent"])
+    close(page)
     on_load(page, loaded(page) + ["vis 255,0", "vis title,1", "vis close_hs,1", "vis close,1"])
 
 
@@ -1311,8 +1341,8 @@ THEME_COLOURS = {
              **{f"low{k}": "th_dim" for k in range(1, layout.RANGE_STEPS + 1)},
              **{f"outdoor_u{k}": "th_dim" for k in range(1, layout.OUTDOOR_UNIT_STEPS + 1)},
              **{f"{row}_u{k}": "th_dim" for row in ("row1", "row2") for k in range(1, layout.VALUE_UNIT_STEPS + 1)}},
-    "weather": {"low": "th_dim", "low_arrow": "th_dim",   # the high leads
-                **{f"{part}{k}": "th_dim" for part in ("low", "low_arrow") for k in range(1, layout.WEATHER_LINE_STEPS + 1)}},
+    "weather": {**{f"{part}{k}": "th_dim" for part in ("low", "low_arrow", "mlow", "mlow_arrow")   # the high leads
+                   for k in range(1, layout.WEATHER_LINE_STEPS + 1)}},
     "qr": {"caption1": "th_text", "caption2": "th_text"},
     "home_clock": {"date": "th_dim"},
 }
@@ -1394,7 +1424,7 @@ def fixed_colours(p: Project) -> int:
 # Engine::render), the timer shows the dots and lights them up one after the
 # other: the panel does not answer.
 BUSY_PAGES = ("home", "weather", "buttons", "entities", "entities_cards", "entities_rows", "qr", "light", "cover", "covers", "media",
-              "settings", "system", "thermostat", "home_clock")
+              "settings", "system", "thermostat", "home_clock", "cover2")
 BUSY_DELAY_MS = 800   # page changes take 120 to 650 ms (measured): no flicker on a normal one
 BUSY_STEP_MS = 300
 BUSY_GLYPH = "EEA79D"  # Material Design Icons "circle-medium" (boards/nspanel/nextion/icons.json), UTF-8
@@ -1562,6 +1592,7 @@ def drawn_boxes(p: Project) -> dict:
             "light": {"wheel_pic": box("light", "wheel_pic"), "swatch": box("light", "swatch"), **sides},
             "qr": {"qr_area": box("qr", "qr_area")},
             "cover": {n: box("cover", n) for n in ["draw_hs"] + [f"{b}{k}_hs" for b in ("btn", "preset") for k in range(1, 4)]},
+            "cover2": {n: box("cover2", n) for n in ["draw1_hs", "draw2_hs"] + [f"{b}{k}_hs" for b in ("btn", "pick") for k in range(1, 4)]},
             "covers": {f"{n}{part}": box("covers", f"{n}{part}")
                        for n in ["all"] + [f"row{r}" for r in range(1, layout.COVERS_ROWS_N + 1)]
                        for part in ("_mini", "_hs", "_up_hs", "_stop_hs", "_down_hs")} |
@@ -1715,7 +1746,7 @@ def own_fonts(p: Project) -> None:
 
 # Every page in the order of their ids (the firmware goes by the manifest).
 PAGES = ("home", "weather", "settings", "boot", "blank", "light", "cover", "buttons", "volpage", "qr", "entities",
-         "media", "system", "netpage", "covers", "thermostat", "splash", "keypad", "home_clock")   # entities: entities_cards and entities_rows come with it
+         "media", "system", "netpage", "covers", "thermostat", "splash", "keypad", "home_clock", "cover2")   # entities: entities_cards and entities_rows come with it
 
 
 def main():
@@ -1741,7 +1772,7 @@ def main():
                 "cover": cover_page, "buttons": buttons_page, "volpage": volume_page,
                 "qr": qr_page, "entities": entities_pages, "media": media_page, "system": system_page,
                 "netpage": network_page, "covers": covers_page, "thermostat": thermostat_page, "splash": splash_page,
-                "keypad": keypad_page, "home_clock": home_clock_page}
+                "keypad": keypad_page, "home_clock": home_clock_page, "cover2": cover2_page}
     for name in PAGES:
         builders[name](p)
     p.remove_pages([SEED_PAGE])
@@ -1778,7 +1809,7 @@ def main():
     # the weather page's low after the high (Engine::draw_weather): where its places start, a step apart, how many;
     # the high's font and where it starts
     m["weather_line"] = {"x0": layout.WEATHER_LINE_LOW_X0, "step": layout.WEATHER_LINE_STEP,
-                         "n": layout.WEATHER_LINE_STEPS, "font": 4, "high_x": layout.WEATHER_LINE_HIGH[0]}
+                         "n": layout.WEATHER_LINE_STEPS, "font": 4, "high_x": layout.WEATHER_LINE_HIGH_X}
     m["boxes"] = drawn_boxes(p)
     # the badge fonts' pieces by name: how wide each is (Engine::draw_entities makes a list's badges as wide as its widest)
     m["badges"] = {str(f): own_icons.badge_font_widths(fonts.FONTS[f][1]) for f in (fonts.BADGE_FONT, fonts.BADGE_FONT_SMALL)}

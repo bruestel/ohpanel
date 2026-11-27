@@ -176,20 +176,20 @@ RELAYS_UPRIGHT = False   # the labels across, the panel's buttons under them
 
 # The weather page (page type "weather", the days of the forecast as sheets):
 # the day and its date as the title; the icon left (boards/nspanel/nextion/assets/
-# weather pictures, 100x100), the high large beside it, the low under it with
-# its arrow, the condition in words under that; below, six cards of an extra (wind, rain, ...): an icon, the value,
+# weather pictures, 100x100), the high and the low beside it, the condition in
+# words under them; below, six cards of an extra (wind, rain, ...): an icon, the value,
 # a small label; the sheets' dots at the bottom.
 WEATHER_PAGE = (MARGIN + 4, 46, 100, 100)    # x, y, w, h of the icon's picture
-WEATHER_HIGH = (128, 48, 300, 58)            # the high, font 5 (48 px)
-WEATHER_LOW_ARROW = (128, 104, 26, 34)       # the low's arrow (24 px icon font) and the low, font 3, beside it
-WEATHER_LOW = (156, 104, 270, 34)
-# with the condition in words: the high a size smaller with the low right after it on one line ("16°  ↓ 11°"), the
-# condition large under them. The display moves no fields: the low and its arrow wait at WEATHER_LINE_STEPS places
-# after the high, the firmware shows the one its width needs (as home's low and high).
-WEATHER_LINE_HIGH = (128, 50, 150, 46)        # font 4 (36 px), bottom-aligned
-WEATHER_LINE_LOW_X0, WEATHER_LINE_STEP, WEATHER_LINE_STEPS = 172, 10, 10   # where the low's arrow may start
-WEATHER_LINE_LOW_Y, WEATHER_LINE_LOW_H = 58, 38
-WEATHER_LINE_LOW_W = 110
+# the high and the low on one line, the same size, each after its arrow ("↑ 16°  ↓ 11°"): with the condition in
+# words at the top, the condition under it; without, in the middle beside the icon. The display moves no fields: a
+# line at each height, the firmware shows one; the low and its arrow wait at WEATHER_LINE_STEPS places after the
+# high, the firmware shows the one its width needs (as home's low and high).
+WEATHER_LINE_TOP_Y, WEATHER_LINE_MID_Y, WEATHER_LINE_H = 50, 73, 46   # font 4 (36 px), bottom-aligned
+WEATHER_LINE_ARROW_X, WEATHER_LINE_ARROW_W, WEATHER_LINE_ARROW_FONT = 128, 32, 8   # icons32
+WEATHER_LINE_HIGH_X, WEATHER_LINE_HIGH_W = 160, 120
+WEATHER_LINE_LOW_X0, WEATHER_LINE_STEP, WEATHER_LINE_STEPS = 200, 6, 10   # where the low's arrow may start
+WEATHER_LINE_LOW_MIN_W = 70                 # the low's field at least, at its last place
+WEATHER_LINE_RIGHT = VISIBLE_W - MARGIN                   # the low reaches no further
 WEATHER_CONDITION = (128, 102, 310, 36)      # font 3 (26 px)
 WEATHER_CHIP_W, WEATHER_CHIP_H, WEATHER_CHIP_RADIUS = 136, 56, 10
 WEATHER_CHIPS = [(MARGIN + c * (WEATHER_CHIP_W + 9), 166 + r * (WEATHER_CHIP_H + 8)) for r in range(2) for c in range(3)]
@@ -362,6 +362,13 @@ COVER_MOVING = (COVER_RIGHT + 28, 120, 222, 26)
 COVER_BUTTONS = [(COVER_RIGHT + k * 86, 154, 78, 64) for k in range(3)]   # x, y, w, h
 COVER_PRESETS = [(COVER_RIGHT + k * 86, 232, 78, 34) for k in range(3)]   # the pills
 COVER_PRESET_INSET = 8                       # their label fields inside the round ends
+
+# The page of two covers (ohpanel_hmi.py cover2_page; Engine::draw_cover2): three pills at the top choose what the
+# buttons move (the first, both, the second), each cover's position over its drawing, the buttons on the right
+COVER2_PICKS = [(20 + k * 100, 48, 92, 34) for k in range(3)]
+COVER2_VALUES = [(20, 86, 120, 40), (176, 86, 120, 40)]   # font 4 (36 px): "100 %" 90 px
+COVER2_DRAWS = [(20, 130, 120, 178), (176, 130, 120, 178)]
+COVER2_BUTTONS = [(322, 48 + k * 88, 116, 76) for k in range(3)]
 
 # The thermostat page (page type "thermostat"; ohpanel_hmi.py thermostat_page): a ring in the middle, drawn by the
 # firmware (Engine::thermostat_ring: beads along three quarters of a circle, open at the bottom, filled as far as

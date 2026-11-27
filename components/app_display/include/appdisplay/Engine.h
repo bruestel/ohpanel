@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include "appdisplay/ButtonGesture.h"
 #include "appdisplay/Cover.h"
 #include "appdisplay/Format.h"
 #include "appdisplay/Logo.h"
@@ -206,8 +207,16 @@ class Engine {
   /* Leaves the boot page for home once the panel is ready. */
   void start();
 
-  /* A hardware button was pressed (index 0/1). */
+  /* A hardware button was pressed (index 0/1): what a single press does. */
   void hardware_button(int index);
+
+  /* A hardware button pressed once, twice, three times, held or let go after a hold: told to its "events" item, and
+     what the configuration has for it done. */
+  void hardware_gesture(int index, Gesture gesture);
+
+  /* What a hardware button listens for: double or triple presses and a hold only where its configuration has
+     something for them (a single press then waits for the next one a moment). */
+  GestureWants button_wants(int index) const;
 
   /* Configured id of the logical page shown ("home" or a page id). */
   const std::string &current() const { return current_; }
@@ -344,9 +353,17 @@ class Engine {
   void show_text(const std::string &obj, const std::string &text, int blink_ms);
   RuleStyle style_of(const cJSON *ref, const cJSON *rules = nullptr) const;
   const std::vector<std::string> &swipe_row() const { return swipe_row_; }
-  std::string start_page() const { return swipe_row_.front(); }   // the row's first: where "back" ends
+  // where "back" ends: the page display.start_page's item names while it names one, else the row's first
+  std::string start_page() const { return start_over_.empty() ? swipe_row_.front() : start_over_; }
+  bool startable(const std::string &id) const;   // home or a page of a type the swipe row takes
+  std::string start_item_;   // display.start_page's item
+  std::string start_over_;   // the swipe row's page its state names ("": the row's first)
+  void start_state();
+  std::string start_state_id() const;
   int sheets_of(const cJSON *page);   // a list's, the weather's, a cover group's sheets (else 1)
   void step_row(bool forward);
+  void button_opens(const std::string &id);   // a hardware button opens a page (or steps the swipe row)
+  void button_relay(int index);               // a hardware button switches its relay
   bool in_swipe_row() const;   // the page shown is in the swipe row (of more than one): its dots are the row's
   std::string sheet_dots(int sheets, int at) const;   // a dot a sheet, `at` full
   void make_swipe_row();   // swipe_row_ from the configuration (set_config)
@@ -450,7 +467,7 @@ class Engine {
   void rounded(int x, int y, int w, int h, int r, int colour, bool over_note = false);   // corners of radius r
   void rounded(const Box &b, int r, int colour) { rounded(b.x, b.y, b.w, b.h, r, colour); }
   // round ends, its label on it (font 2), an icon before it
-  void pill(const Box &b, int colour, int ink, const std::string &label, const std::string &glyph = "");
+  void pill(const Box &b, int colour, int ink, const std::string &label, const std::string &glyph = "", int font = 2);
   void pill_shape(const Box &b, int colour);   // its round shape alone
   void relay_label(const Box &b, const std::string &side, const std::string &text, int colour);   // upright
   void restore(int x, int y, int w, int h);   // the page's background back (bg_pic)
@@ -624,6 +641,20 @@ class Engine {
     std::string command_item;        // where up / stop / down go ("commands": "item", metadata "command_item"); "": the item
   };
   CoverLook cover_look(const cJSON *page) const;
+  CoverLook cover_look(const cJSON *page, const std::string &item) const;   // for one of its items (a pair's)
+  std::string cover_item(const cJSON *page) const;   // its item, a pair's first
+  int cover_way(const CoverLook &look, const std::string &item, int closed);   // moving as shown: +1 closing, -1, 0
+  // the page of two covers (a cover page with "pair"; the design's "cover2")
+  std::string pair_item(const cJSON *page, int k) const;
+  std::string pair_label(const cJSON *page, int k) const;
+  void draw_cover2(const cJSON *page);
+  void cover2_refresh(const cJSON *page);
+  void cover2_event(const cJSON *page, const std::string &component);
+  void cover2_value(const std::string &name, int value);   // a drawing touched ("cdrw") or let go ("cdru")
+  void cover2_tick(const cJSON *page);
+  int cover2_pick_ = 1;        // what up / stop / down move: 0 the first, 1 both, 2 the second (both as it opens)
+  int cover2_dragging_ = -1;   // the drawing the finger came down on; < 0: none
+  int cover2_held_ = -1;       // the cover cover_drag_ holds the finger's position for
   CoverLook member_look(const cJSON *group_page, const appoh::Member &m) const;
   static int cover_style_index(const std::string &style);
   static std::string cover_look_key(const CoverLook &look);   // what of the look the page shows, to compare

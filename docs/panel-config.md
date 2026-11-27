@@ -151,6 +151,7 @@ with a `format` it shows the whole text instead.
 | `sound` | object | the buzzer: a tone for touches and notifications, their volumes, an item that plays one, see below |
 | `notifications` | `{"item", "wake_and_keep_on"?}` | a String item whose new states show as notifications, see below |
 | `open_page` | `{"item"}` | a String item: a page id set on it opens that page, see below |
+| `start_page` | `{"item"}` | a String item: while its state is the id of a page in the swipe row, that page is the start page, see below |
 | `current_page` | `{"item"}` | a String item the id of each page that opens is sent to, see below |
 | `background` | background id | the picture behind every page: `aurora` (default), `dunes`, `forest`, `black`, `white`: the backgrounds of the display design, listed in `boards/nspanel/nextion/display-manifest-<variant>.json`. **White** is a light one: black on white, a tile that is on marked by a ring in the accent -- see [White](#the-white-background). One the design does not have (`candy`, before 0.25.0) shows as the default |
 | `theme` | `{"accent", "text", "dim"}`, each a colour (see above) | the colours the panel draws with; each one left out is the background's own (Aurora: a light blue accent, white text, light grey dim). `accent` marks what is active or chosen: lit buttons and icons, sliders, the chosen pill, the thermostat's ring, the QR code; `text` is the texts' colour; `dim` the quieter ones: the date, small labels, inactive icons. The web interface's *Display* card picks them, and resets one to the background's |
@@ -304,6 +305,24 @@ for while the panel was away: it is set to NULL and opens nothing.
 Panel_Page.sendCommand("alarm")
 ```
 
+`display.start_page.item` names a String item; while its state is the id of a
+page in the swipe row, that page is the start page:
+`home_after` goes back to it, a screen woken shows it, it has no close cross,
+and the close cross of other pages goes to it. Empty, NULL, UNDEF or an id the
+panel does not know: the swipe row's first, as configured. A panel showing the
+start page when it changes goes to the new one at once; on another page it goes
+there later, as always. Only the row's pages, so a swipe still reaches the
+others. A rule sets it for a while, or `expire` on the item clears it:
+
+```
+// the fermentation page while brewing, until tomorrow 6:00 (openHAB DSL rule)
+Panel_StartPage.sendCommand("cellar")
+createTimer(now.plusDays(1).withHour(6).withMinute(0), [ | Panel_StartPage.postUpdate("") ])
+```
+```
+String Panel_StartPage { expire="12h,state=" }   // or: back after 12 hours
+```
+
 `display.current_page.item` names a String item; the id of each page that
 opens (a configured page, `home`, `info` or `settings`) is sent to it as a
 command: by a touch, a swipe, `open_page` or going back to the start page
@@ -364,7 +383,7 @@ weather, status icons and info lines do not show; the hardware buttons still swi
 | `relays` | up to 2 relays | what the two hardware buttons do, see below |
 | `values` | up to 2 value rows | below the weather: an icon and a value each, `{"item", "icon"?, "color"?, "format"?, "factor"?, "decimals"?, "value_style"?}` (`indoor_temperature: {item}` is the older name of the first, with a house as its icon) |
 | `outdoor_temperature` | `{item, decimals?}` | beside the weather icon, large, on the clock's line; a temperature as weather apps show it (`17°`) |
-| `outdoor_low`, `outdoor_high` | `{item, decimals?}` | today's low and high under it, on the date's line, each after an arrow (`↓9° ↑22°`; up to `-12°` for the low), e.g. items linked to a weather add-on's daily forecast for today (OpenWeatherMap: `forecastToday#max-temperature` / `#min-temperature`); not in the style `clock` (its items are not subscribed then) |
+| `outdoor_high`, `outdoor_low` | `{item, decimals?}` | today's high and low under it, on the date's line, each after an arrow (`↑22° ↓9°`, the high first as on the weather page; up to `-12°` each), e.g. items linked to a weather add-on's daily forecast for today (OpenWeatherMap: `forecastToday#max-temperature` / `#min-temperature`); not in the style `clock` (its items are not subscribed then) |
 | `weather_feed` | `{item, codes}` | today's icon, high and low (and the temperature now) from the days a rule writes to one item, as a weather page's `feed` (see [`weather`](#weather)); a value set with its own item above still counts |
 | `weather_icon` | `{item, codes}` | an item holding a weather condition code; `codes` names the code set of the openHAB channel the item is linked to (`boards/nspanel/nextion/weather-icons.json`): `openweathermap` (default; OpenWeatherMap and Open-Meteo `icon-id`: `01d`, `10n`, ...), `openweathermap-condition` (OpenWeatherMap `condition-id`, 200 ... 804), `weathercompany` (`iconCode` 0 ... 47), `meteoblue` (`condition`, pictocode 1 ... 17), `smhi` (`symbol_code`), `fmi` (FMI `weather-id`), `wmo` (Open-Meteo `weather-code`), `darksky` (Pirate Weather `icon-id`, Visual Crossing `icon`), `bom` (Australia's Bureau of Meteorology `icon_descriptor`: `sunny`, `partly_cloudy`, `shower`, ...). The icons are [Meteocons](https://github.com/basmilius/weather-icons) (fill). |
 | `weather_page` | page id | opened by tapping the weather icon |
@@ -373,8 +392,10 @@ weather, status icons and info lines do not show; the hardware buttons still swi
 | `shortcuts` | up to 12 indicators | the large icons, three rows of four, numbered as read (the first four the top row, right-aligned); each may `open` a page, tapped while it is shown |
 | `info` | up to 2 lines | two text lines below the value rows, see below |
 
-A **relay** is `{"label", "item"?, "relay"?, "hidden"?, "open"?}` and describes one of the two
-hardware buttons with the relay next to it:
+A **relay** is `{"label", "text"?, "item"?, "relay"?, "hidden"?, "open"?, "double"?, "triple"?, "hold"?, "events"?}` and describes one of the two
+hardware buttons with the relay next to it. `text` (`{item, format?, factor?}`, in the web interface under
+*Advanced*) takes the label from an item's state, e.g. a String item a rule writes; while that item is NULL, UNDEF
+or empty, `label` shows.
 
 - without `item`, the button switches the relay directly;
 - with `item` (a Switch), the relay is exposed to openHAB through that item:
@@ -417,6 +438,26 @@ panel by hand.
 button and the relay work as configured, unseen:
 `{"relay": {"item": "Heating_Contact"}, "hidden": true}` is a relay only openHAB
 sees.
+
+**More than a press** (in the web interface under *Advanced*): `double`, `triple` and `hold` say
+what the button does pressed twice, three times in a row or held (0.8 s), each one of what a press
+does:
+
+- `{"relay": true}` switches the button's relay, also one a press leaves alone (one that follows an item of its
+  own, `"relay": {"item"}`: that item is sent `ON` or `OFF`, the relay follows it; the web interface does not offer
+  it for a button that "does nothing", whose load must not be switched at the wall);
+- `{"item": "..."}` toggles an item, as a tile does;
+- `{"open": "..."}` opens a page, or `next` / `previous` in the swipe row.
+
+`events` names an item (a String) that is sent every press as a command, as Tasmota names them:
+`SINGLE`, `DOUBLE`, `TRIPLE`, `HOLD` and `CLEAR` (let go after a hold), for a rule on "received
+command"; without openHAB they are lost. A single press still does what the button does, and pressed
+twice or three times with nothing set for it, each press does. With `double`,
+`triple` or `events` a single press waits a third of a second for the next one before it acts;
+without them it acts at once, as before. A hold counts only with `hold` or `events`; else a press up
+to 2 s is a press and a longer one nothing. Both buttons together and the right one held 15 s stay
+the recovery (a hold may act before). For example
+`{"label": "Light", "item": "Hall_Light", "double": {"open": "departures"}, "hold": {"item": "Hall_All_Off"}}`.
 
 The relays keep their state through a restart or power cut; with an item,
 openHAB's state takes over once the panel is connected. An item that is NULL
@@ -776,13 +817,14 @@ page (or `ask` left on as well: the page then opens with the newest).
 ### `cover`
 
 A roller shutter, a blind, an awning, a curtain, a garage door, a gate: one
-(`item`) or a group's members as rows (`group`).
+(`item`), two side by side (`pair`) or a group's members as rows (`group`).
 
 | Key | Value | |
 |---|---|---|
 | `item` | a Rollershutter (or Dimmer) item | the cover |
 | `title` | text | optional with `item`: without it the item's metadata's `label` |
 | `group` | a Group item | instead of `item`: its members as rows |
+| `pair` | two `{"item", "label"?}` | instead of `item`: two covers side by side, see below |
 | `style` | `shutter` (default), `screen`, `awning`, `curtain`, `garage`, `gate` | how it is drawn, its words and its arrows |
 | `reverse` | bool | the item's 0 % is closed / extended (most are the other way round: 0 % open, retracted) |
 | `from` | `right` (default), `left` | a gate: the side it comes in from |
@@ -806,6 +848,21 @@ the position; a grip in the accent colour marks the moving edge; a jump of
 more than 10 points (a binding echoing the command, a device telling its
 target first) shows only once it has lasted 2.5 s, and 1 % / 99 % count as the
 end.
+
+**Two covers.** With `pair` the page shows two covers side by side, the left
+and the right window of a room, each drawn large with its position over it; a
+finger on one sets that one. Three pills at the top choose what up / stop /
+down move: the left one, both (as the page opens) or the right one. A pill's
+name is the entry's `label`, else the item's metadata's `label`, else its label
+in openHAB. `style`, `reverse`, `from`, `live` and the words of `commands` are
+for both; each cover's own style, `moving` and `command_item` come from its
+metadata (`presets`, `moving` and `commands.item` go without `pair`). Needs the
+display design of 0.28.0; an older one shows the left cover alone.
+
+```json
+{"id": "living-blinds", "type": "cover", "title": "Living room",
+ "pair": [{"item": "Blind_Living_Left", "label": "Left"}, {"item": "Blind_Living_Right", "label": "Right"}]}
+```
 
 **Metadata.** What the page leaves out comes from the item's metadata in the
 namespace `cover` (or `metadata`; the web interface's form shows what it finds there): `label` (the
@@ -1089,8 +1146,10 @@ tools/station_logo.py logo.jpg --circle --preview logo-preview.png
 
 The days of the forecast, a sheet each: swiped left and right, dots at the
 bottom. A sheet shows the day and its date as the title, the condition's icon,
-the high large with the low under it, and up to six cards of an extra (an
-icon, the value, a small label: wind, rain, UV, ...).
+the high and the low in one line ("↑ 16°  ↓ 11°"; with the condition in words
+the line at the top and the words under it, without them beside the icon's
+middle), and up to six cards of an extra (an icon, the value, a small label:
+wind, rain, UV, ...).
 
 `days` is a list of 1 to 7 days, each:
 
