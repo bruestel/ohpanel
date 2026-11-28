@@ -33,7 +33,7 @@ class EwelinkStartScreen(private val context: Context, private val mode: PanelMo
     companion object {
         private const val TAG = "OHpanel.StartScreen"
         // a new look gets a new name: one that is not in use is set again (apply)
-        private const val FILE_NAME = "ohpanel-start-screen-5.png"
+        private const val FILE_NAME = "ohpanel-start-screen-6.png"   // a new number: the image made anew (the logo moved up)
         private const val KEY_ID = "MAIN_SCREEN_DIY_BKIMAGE_ID"
         private const val KEY_NAME = "MAIN_SCREEN_DIY_BKIMAGE_ORIGINAL_FILE_NAME"
         private const val KEY_THEME = "SCREEN_THEME_KEY"
@@ -43,7 +43,7 @@ class EwelinkStartScreen(private val context: Context, private val mode: PanelMo
         private const val KEY_BLUR = "DIY_IMAGE_BLUR_LOCAL_STROAGE_KEY"
         private const val UPLOAD = "http://127.0.0.1:8081/theme/upload_main_bkim"
         private const val SIZE = 480          // the panel's screen
-        // where MainActivity has the logo on the 480×480 screen (its own size, 287×64): below the text, as the ESP32's
+        // where MainActivity has the logo on the 480×480 screen (its own size, 287×64)
         private const val LOGO_LEFT = net.bruestel.ohpanel.LOGO_LEFT
         private const val LOGO_TOP = net.bruestel.ohpanel.LOGO_TOP
     }

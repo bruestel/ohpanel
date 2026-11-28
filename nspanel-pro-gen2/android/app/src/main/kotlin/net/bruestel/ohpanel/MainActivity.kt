@@ -1,5 +1,8 @@
 package net.bruestel.ohpanel
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import android.os.Bundle
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -305,29 +308,69 @@ private fun StartScreen(onStarted: () -> Unit) {
             conn == Step.FAILED -> oh?.lastError?.replace(" /", " ")
             else -> null
         }
-        Column(Modifier.fillMaxWidth().offset(y = 26.dp).padding(horizontal = 20.dp)) {
-            Text(t.starting, color = Color.White, fontSize = 26.sp)
+        // the logo first (Logo, at LOGO_TOP), under it one line of what the panel is doing and how far, the three
+        // steps small; at the bottom what it is and where
+        val steps = listOf(net to t.network, conn to "openHAB", items to t.items)
+        val itemsShare = if (oh != null && oh.subscribed > 0) (oh.received.toFloat() / oh.subscribed).coerceIn(0f, 1f) else 0f
+        val share = steps.sumOf { (s, _) ->
+            when (s) { Step.DONE, Step.SKIPPED -> 1.0; Step.BUSY -> if (s == items) itemsShare.toDouble() else 0.0; else -> 0.0 }
+        }.toFloat() / steps.size
+        // from 0 as the screen appears, also where all is done already (the service started first): it fills
+        val bar = remember { Animatable(0f) }
+        LaunchedEffect(share) { bar.animateTo(share, tween(if (bar.value == 0f) 600 else 400)) }
+        val progress = bar.value
+        // the step at work (or the one that failed) as the status line: its name and what it says
+        val (line, lineColor) = when {
+            net == Step.BUSY -> "${t.network} · ${t.connecting}" to Color.White
+            conn == Step.FAILED -> "openHAB · ${t.connecting}" to Color.White
+            conn == Step.BUSY -> "openHAB · ${t.connecting}" to Color.White
+            items == Step.BUSY && oh != null -> "${t.items} · ${oh.received} / ${oh.subscribed}" to Color.White
+            else -> "openHAB · ${if (conn == Step.SKIPPED) t.undefined else t.connected}" to Ok
+        }
+        Column(Modifier.fillMaxWidth().offset(y = (LOGO_TOP + 64 + 36).dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(line, color = lineColor, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 24.dp))
             Spacer(Modifier.height(14.dp))
-            StepRow(net, t.network, ip ?: "")
-            StepRow(conn, "openHAB", when (conn) {
-                Step.DONE -> t.connected
-                Step.SKIPPED -> t.undefined
-                Step.WAITING -> ""
-                else -> t.connecting
-            })
-            StepRow(items, t.items, if (oh != null && items != Step.WAITING && items != Step.SKIPPED && oh.subscribed > 0) "${oh.received} / ${oh.subscribed}" else "",
-                progress = if (items == Step.BUSY && oh != null && oh.subscribed > 0) oh.received.toFloat() / oh.subscribed else null)
+            LinearProgressIndicator(progress = { progress }, Modifier.width(240.dp).height(4.dp).clip(RoundedCornerShape(2.dp)),
+                color = Orange, trackColor = Color(0xFF2C2C2E), drawStopIndicator = {})
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                for ((s, label) in steps) StepMark(s, label)
+            }
             // the reason a step waits, in the error's color; room kept so nothing moves
             Text(why.orEmpty(), color = Err, fontSize = 14.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 34.dp, top = 2.dp).height(36.dp))
-            Spacer(Modifier.height(10.dp))
-            // what it is, small: for whoever looks for it
-            DetailRow("Firmware", "${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})")
-            DetailRow(t.device, name)
-            DetailRow("IPv4", ip ?: t.undefined)
-            DetailRow("IPv6", ip6.firstOrNull() ?: t.undefined)
+                textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp).height(44.dp))
+        }
+        // what it is and where, small at the bottom: the name and the firmware, the addresses
+        val v6 = ip6.firstOrNull()?.let { shortIpv6(it) }
+        Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("$name · ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", color = Dim, fontSize = 14.sp, maxLines = 1)
+            Spacer(Modifier.height(2.dp))
+            Text(listOfNotNull(ip, v6).joinToString(" · ").ifEmpty { t.undefined }, color = Color(0xFF6E6E73), fontSize = 14.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 16.dp))
         }
     }
+}
+
+/** An IPv6 address short enough for the bottom line: a long one cut in its middle, its network and its end kept. */
+private fun shortIpv6(a: String): String {
+    if (a.length <= 30) return a
+    val g = a.split(':')
+    return if (g.size < 6) a else g.take(3).joinToString(":") + ":…:" + g.takeLast(2).joinToString(":")
+}
+
+/** A step small in the row under the progress: its mark and its name, coloured by how it stands. */
+@Composable
+private fun StepMark(step: Step, label: String) {
+    val (mark, color) = when (step) {
+        Step.DONE -> "✓" to Ok
+        Step.BUSY -> "●" to Color.White
+        Step.FAILED -> "✕" to Err
+        Step.WAITING -> "○" to Color(0xFF6E6E73)
+        Step.SKIPPED -> "–" to Color(0xFF6E6E73)
+    }
+    val c by animateColorAsState(color, tween(300), label = "mark")
+    Text("$mark $label", color = c, fontSize = 14.sp, maxLines = 1)
 }
 
 /** A start step's state. */
@@ -335,48 +378,11 @@ private enum class Step { WAITING, BUSY, DONE, FAILED, SKIPPED }
 /** a step this long without getting on: why, shown */
 private const val STALLED_MS = 5_000L
 
-/** A step: its mark (a spinner while busy, a tick, a cross, a dash), its name, what it says; a bar of how far. */
-@Composable
-private fun StepRow(step: Step, label: String, value: String, progress: Float? = null) {
-    Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-            when (step) {
-                Step.BUSY -> CircularProgressIndicator(Modifier.size(18.dp), color = Orange, strokeWidth = 2.dp)
-                Step.DONE -> Text("✓", color = Ok, fontSize = 20.sp)
-                Step.FAILED -> Text("✕", color = Err, fontSize = 18.sp)
-                Step.WAITING -> Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF3A3A3C)))
-                Step.SKIPPED -> Text("–", color = Dim, fontSize = 20.sp)
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        Text(label, color = if (step == Step.WAITING || step == Step.SKIPPED) Dim else Color.White, fontSize = 20.sp,
-            modifier = Modifier.width(130.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (progress != null) {
-            LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)),
-                color = Orange, trackColor = Color(0xFF2C2C2E), drawStopIndicator = {})
-            Spacer(Modifier.width(10.dp))
-            Text(value, color = Dim, fontSize = 15.sp, maxLines = 1)
-        } else {
-            Text(value, color = if (step == Step.DONE) Ok else Dim, fontSize = 15.sp, maxLines = 1, softWrap = false,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        }
-    }
-}
-
-/** What the panel is, small and dim below the steps. */
-@Composable
-private fun DetailRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().height(24.dp).padding(start = 34.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Color(0xFF636366), fontSize = 16.sp, modifier = Modifier.width(92.dp), maxLines = 1)
-        Text(value, color = Dim, fontSize = 16.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-/** Where the logo is: below the text, as the ESP32's boot page has it -- in the middle of the room the text leaves
-    (its rows end at about 279), so it does not sit lost at the bottom; the start window (res/drawable/splash.xml)
-    and the eWeLink app's start screen (EwelinkStartScreen) have it there too. A dp is a pixel here. */
+/** Where the logo is: first, in the upper part, what the panel does under it (the start screen's layout E); the start
+    window (res/drawable/splash.xml) and the eWeLink app's start screen (EwelinkStartScreen) have it there too, so it
+    stays put from one to the other. A dp is a pixel here. */
 const val LOGO_LEFT = 97
-const val LOGO_TOP = 344
+const val LOGO_TOP = 120
 
 /**
  * The logo, where the start window has it; while the panel starts it glows -- a warm light breathing behind it, now
@@ -487,8 +493,8 @@ private fun Choose(web: String?) {
             busy = null
         }
     }
-    // at the top, the logo below (as the start screen)
-    Column(Modifier.fillMaxWidth().offset(y = 26.dp).padding(horizontal = 40.dp)) {
+    // under the logo (where the start screen has it)
+    Column(Modifier.fillMaxWidth().offset(y = (LOGO_TOP + 64 + 22).dp).padding(horizontal = 40.dp)) {
         Text(res.getString(R.string.setup_title), color = Color.White, fontSize = 19.sp)
         Spacer(Modifier.height(10.dp))
         Choice(res.getString(R.string.setup_interface), res.getString(R.string.setup_interface_sub), busy == PanelMode.INTERFACE) { pick(PanelMode.INTERFACE) }
