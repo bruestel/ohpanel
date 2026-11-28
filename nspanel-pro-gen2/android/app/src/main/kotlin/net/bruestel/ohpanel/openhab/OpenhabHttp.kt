@@ -29,6 +29,13 @@ import javax.net.ssl.TrustManager
  * or a resumed TLS session where there is one.
  */
 object OpenhabHttp {
+    /**
+     * Who sends what OHpanel sends to openHAB (X-OpenHAB-Source), as the ESP32 0.28.1 (GitHub #12): the panel's
+     * name, so rules can tell the panels apart ("source: kitchen=>..."); "ohpanel" until the service has set it. Read
+     * once as the service starts: a new name counts from the next start.
+     */
+    @Volatile var source: String = "ohpanel"
+
     private const val TAG = "OHpanel.Openhab"
     data class Response(val status: Int, val body: String, val error: String? = null)
 
@@ -80,7 +87,7 @@ object OpenhabHttp {
         val req = Request.Builder().url(cfg.url + path)
             .method(method, rb ?: if (method == "POST" || method == "PUT") ByteArray(0).toRequestBody() else null)
             .header("Accept", "application/json")
-            .header("X-OpenHAB-Source", "ohpanel")
+            .header("X-OpenHAB-Source", source)
             .apply { if (cfg.token.isNotEmpty()) header("Authorization", "Bearer ${cfg.token}") }
             .tag(OpenhabTransport.CallInfo::class.java, info)
             .build()

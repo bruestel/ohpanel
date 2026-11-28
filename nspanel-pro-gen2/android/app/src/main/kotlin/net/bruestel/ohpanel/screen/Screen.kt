@@ -118,7 +118,12 @@ private fun BoxScope.Pages(c: Ctx, config: JsonObject, display: JsonObject?) {
             ?.filter { it == HOME || c.page(it) != null }.orEmpty()
         ids.ifEmpty { listOf(HOME) }
     }
-    val pager = rememberPagerState(initialPage = ROUND / 2 * row.size) { if (row.size > 1) ROUND * row.size else 1 }
+    /* The start page (ESP32 0.28.0, forum #183): display.start_page's item names a page of the swipe row while its
+       state is one -- home_after goes back to it, it has no close cross; else the row's first. */
+    val startItem = str(obj(display, "start_page"), "item")
+    val named = c.stateOf(startItem)?.takeIf { !it.undefined }?.state
+    val startAt = row.indexOf(named).takeIf { it >= 0 } ?: 0
+    val pager = rememberPagerState(initialPage = ROUND / 2 * row.size + startAt) { if (row.size > 1) ROUND * row.size else 1 }
     // the pages opened over the row, the last on top: the close cross goes back one (to the start page from the first)
     var stack by remember { mutableStateOf(listOf<String>()) }
     val opened = stack.lastOrNull()
@@ -127,16 +132,22 @@ private fun BoxScope.Pages(c: Ctx, config: JsonObject, display: JsonObject?) {
     val homeAfter = (int(display, "home_after") ?: 60).coerceIn(0, 3600)
     fun toStart() {
         stack = emptyList()
-        scope.launch { pager.scrollToPage(pager.currentPage - Math.floorMod(pager.currentPage, row.size)) }
+        scope.launch { pager.scrollToPage(pager.currentPage - Math.floorMod(pager.currentPage, row.size) + startAt) }
+    }
+    // the start page changed while the panel shows the one before: the new one at once
+    var startBefore by remember { mutableStateOf(startAt) }
+    LaunchedEffect(startAt) {
+        if (startAt != startBefore && stack.isEmpty() && Math.floorMod(pager.currentPage, row.size) == startBefore) toStart()
+        startBefore = startAt
     }
     // back to the start page after home_after without a touch
-    LaunchedEffect(lastTouch, homeAfter, row) {
+    LaunchedEffect(lastTouch, homeAfter, row, startAt) {
         if (homeAfter == 0) return@LaunchedEffect
         delay(homeAfter * 1000L)
         // a keypad with "stay" stays (the alarm waiting for its code)
         val shownId = stack.lastOrNull() ?: row[Math.floorMod(pager.currentPage, row.size)]
         c.page(shownId)?.let { p -> if (str(p, "type") == "keypad" && Format.flag(p, "stay")) return@LaunchedEffect }
-        if (stack.isNotEmpty() || Math.floorMod(pager.currentPage, row.size) != 0) toStart()
+        if (stack.isNotEmpty() || Math.floorMod(pager.currentPage, row.size) != startAt) toStart()
     }
     val open: (String) -> Unit = { id ->
         ScreenItems.touched()
@@ -171,7 +182,9 @@ private fun BoxScope.Pages(c: Ctx, config: JsonObject, display: JsonObject?) {
     val currentItem = str(obj(display, "current_page"), "item")
     val shownNow = stack.lastOrNull() ?: row[Math.floorMod(pager.settledPage, row.size)]
     LaunchedEffect(shownNow, currentItem) { if (currentItem.isNotEmpty()) ScreenItems.command(currentItem, shownNow) }
-    val relayPressed: (Int) -> Unit = { i -> relayPress(c, i, open) }
+    // the swipe row's next page or the one before (a relay button's "open": "next" / "previous")
+    val step: (Int) -> Unit = { d -> stack = emptyList(); scope.launch { pager.animateScrollToPage(pager.currentPage + d) } }
+    val relayPressed: (Int, Press) -> Unit = { i, p -> relayPress(c, i, p, open, step) }
     val back: () -> Unit = { if (stack.size > 1) stack = stack.dropLast(1) else toStart() }
     val openMade: (JsonObject) -> Unit = { p -> val id = str(p, "id"); madePages[id] = p; stack = stack + id }
     Box(Modifier.fillMaxSize().pointerInput(Unit) {
@@ -179,7 +192,7 @@ private fun BoxScope.Pages(c: Ctx, config: JsonObject, display: JsonObject?) {
     }) {
         HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { p ->
             val id = row[Math.floorMod(p, row.size)]
-            Page(c, id, start = Math.floorMod(p, row.size) == 0, dots = if (row.size > 1) Math.floorMod(p, row.size) to row.size else null,
+            Page(c, id, start = Math.floorMod(p, row.size) == startAt, dots = if (row.size > 1) Math.floorMod(p, row.size) to row.size else null,
                 open = open, act = act, relayPressed = relayPressed, close = ::toStart, openMade = openMade)
         }
         // a page opened over the row
@@ -197,12 +210,47 @@ private fun BoxScope.Pages(c: Ctx, config: JsonObject, display: JsonObject?) {
     }
 }
 
-/** A relay's label touched: as the ESP32's button pressed (Engine: open a page, switch the relay, act on the item). */
-private fun relayPress(c: Ctx, i: Int, open: (String) -> Unit) {
-    val r = slot(obj(c.config, "home"), "relays", i) ?: return
+/**
+ * A relay's button touched as the ESP32's front button is pressed (Engine: a press opens a page, switches the relay,
+ * acts on the item; ESP32 0.28.0: "double", "triple" and "hold" each do one of those, "events" gets every press as
+ * SINGLE, DOUBLE, TRIPLE, HOLD and CLEAR). A double or triple not configured counts as presses one by one; a hold not
+ * configured as a press.
+ */
+private fun relayPress(c: Ctx, i: Int, p: Press, open: (String) -> Unit, step: (Int) -> Unit) {
+    val r = slot(obj(c.config, "home"), "relays", i) ?: JsonObject(emptyMap())
+    str(r, "events").takeIf { it.isNotEmpty() }?.let { ScreenItems.command(it, p.event) }
+    if (p == Press.CLEAR) return
     ScreenItems.touched()
+    val gesture = when (p) { Press.DOUBLE -> "double"; Press.TRIPLE -> "triple"; Press.HOLD -> "hold"; else -> "" }
+    val act = if (gesture.isEmpty()) null else obj(r, gesture)
+    if (act == null) return press(c, i, r, open, step, when (p) { Press.DOUBLE -> 2; Press.TRIPLE -> 3; else -> 1 })
+    when {
+        act.containsKey("relay") -> {
+            // the button's relay: an item of its own switches it (only that item does), else it is switched here
+            val own = r["relay"] as? JsonObject
+            if (own != null) str(own, "item").takeIf { it.isNotEmpty() }?.let { ScreenItems.command(it, c.toggleCommand(own)) }
+            else switchRelay(c, i, r, tellItem = (r["relay"] as? JsonPrimitive)?.content != "false")
+        }
+        act.containsKey("item") -> str(act, "item").let { ScreenItems.command(it, c.toggleCommand(act)) }
+        act.containsKey("open") -> openOrStep(str(act, "open"), open, step, 1)
+    }
+}
+
+private fun openOrStep(page: String, open: (String) -> Unit, step: (Int) -> Unit, times: Int) = when (page) {
+    "next" -> step(times)
+    "previous" -> step(-times)
+    else -> open(page)
+}
+
+/**
+ * What a press does, [times] presses in a row (a double or triple not configured): open a page (step the row that
+ * many), act on the item alone (the relay its own or left alone), or switch the relay -- switched an even number of
+ * times it stays as it is.
+ */
+private fun press(c: Ctx, i: Int, r: JsonObject, open: (String) -> Unit, step: (Int) -> Unit, times: Int = 1) {
     val page = str(r, "open")
-    if (page.isNotEmpty()) { if (page != "next" && page != "previous") open(page); return }
+    if (page.isNotEmpty()) return openOrStep(page, open, step, times)
+    if (times % 2 == 0) return
     val relay = r["relay"]
     val item = str(r, "item")
     val own = relay is JsonObject || (relay as? JsonPrimitive)?.content == "false"
@@ -210,15 +258,20 @@ private fun relayPress(c: Ctx, i: Int, open: (String) -> Unit) {
         if (item.isNotEmpty()) ScreenItems.command(item, c.toggleCommand(r))
         return
     }
+    switchRelay(c, i, r)
+}
+
+/** The relay switched at once; its item told where it is the relay's ([tellItem]). */
+private fun switchRelay(c: Ctx, i: Int, r: JsonObject, tellItem: Boolean = true) {
     val to = !(ScreenItems.relays.value.getOrElse(i) { false })
     Thread { ScreenItems.relay(i + 1, to) }.start()
-    if (item.isNotEmpty()) ScreenItems.command(item, if (to) "ON" else "OFF")
+    if (tellItem) str(r, "item").takeIf { it.isNotEmpty() }?.let { ScreenItems.command(it, if (to) "ON" else "OFF") }
 }
 
 @Composable
 private fun Page(
     c: Ctx, id: String, start: Boolean, dots: Pair<Int, Int>?, open: (String) -> Unit, act: (Ask?, String?) -> Unit,
-    relayPressed: (Int) -> Unit, close: () -> Unit, openMade: (JsonObject) -> Unit,
+    relayPressed: (Int, Press) -> Unit, close: () -> Unit, openMade: (JsonObject) -> Unit,
 ) {
     val g = LocalGeo.current
     Box(Modifier.fillMaxSize()) {

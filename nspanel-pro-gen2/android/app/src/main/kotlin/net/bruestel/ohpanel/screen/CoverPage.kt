@@ -299,6 +299,19 @@ fun CoverPage(c: Ctx, page: JsonObject, titleOf: (String) -> Unit, sheetDots: (P
     val ns = str(page, "metadata", "cover")
     val group = str(page, "group")
     if (group.isNotEmpty()) return CoverGroup(c, page, ns, titleOf, sheetDots, openCover)
+    // two covers side by side: exactly two (the schema says so; a configuration not checked shows the first alone)
+    (page["pair"] as? JsonArray)?.let { pair ->
+        if (pair.size == 2) return CoverPair(c, page, ns, titleOf)
+        val first = str(pair.firstOrNull() as? JsonObject, "item")
+        if (first.isNotEmpty()) {
+            LaunchedEffect(first) { ScreenItems.askMeta(first, ns) }
+            val look = lookOf(page, ScreenItems.metas["$first|$ns"])
+            titleOf(str(page, "title").ifEmpty { look.label })
+            return CoverSingle(c, page, first, look)
+        }
+        titleOf(str(page, "title"))
+        return
+    }
     val item = str(page, "item")
     LaunchedEffect(item) { ScreenItems.askMeta(item, ns) }
     val look = lookOf(page, ScreenItems.metas["$item|$ns"])
@@ -314,6 +327,8 @@ private fun CoverSingle(c: Ctx, page: JsonObject, item: String, look: CoverLook)
     val commands = obj(page, "commands")
     var drag by remember { mutableIntStateOf(-1) }
     var dragUntil by remember { mutableLongStateOf(0L) }
+    // the finger's value shown a while after it let go, then the item's again (drawn anew when the while is over)
+    LaunchedEffect(dragUntil) { if (dragUntil in 1 until Long.MAX_VALUE) { kotlinx.coroutines.delay(dragUntil - System.currentTimeMillis() + 50); drag = -1 } }
     var tapped by remember { mutableIntStateOf(-1) }
     var tappedUntil by remember { mutableLongStateOf(0L) }
     val now = System.currentTimeMillis()
@@ -459,6 +474,106 @@ private fun CoverGroup(c: Ctx, page: JsonObject, ns: String, titleOf: (String) -
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+
+/**
+ * Two covers side by side (a cover page with "pair", the ESP32 0.28.0's cover2 page; layout COVER2_*): each drawn large
+ * with its position over it, a finger on one setting that one; three pills -- the first, both, the second (both as
+ * the page opens) -- choosing what up / stop / down move, a button lit while a chosen one moves its way. Each cover's
+ * style, moving and command item from its metadata, the page's style, reverse, from, live and the words of commands
+ * for both.
+ */
+@Composable
+private fun CoverPair(c: Ctx, page: JsonObject, ns: String, titleOf: (String) -> Unit) {
+    val g = LocalGeo.current
+    val t = c.theme
+    titleOf(str(page, "title"))
+    val entries = (page["pair"] as JsonArray).map { it as? JsonObject }
+    val items = entries.map { str(it, "item") }
+    LaunchedEffect(items) { items.filter { it.isNotEmpty() }.forEach { ScreenItems.askMeta(it, ns); ScreenItems.askInfo(3600) } }
+    val looks = items.map { lookOf(page, ScreenItems.metas["$it|$ns"]) }
+    val commands = obj(page, "commands")
+    fun label(k: Int): String = str(entries.getOrNull(k), "label").ifEmpty { looks[k].label }
+        .ifEmpty { c.infoOf(items[k])?.label.orEmpty() }.ifEmpty { "${k + 1}" }
+    // what up / stop / down move: 0 the first, 1 both, 2 the second
+    var pick by remember(str(page, "id")) { mutableIntStateOf(1) }
+    var held by remember { mutableIntStateOf(-1) }
+    var drag by remember { mutableIntStateOf(-1) }
+    var dragUntil by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(dragUntil) { if (dragUntil in 1 until Long.MAX_VALUE) { kotlinx.coroutines.delay(dragUntil - System.currentTimeMillis() + 50); drag = -1 } }
+    val now = System.currentTimeMillis()
+    val closed = items.indices.map { k ->
+        val p = settled(c, items[k])
+        if (p < 0) -1 else if (looks[k].reverse) 100 - p else p
+    }
+    var wayUp = false; var wayDown = false
+    items.indices.forEach { k ->
+        val p = closed[k].let { if (it < 0) -1 else if (looks[k].reverse) 100 - it else it }
+        val dir = direction(c, items[k], p, looks[k].moving)
+        val shown = if (looks[k].reverse) -dir else dir
+        if (pick == 1 || pick == 2 * k) { wayUp = wayUp || shown < 0; wayDown = wayDown || shown > 0 }
+    }
+    // the buttons' arrows: the style both have, else the page's
+    val same = looks[0].style == looks[1].style && looks[0].fromLeft == looks[1].fromLeft
+    val si = STYLES.indexOf(if (same) looks[0].style else str(page, "style", "shutter")).coerceAtLeast(0)
+    val fromLeft = if (same) looks[0].fromLeft else str(page, "from") == "left"
+    Box(Modifier.fillMaxSize()) {
+        val left = g.px(20f)
+        val bx = g.w - g.px(12f) - g.px(116f)
+        val colW = (bx - g.px(16f) - left - g.px(16f)) / 2
+        val top = g.px(48f)
+        // the pills: the first, both, the second
+        val pw = (bx - g.px(16f) - left - 2 * g.px(8f)) / 3
+        for (k in 0 until 3) LabelPill(c, left + k * (pw + g.px(8f)), top, pw, g.px(34f),
+            if (k == 1) c.lang.t("cover_both", "Both") else label(k / 2), pick == k) { pick = k }
+        for (k in 0 until 2) {
+            val x = left + k * (colW + g.px(16f))
+            val shownClosed = if (held == k && drag >= 0 && (dragUntil == Long.MAX_VALUE || now < dragUntil)) drag else closed[k]
+            TextMid(if (shownClosed >= 0) "$shownClosed %" else c.lang.undefined, x + colW / 2, top + g.px(34f) + g.px(26f), Fonts.TEXT[4], t.text.color(), Align.CENTER)
+            if (flag(page, "hide_slider")) continue
+            val dy = top + g.px(34f) + g.px(48f)
+            val h = g.h - dy - g.px(14f)
+            val look = looks[k]
+            fun share(o: Offset): Int {
+                val sh = when (look.style) {
+                    "curtain" -> 1 - abs(o.x - colW / 2) / (colW / 2)
+                    "gate" -> if (look.fromLeft) o.x / colW else (colW - o.x) / colW
+                    "awning" -> (o.y - g.px(12f)) / (h - g.px(12f))
+                    else -> o.y / h
+                }
+                var v = Math.round(sh.coerceIn(0f, 1f) * 100)
+                if (v <= 3) v = 0
+                if (v >= 97) v = 100
+                return v
+            }
+            Canvas(Modifier.offset { IntOffset(x.roundToInt(), dy.roundToInt()) }.size(g.dpOf(colW), g.dpOf(h))
+                .pointerInput(look, k) {
+                    detectDragGestures(
+                        onDragStart = { o -> held = k; drag = share(o); dragUntil = Long.MAX_VALUE },
+                        onDragEnd = { command(c, items[k], drag.toString(), look, commands); dragUntil = System.currentTimeMillis() + 3000 },
+                        onDragCancel = { dragUntil = 0 },
+                    ) { ch, _ ->
+                        drag = share(ch.position)
+                        if (flag(page, "live")) command(c, items[k], drag.toString(), look, commands)
+                    }
+                }
+                .pointerInput(look, k) {
+                    detectTapGestures { o -> held = k; drag = share(o); dragUntil = System.currentTimeMillis() + 3000; command(c, items[k], drag.toString(), look, commands) }
+                }) {
+                coverArt(look.style, if (shownClosed < 0) 0 else shownClosed, t.accent.color(), look.fromLeft, g.s)
+            }
+        }
+        // up / stop / down in a column on the right, to the chosen ones
+        val bh = (g.h - top - g.px(14f) - 2 * g.px(12f)) / 3
+        for (k in 0 until 3) {
+            val lit = (k == 0 && wayUp) || (k == 2 && wayDown)
+            Key(c, bx, top + k * (bh + g.px(12f)), g.px(116f), bh, c.design.glyph(icon(si, k, fromLeft)), lit, Fonts.ICON32, 12f) {
+                val which = listOf("open", "stop", "close")[k]
+                for (j in 0 until 2) if (pick == 1 || pick == 2 * j) command(c, items[j], which, looks[j], commands)
             }
         }
     }

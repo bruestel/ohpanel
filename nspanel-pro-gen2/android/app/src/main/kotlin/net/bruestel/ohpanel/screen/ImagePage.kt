@@ -143,7 +143,7 @@ private fun fetch(context: Context, src: ImageSource, maxW: Int, maxH: Int): Ima
 private fun openhab(context: Context, path: String): ByteArray {
     val cfg = OpenhabConfig(context).cfg()
     if (!cfg.configured) error("openHAB is not set up")
-    val req = Request.Builder().url(cfg.url.trimEnd('/') + path).header("Accept", "*/*").header("X-OpenHAB-Source", "ohpanel")
+    val req = Request.Builder().url(cfg.url.trimEnd('/') + path).header("Accept", "*/*").header("X-OpenHAB-Source", net.bruestel.ohpanel.openhab.OpenhabHttp.source)
         .apply { if (cfg.token.isNotEmpty()) header("Authorization", "Bearer ${cfg.token}") }.build()
     val client = Transports.of(cfg).client.newBuilder()
         .connectTimeout(TIMEOUT_MS, TimeUnit.MILLISECONDS).readTimeout(TIMEOUT_MS, TimeUnit.MILLISECONDS).build()

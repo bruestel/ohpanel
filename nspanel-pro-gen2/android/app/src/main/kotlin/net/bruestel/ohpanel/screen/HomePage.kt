@@ -41,7 +41,7 @@ import kotlin.math.roundToInt
  * bottom (a panel with relays). Each block as the design has it, the blocks spread down a taller screen.
  */
 @Composable
-fun HomePage(c: Ctx, relays: List<Boolean>, open: (String) -> Unit, relayPressed: (Int) -> Unit) {
+fun HomePage(c: Ctx, relays: List<Boolean>, open: (String) -> Unit, relayPressed: (Int, Press) -> Unit) {
     val g = LocalGeo.current
     val h = obj(c.config, "home")
     val t = c.theme
@@ -129,23 +129,21 @@ private fun BoxScope.Weather(c: Ctx, h: JsonObject?, x: (Float) -> Float, y: (Fl
             TextAt(unit, x(142f) + w + g.px(2f), y(a, 121f) - g.px(Fonts.TEXT[5] * Fonts.CAP) + g.px(Fonts.TEXT[2] * Fonts.CAP), Fonts.TEXT[2], c.theme.dim.color())
         }
     }
-    // today's low and high under it: "↓9° ↑22°"
+    // today's high and low under it, the high first as on the weather page (ESP32 0.28.0, forum #182): "↑22° ↓9°",
+    // the thin arrows; a low alone in front
     val lo = obj(h, "outdoor_low")?.takeIf { has(it, "item") }
     val hi = obj(h, "outdoor_high")?.takeIf { has(it, "item") }
     fun deg(ref: JsonObject): String { val (n, u) = c.numberAndUnit(ref); return n + if (u.startsWith("°")) "°" else if (u.isEmpty()) "" else " $u" }
     var at = x(138f)
     val base = y(a, 150f)
     val arrowCy = y(a, 142f)
-    if (lo != null) {
-        IconAt(c.design.glyph("arrow-down"), at + g.px(12f), arrowCy, Fonts.ICON24, c.theme.dim.color())
+    for ((ref, arrow) in listOf(hi to "arrow-up-thin", lo to "arrow-down-thin")) {
+        ref ?: continue
+        IconAt(c.design.glyph(arrow).ifEmpty { c.design.glyph(arrow.removeSuffix("-thin")) }, at + g.px(12f), arrowCy, Fonts.ICON24, c.theme.dim.color())
         at += g.px(24f)
-        val text = deg(lo)
+        val text = deg(ref)
         TextAt(text, at, base, Fonts.TEXT[2], c.theme.dim.color())
         at += measure(text, Fonts.TEXT[2]) + g.px(4f)
-    }
-    if (hi != null) {
-        IconAt(c.design.glyph("arrow-up"), at + g.px(12f), arrowCy, Fonts.ICON24, c.theme.dim.color())
-        TextAt(deg(hi), at + g.px(24f), base, Fonts.TEXT[2], c.theme.dim.color())
     }
 }
 
@@ -306,7 +304,7 @@ fun weatherGlyph(name: String): String {
 
 /** The relays' labels and their bars at the bottom (the accent while on): touched, as the ESP32's buttons pressed. */
 @Composable
-private fun BoxScope.Relays(c: Ctx, h: JsonObject?, relays: List<Boolean>, pressed: (Int) -> Unit) {
+private fun BoxScope.Relays(c: Ctx, h: JsonObject?, relays: List<Boolean>, pressed: (Int, Press) -> Unit) {
     val g = LocalGeo.current
     val t = c.theme
     // how they show (home.relay_style, the NSPanel Pro's own): the ESP32's label and bar, or buttons to touch, or nothing
@@ -318,14 +316,19 @@ private fun BoxScope.Relays(c: Ctx, h: JsonObject?, relays: List<Boolean>, press
         if (flag(r, "hidden")) continue
         val own = obj(r, "relay") != null || (r["relay"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "false"
         val on = if (has(r, "item") && own) c.on(r) else relays.getOrElse(i) { false }
-        val label = str(r, "label").ifEmpty { if (style == "label") "" else "${i + 1}" }
+        // its label: from an item's state where it has one (ESP32 0.28.0 "text"), else its own
+        val fixed = str(r, "label").ifEmpty { if (style == "label") "" else "${i + 1}" }
+        val textRef = obj(r, "text")
+        val label = c.stateOf(textRef)?.takeIf { !it.undefined && it.state.isNotEmpty() }?.let { c.valueOf(textRef) }?.ifEmpty { null } ?: fixed
+        val wantsMore = has(r, "double") || has(r, "triple")
         if (style == "label") {
             val cx = g.px(if (i == 0) 107f else 348f)
             val top = g.h - g.px(37f)
             TextMid(label, cx, top + g.px(10f), Fonts.TEXT[1], (if (i == 0) t.text else t.dim).color(), Align.CENTER, maxWidth = g.px(120f))
             val bar by animateColorAsState((if (on) t.accent else t.tile).color(), tween(250), label = "relay")
             Box(Modifier.offset { IntOffset((cx - g.px(60f)).roundToInt(), (top + g.px(24f)).roundToInt()) }.size(g.dp(120f), g.dp(3f)).background(bar))
-            Hotspot(cx - g.px(70f), top - g.px(14f), g.px(140f), g.px(48f)) { pressed(i) }
+            Box(Modifier.offset { IntOffset((cx - g.px(70f)).roundToInt(), (top - g.px(14f)).roundToInt()) }.size(g.dp(140f), g.dp(48f))
+                .buttonPresses(wantsMore, remember { MutableInteractionSource() }) { pressed(i, it) })
             continue
         }
         val margin = g.px(12f); val gap = g.px(12f)
@@ -333,7 +336,7 @@ private fun BoxScope.Relays(c: Ctx, h: JsonObject?, relays: List<Boolean>, press
         val bh = relayButtonHeight(style, g)
         val x = margin + i * (w + gap)
         val y = g.h - g.px(12f) - bh
-        RelayButton(c, style, x, y, w, bh, label, c.design.glyph(str(r, "icon", "power")), on) { pressed(i) }
+        RelayButton(c, style, x, y, w, bh, label, c.design.glyph(str(r, "icon", "power")), on, wantsMore) { pressed(i, it) }
     }
 }
 
@@ -345,12 +348,13 @@ private fun relayBand(style: String, g: Geo) = relayButtonHeight(style, g) + 2 *
 
 /** A relay as a button on home: a pill, a tile (its state under its name) or a row with a switch; lit while on. */
 @Composable
-private fun BoxScope.RelayButton(c: Ctx, style: String, x: Float, y: Float, w: Float, h: Float, label: String, glyph: String, on: Boolean, onClick: () -> Unit) {
+private fun BoxScope.RelayButton(c: Ctx, style: String, x: Float, y: Float, w: Float, h: Float, label: String, glyph: String, on: Boolean,
+                                  wantsMore: Boolean, pressed: (Press) -> Unit) {
     val g = LocalGeo.current
     val t = c.theme
     val press = remember { MutableInteractionSource() }
-    val pressed by press.collectIsPressedAsState()
-    val scale by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.95f else 1f,
+    val held by press.collectIsPressedAsState()
+    val scale by androidx.compose.animation.core.animateFloatAsState(if (held) 0.95f else 1f,
         androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 600f), label = "relay")
     val anim = tween<Color>(220)
     val bg by animateColorAsState(when {
@@ -372,13 +376,17 @@ private fun BoxScope.RelayButton(c: Ctx, style: String, x: Float, y: Float, w: F
     Box(Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }.size(g.dpOf(w), g.dpOf(h)).scale(scale)
         .clip(shape).background(bg)
         .then(if (t.ring && on && style != "pills") Modifier.border(g.dp(3f), t.accent.color(), shape) else Modifier)
-        .clickable(press, indication = null, onClick = onClick)) {
+        .buttonPresses(wantsMore, press, pressed)) {
         when (style) {
             "pills" -> {
-                val lw = measure(label, Fonts.TEXT[3]).coerceAtMost(w - h - g.px(36f))
+                // the icon and the label together in the middle, inside the round ends (their radius each side)
+                val room = w - h - g.px(32f)
+                // a size smaller where it does not fit, only then cut (as the ESP32 fits a pill's label)
+                val em = if (measure(label, Fonts.TEXT[3]) <= room) Fonts.TEXT[3] else Fonts.TEXT[2]
+                val lw = measure(label, em).coerceAtMost(room)
                 val x0 = (w - (g.px(32f) + lw)) / 2
                 IconAt(glyph, x0 + g.px(13f), h / 2, Fonts.ICON32, iconInk)
-                TextMid(label, x0 + g.px(32f), h / 2, Fonts.TEXT[3], ink, maxWidth = w - h - g.px(36f))
+                TextMid(label, x0 + g.px(32f), h / 2, em, ink, maxWidth = room)
             }
             "tiles" -> {
                 IconAt(glyph, g.px(32f), h / 2, Fonts.ICON48, iconInk)

@@ -176,7 +176,7 @@ class OpenhabClient(private val config: OpenhabConfig, private val scope: Corout
         val t = Transports.of(cfg)
         val req = Request.Builder().url(cfg.url + "/rest/events/states")
             .header("Accept", "text/event-stream")
-            .header("X-OpenHAB-Source", "ohpanel")
+            .header("X-OpenHAB-Source", net.bruestel.ohpanel.openhab.OpenhabHttp.source)
             .apply { if (cfg.token.isNotEmpty()) header("Authorization", "Bearer ${cfg.token}") }
             .tag(OpenhabTransport.CallInfo::class.java, OpenhabTransport.CallInfo())
             .build()

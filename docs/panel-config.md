@@ -80,8 +80,9 @@ These are marked `"x-nspanel-pro"` in the schema; the ESP32 takes them and ignor
   rendered smoothly and with animations. Where it does otherwise:
   - The screen is square (480 x 480): each part of a page stays as the design has it, the room a taller screen has
     goes between them; lists, cards and sheets hold as many rows as fit.
-  - The hardware buttons' `open: next` / `previous` do nothing (it has no buttons); `page_fade` does nothing (the pages
-    slide).
+  - It has no front buttons: the relays' buttons on home (`relay_style`) take their place -- a tap, two or three taps
+    and a hold do what the ESP32's presses do (`double`, `triple`, `hold`, `events`, `open: next` / `previous`).
+    `page_fade` does nothing (the pages slide).
   - The info page shows the panel's model and its processor (load, temperature) where the ESP32 shows its display
     design and its PSRAM; the IP card opens the network page as there.
   - The media page's volume opens as a card over the player; `cover_reveal` animates the cover's appearing.

@@ -63,6 +63,8 @@ class WebService : Service() {
             // the voice assistant as set: the wake word listened for from here, without the activity
             net.bruestel.ohpanel.voice.VoiceAssistant.load(applicationContext)
             val device = DeviceSettings(applicationContext)
+            // the panel's name as the source of what it sends to openHAB (read once: a new name from the next start)
+            net.bruestel.ohpanel.openhab.OpenhabHttp.source = device.name.ifEmpty { "ohpanel" }
             val info = SystemInfo(applicationContext, device).also { it.startSampling(scope) }
             val announcer = MdnsAnnouncer(applicationContext) { device.name }.also { mdns = it }
             val adb = AdbControl(applicationContext)

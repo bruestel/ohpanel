@@ -221,7 +221,7 @@ object ScreenItems {
         val own = base != null && (source.startsWith("/") || source.startsWith("$base/"))
         val url = if (source.startsWith("/")) (base ?: return null) + source else source
         if (!url.startsWith("http://") && !url.startsWith("https://")) return null
-        val req = okhttp3.Request.Builder().url(url).header("X-OpenHAB-Source", "ohpanel")
+        val req = okhttp3.Request.Builder().url(url).header("X-OpenHAB-Source", net.bruestel.ohpanel.openhab.OpenhabHttp.source)
             .apply { if (own && cfg!!.token.isNotEmpty()) header("Authorization", "Bearer ${cfg.token}") }.build()
         val client = if (own) net.bruestel.ohpanel.openhab.Transports.of(cfg!!).client.newBuilder()
             .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS).build() else plainHttp
@@ -260,7 +260,7 @@ object ScreenItems {
             }
         }
         walk(config["home"]); walk(config["pages"])
-        (config["display"] as? JsonObject)?.let { d -> for (k in listOf("open_page", "current_page", "notifications")) walk(d[k]) }
+        (config["display"] as? JsonObject)?.let { d -> for (k in listOf("open_page", "current_page", "notifications", "start_page")) walk(d[k]) }
         return out
     }
 }
