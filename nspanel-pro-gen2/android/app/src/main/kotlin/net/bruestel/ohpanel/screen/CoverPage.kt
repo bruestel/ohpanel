@@ -551,7 +551,7 @@ private fun CoverPair(c: Ctx, page: JsonObject, ns: String, titleOf: (String) ->
                 return v
             }
             Canvas(Modifier.offset { IntOffset(x.roundToInt(), dy.roundToInt()) }.size(g.dpOf(colW), g.dpOf(h))
-                .pointerInput(look, k) {
+                .pointerInput(look, k, items[k], commands, page) {
                     detectDragGestures(
                         onDragStart = { o -> held = k; drag = share(o); dragUntil = Long.MAX_VALUE },
                         onDragEnd = { command(c, items[k], drag.toString(), look, commands); dragUntil = System.currentTimeMillis() + 3000 },
@@ -561,7 +561,7 @@ private fun CoverPair(c: Ctx, page: JsonObject, ns: String, titleOf: (String) ->
                         if (flag(page, "live")) command(c, items[k], drag.toString(), look, commands)
                     }
                 }
-                .pointerInput(look, k) {
+                .pointerInput(look, k, items[k], commands, page) {
                     detectTapGestures { o -> held = k; drag = share(o); dragUntil = System.currentTimeMillis() + 3000; command(c, items[k], drag.toString(), look, commands) }
                 }) {
                 coverArt(look.style, if (shownClosed < 0) 0 else shownClosed, t.accent.color(), look.fromLeft, g.s)

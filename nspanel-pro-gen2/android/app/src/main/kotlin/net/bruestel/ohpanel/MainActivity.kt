@@ -312,8 +312,9 @@ private fun StartScreen(onStarted: () -> Unit) {
         // steps small; at the bottom what it is and where
         val steps = listOf(net to t.network, conn to "openHAB", items to t.items)
         val itemsShare = if (oh != null && oh.subscribed > 0) (oh.received.toFloat() / oh.subscribed).coerceIn(0f, 1f) else 0f
-        val share = steps.sumOf { (s, _) ->
-            when (s) { Step.DONE, Step.SKIPPED -> 1.0; Step.BUSY -> if (s == items) itemsShare.toDouble() else 0.0; else -> 0.0 }
+        // each step a third; the items' (the last) as far as its states came while they come
+        val share = steps.withIndex().sumOf { (i, step) ->
+            when (step.first) { Step.DONE, Step.SKIPPED -> 1.0; Step.BUSY -> if (i == steps.lastIndex) itemsShare.toDouble() else 0.0; else -> 0.0 }
         }.toFloat() / steps.size
         // from 0 as the screen appears, also where all is done already (the service started first): it fills
         val bar = remember { Animatable(0f) }
@@ -325,7 +326,9 @@ private fun StartScreen(onStarted: () -> Unit) {
             conn == Step.FAILED -> "openHAB · ${t.connecting}" to Color.White
             conn == Step.BUSY -> "openHAB · ${t.connecting}" to Color.White
             items == Step.BUSY && oh != null -> "${t.items} · ${oh.received} / ${oh.subscribed}" to Color.White
-            else -> "openHAB · ${if (conn == Step.SKIPPED) t.undefined else t.connected}" to Ok
+            oh == null -> t.starting to Color.White        // the service not there yet: nothing to say of openHAB
+            conn == Step.SKIPPED -> "openHAB · ${t.undefined}" to Dim
+            else -> "openHAB · ${t.connected}" to Ok
         }
         Column(Modifier.fillMaxWidth().offset(y = (LOGO_TOP + 64 + 36).dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(line, color = lineColor, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,

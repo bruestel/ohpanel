@@ -320,7 +320,8 @@ private fun BoxScope.Relays(c: Ctx, h: JsonObject?, relays: List<Boolean>, press
         val fixed = str(r, "label").ifEmpty { if (style == "label") "" else "${i + 1}" }
         val textRef = obj(r, "text")
         val label = c.stateOf(textRef)?.takeIf { !it.undefined && it.state.isNotEmpty() }?.let { c.valueOf(textRef) }?.ifEmpty { null } ?: fixed
-        val wantsMore = has(r, "double") || has(r, "triple")
+        // taps counted where a double or triple does something, or is told (events: DOUBLE, TRIPLE)
+        val wantsMore = has(r, "double") || has(r, "triple") || has(r, "events")
         if (style == "label") {
             val cx = g.px(if (i == 0) 107f else 348f)
             val top = g.h - g.px(37f)

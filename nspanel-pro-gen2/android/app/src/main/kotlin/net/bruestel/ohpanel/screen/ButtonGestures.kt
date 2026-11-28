@@ -39,6 +39,8 @@ fun Modifier.buttonPresses(wantsMore: Boolean, press: MutableInteractionSource, 
     pointerInput(wantsMore) {
         awaitEachGesture {
             val down = awaitFirstDown()
+            // a tap more on its way: the count waits for this one's end (the time runs from each release)
+            taps.job?.cancel()
             val p = PressInteraction.Press(down.position)
             scope.launch { press.emit(p) }
             var gone = false   // the finger moved off (or another gesture took it): nothing pressed
@@ -48,19 +50,22 @@ fun Modifier.buttonPresses(wantsMore: Boolean, press: MutableInteractionSource, 
                 // held: whatever was counted before goes, the hold is what counts
                 taps.job?.cancel(); taps.n = 0
                 pressed(Press.HOLD)
-                // until every finger is up, the moves kept from the pager: a hold ends as it is let go
-                do {
-                    val e = awaitPointerEvent()
-                    e.changes.forEach { it.consume() }
-                } while (e.changes.any { it.pressed })
-                scope.launch { press.emit(PressInteraction.Release(p)) }
-                pressed(Press.CLEAR)
+                try {
+                    // until every finger is up, the moves kept from the pager: a hold ends as it is let go
+                    do {
+                        val e = awaitPointerEvent()
+                        e.changes.forEach { it.consume() }
+                    } while (e.changes.any { it.pressed })
+                } finally {
+                    // also where the gesture is cut off (the button gone, its configuration changed): CLEAR goes
+                    scope.launch { press.emit(PressInteraction.Release(p)) }
+                    pressed(Press.CLEAR)
+                }
                 return@awaitEachGesture
             }
             scope.launch { press.emit(PressInteraction.Release(p)) }
             if (!wantsMore) { pressed(Press.SINGLE); return@awaitEachGesture }
             taps.n++
-            taps.job?.cancel()
             taps.job = scope.launch {
                 delay(MORE_MS)
                 val n = taps.n
