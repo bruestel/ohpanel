@@ -1078,6 +1078,23 @@
           "$ref": "#/$defs/icon",
           "x-nspanel-pro": true,
           "description": "the relay's icon on its pill or tile (default power)"
+        },
+        "text": {
+          "$ref": "#/$defs/itemRef",
+          "description": "the label from an item's state (the fixed label while it has none)"
+        },
+        "events": {
+          "$ref": "#/$defs/itemName",
+          "description": "every press, double, triple press, hold and its end sent to this item as a command: SINGLE, DOUBLE, TRIPLE, HOLD, CLEAR"
+        },
+        "double": {
+          "$ref": "#/$defs/relayGesture"
+        },
+        "triple": {
+          "$ref": "#/$defs/relayGesture"
+        },
+        "hold": {
+          "$ref": "#/$defs/relayGesture"
         }
       },
       "additionalProperties": false,
@@ -1657,6 +1674,19 @@
           "required": [
             "item"
           ]
+        },
+        "start_page": {
+          "type": "object",
+          "properties": {
+            "item": {
+              "$ref": "#/$defs/itemName"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "item"
+          ],
+          "description": "a String item: while its state is the id of a page in the swipe row, that page is the start page"
         },
         "page_fade": {
           "type": "number",
@@ -2564,6 +2594,28 @@
                   "left",
                   "right"
                 ]
+              },
+              "pair": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "$ref": "#/$defs/itemName"
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 16
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "item"
+                  ]
+                },
+                "description": "two covers side by side: each drawn large, the pills choosing what up / stop / down move; each cover's style, moving and command item from its metadata"
               }
             },
             "unevaluatedProperties": false,
@@ -2577,8 +2629,26 @@
                 "required": [
                   "group"
                 ]
+              },
+              {
+                "required": [
+                  "pair"
+                ]
               }
-            ]
+            ],
+            "dependentSchemas": {
+              "pair": {
+                "properties": {
+                  "presets": false,
+                  "moving": false,
+                  "commands": {
+                    "properties": {
+                      "item": false
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         {
@@ -3463,6 +3533,39 @@
           }
         }
       ]
+    },
+    "relayGesture": {
+      "type": "object",
+      "properties": {
+        "relay": {
+          "const": true
+        },
+        "item": {
+          "$ref": "#/$defs/itemName"
+        },
+        "open": {
+          "$ref": "#/$defs/pageRef"
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "relay"
+          ]
+        },
+        {
+          "required": [
+            "item"
+          ]
+        },
+        {
+          "required": [
+            "open"
+          ]
+        }
+      ],
+      "description": "one of what a press does: switch the button's relay, toggle an item, open a page (or next / previous)"
     }
   }
 }
