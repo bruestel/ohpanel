@@ -1157,24 +1157,32 @@ not set yet shows "–", a text that is no such JSON (or more than 6 KB) shows
 as it is. The home screen takes today's icon, high and low from the same
 item with `"weather_feed": {"item": "Weather_Days", "codes": "bom"}`.
 
-A rule for the Bureau of Meteorology's forecast (JavaScript Scripting), by ubeaut: it fetches the daily
-forecast straight from BOM's API every two hours (poll it no more often) and writes `Weather_Days`. `geohash`
-is your place's: look it up with your coordinates, e.g.
-`https://api.weather.bom.gov.au/v1/locations?search=-27.4705,153.0260` (Brisbane) gives `"geohash": "r7hgdpn"`;
-`zone` is its time zone. BOM gives each day as its local midnight in UTC (`2026-11-14T14:00:00Z` is 15 November
-in Brisbane): the date is read in that zone, else every day shows a day early.
+A rule for the Bureau of Meteorology's forecast (JavaScript Scripting), after ubeaut: it fetches the daily
+forecast straight from BOM's API every two hours (poll it no more often) and writes `Weather_Days`. BOM switched
+to a new API in December 2026 (the old `api.weather.bom.gov.au` answers 403): the place is now a forecast grid
+cell. Look yours up by name, e.g.
+`https://api.bom.gov.au/apikey/v1/locations/places/autocomplete?name=Brisbane&limit=5` gives
+`"gridcells": {"forecast": {"x": 689, "y": 351}}` and the place's `"timezone"`. The new API gives the condition
+as a number (`icon_code`), which the rule turns into the words of the `bom` code set, and no text and no
+temperature now. BOM gives each day as its local midnight in UTC (`2026-12-10T14:00:00Z` is 11 December in
+Brisbane): the date is read in the place's zone, else every day shows a day early.
 
 ```javascript
-const geohash = 'r7hgdpn';                 // your place's (see above)
+const x = 689, y = 351;                    // your place's forecast grid cell (see above)
 const zone = 'Australia/Brisbane';         // its time zone
 const target = 'Weather_Days';             // the item the panel reads
+
+// BOM's icon_code -> the bom code set (BOM's ADFD user guide, table 27 "Weather icons")
+const ICONS = {1: 'sunny', 2: 'clear', 3: 'partly_cloudy', 4: 'cloudy', 6: 'hazy', 8: 'light_rain', 9: 'windy',
+               10: 'fog', 11: 'shower', 12: 'rain', 13: 'dusty', 14: 'frost', 15: 'snow', 16: 'storm',
+               17: 'light_shower', 18: 'heavy_shower', 19: 'cyclone'};
 
 rules.JSRule({
   name: 'OHpanel weather from BOM',
   triggers: [triggers.GenericCronTrigger('0 5 */2 * * ?'), triggers.SystemStartlevelTrigger(100)],
   execute: () => {
-    const text = actions.HTTP.sendHttpGetRequest('https://api.weather.bom.gov.au/v1/locations/' + geohash
-                                                 + '/forecasts/daily', 30000);
+    const text = actions.HTTP.sendHttpGetRequest('https://api.bom.gov.au/apikey/v1/forecasts/daily/' + x + '/' + y
+                                                 + '?timezone=' + zone, 30000);
     let bom;
     try {
       bom = JSON.parse(text);
@@ -1182,33 +1190,28 @@ rules.JSRule({
       items[target].postUpdate('BOM data not readable');
       return;
     }
-    const days = (bom.data || []).slice(0, 7).map(d => {
+    const days = ((bom.fcst && bom.fcst.daily) || []).slice(0, 7).map(d => {
       // BOM's date is the local midnight in UTC: the day it is in the place's zone
-      const date = time.toZDT(d.date).withZoneSameInstant(time.ZoneId.of(zone)).toLocalDate().toString();
-      const day = {date, icon: d.icon_descriptor, condition: d.short_text};
-      if (d.temp_max !== null) day.max = d.temp_max;
-      if (d.temp_min !== null) day.min = d.temp_min;
+      const date = time.toZDT(d.date_utc).withZoneSameInstant(time.ZoneId.of(zone)).toLocalDate().toString();
+      const a = (d.atm && d.atm.surf_air) || {};
+      const day = {date, icon: ICONS[a.weather && a.weather.icon_code] || 'none'};
+      if (a.temp_max_cel != null) day.max = Math.round(a.temp_max_cel);
+      if (a.temp_min_cel != null) day.min = Math.round(a.temp_min_cel);
       day.extras = [];
-      if (d.rain && d.rain.chance !== null)
-        day.extras.push({icon: 'weather-rainy', value: d.rain.chance + ' %', label: 'Rain'});
-      if (d.rain && d.rain.amount && d.rain.amount.max)
-        day.extras.push({icon: 'water', value: (d.rain.amount.min || 0) + '–' + d.rain.amount.max + ' mm', label: 'Amount'});
-      if (d.uv && d.uv.max_index !== null)
-        day.extras.push({icon: 'weather-sunny-alert', value: String(d.uv.max_index), label: 'UV'});
+      const p = a.precip || {};
+      if (p.any_probability_percent != null)
+        day.extras.push({icon: 'weather-rainy', value: Math.round(p.any_probability_percent) + ' %', label: 'Rain'});
+      if (p.exceeding_25percentchance_total_mm)   // BOM's "possible rainfall": 50 % to 25 % chance
+        day.extras.push({icon: 'water', label: 'Amount',
+                         value: (p.exceeding_50percentchance_total_mm || 0) + '–' + p.exceeding_25percentchance_total_mm + ' mm'});
+      if (a.radiation && a.radiation.uv_clear_sky_max_code != null)
+        day.extras.push({icon: 'weather-sunny-alert', value: String(Math.round(a.radiation.uv_clear_sky_max_code)), label: 'UV'});
       return day;
     });
-    const out = {codes: 'bom', days};
-    const now = bom.data && bom.data[0] && bom.data[0].now;
-    if (now && now.temp_now !== null && now.temp_now !== undefined)
-      out.now = {temp: now.temp_now};
-    items[target].postUpdate(JSON.stringify(out));
+    items[target].postUpdate(JSON.stringify({codes: 'bom', days}));
   }
 });
 ```
-
-Already fetching BOM's forecast into an item (say with
-[openhab3-BOM-program](https://github.com/ubeaut/openhab3-BOM-program), as `BOMdata`)? Then trigger on that item
-instead (`triggers.ItemStateChangeTrigger('BOMdata')`) and parse `items.BOMdata.state` in place of fetching.
 
 A rule for the Open-Meteo binding's daily time series (the binding's default):
 the coming days of its items (linked to the `forecastDaily` channels) are kept
