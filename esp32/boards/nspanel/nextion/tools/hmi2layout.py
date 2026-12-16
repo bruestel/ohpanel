@@ -48,7 +48,7 @@ def drawn_areas():
     (the QR page's code, station logos), kept in the layout whatever they are."""
     path = MANIFEST
     try:
-        return json.load(open(path)).get("boxes", {})
+        return json.load(open(path, encoding="utf-8")).get("boxes", {})
     except (OSError, ValueError):
         return {}
 
@@ -246,7 +246,7 @@ def main():
         if page["pic"] in previews:
             layout["pictures"][page["pic"]] = data_uri(previews[page["pic"]], jpeg=True)
 
-    manifest = json.load(open(MANIFEST))
+    manifest = json.load(open(MANIFEST, encoding="utf-8"))
     for bg in manifest["backgrounds"]:
         if bg["pic"] not in previews:
             sys.exit(f"background {bg['id']}: picture {bg['pic']} has no full-size preview in the HMI")
@@ -262,7 +262,7 @@ def main():
         page["background"] = manifest["pages"].get(name, {}).get("background", False)
 
     names = set()
-    for set_id, icon_set in json.load(open(WEATHER)).items():
+    for set_id, icon_set in json.load(open(WEATHER, encoding="utf-8")).items():
         layout["weather"][set_id] = icon_set
         names |= set(icon_set["codes"].values()) | {icon_set["default"]}
     names = sorted(names)

@@ -109,13 +109,19 @@ bool set_device_name(const std::string &name);
 Clock clock();
 bool set_clock(const Clock &c);
 
-/* The panel's temperature sensor (an NTC next to the board). The panel warms
-   itself, so it reads high; the offset corrects that, in tenths of a degree
+/* The panel's temperature sensor (an NTC next to the board on NSPanel,
+   or an external BME280 on ESP32-S3-4848S040). The panel warms itself, so it
+   reads high; the offset corrects that, in tenths of a degree
    (-25 = 2.5 degrees lower). With an item, the corrected value is reported to
    openHAB as that item's state. */
 struct Sensor {
   int offset_tenths = 0;
   std::string item;
+
+  /* Humidity sensor (BME280 on ESP32-S3-4848S040, optional hardware).
+     Not present on the original NSPanel. */
+  int humidity_offset_tenths = 0;
+  std::string humidity_item;
 };
 
 Sensor sensor();

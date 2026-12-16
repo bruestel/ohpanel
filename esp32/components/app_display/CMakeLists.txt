@@ -3,23 +3,80 @@
 # fallback covers a first configure before the hook has run.
 set(ASSETS_C ${CMAKE_CURRENT_LIST_DIR}/src/display_assets.c)
 set(ICON_SET ${CMAKE_CURRENT_LIST_DIR}/src/icon_set.bin)
-if(NOT EXISTS ${ASSETS_C} OR NOT EXISTS ${ICON_SET})
-    execute_process(COMMAND python3 ${CMAKE_CURRENT_LIST_DIR}/../../tools/gen_display_assets.py
+set(S3_BIN ${CMAKE_CURRENT_LIST_DIR}/src/s3_assets.bin)
+if(NOT EXISTS ${ASSETS_C} OR NOT EXISTS ${ICON_SET} OR (OHPANEL_S3 AND NOT EXISTS ${S3_BIN}))
+    execute_process(COMMAND cmake -E env OHPANEL_VARIANT=${OHPANEL_VARIANT}
+                    python3 ${CMAKE_CURRENT_LIST_DIR}/../../tools/gen_display_assets.py
                     RESULT_VARIABLE gen_result)
     if(NOT gen_result EQUAL 0)
         message(FATAL_ERROR "Could not generate ${ASSETS_C}")
     endif()
 endif()
 
-idf_component_register(
-    SRCS "src/Format.cpp" "src/Icons.cpp" "src/Logo.cpp" "src/Cover.cpp" "src/CoverLoad.cpp" "src/Png.cpp"
-         "src/Engine.cpp"
-         "src/EngineHome.cpp" "src/EngineLists.cpp" "src/EngineFeed.cpp" "src/EngineLight.cpp" "src/EngineCover.cpp"
-         "src/EngineThermostat.cpp" "src/EngineKeypad.cpp" "src/EngineMedia.cpp" "src/EngineInfo.cpp" "src/EngineImage.cpp" "src/EngineConfirm.cpp" "src/OhIcons.cpp"
-         "src/Display.cpp" "src/display_assets.c"
-    INCLUDE_DIRS "include"
-    EMBED_FILES "src/icon_set.bin"
-    REQUIRES app_openhab nextion qrcodegen esp_rom heap sound
+# Generate s3_assets.bin.S assembly file for the build system so it can
+# reference the embedded binary data via symbols like _binary_s3_assets_bin_start.
+message(STATUS "app_display: OHPANEL_S3 = ${OHPANEL_S3}")
+if(OHPANEL_S3)
+    message(STATUS "app_display: Building for S3")
+    set(S3_ASM ${CMAKE_CURRENT_LIST_DIR}/src/s3_assets.bin.S)
+    message(STATUS "Generating s3_assets.bin.S at ${S3_ASM}")
+    execute_process(COMMAND ${PYTHON_EXECUTABLE}
+        -c "
+import struct, zlib
+bin_path = '${CMAKE_CURRENT_LIST_DIR}/src/s3_assets.bin'
+with open(bin_path, 'rb') as f:
+    data = f.read()
+out = bytearray(data)
+lines = [
+    '/* Data converted from components/app_display/src/s3_assets.bin */',
+    '.data',
+    '#if !defined (__APPLE__) && !defined (__linux__)',
+    '.section .rodata.embedded',
+    '#endif',
+    '.global s3_assets_bin',
+    's3_assets_bin:',
+]
+for i in range(0, len(out), 16):
+    chunk = out[i:i+16]
+    hex_bytes = ' '.join(f'0{b:02x}' for b in chunk)
+    lines.append(f'.byte {hex_bytes}')
+lines.append('_binary_s3_assets_bin_end:')
+lines.append(f'_binary_s3_assets_bin_size: .{len(out)}')
+open('${S3_ASM}', 'w').write('\\n'.join(lines))
+")
+    if(NOT EXISTS ${S3_ASM})
+        message(WARNING "Could not generate s3_assets.bin.S")
+    else()
+        message(STATUS "Successfully generated s3_assets.bin.S")
+    endif()
+    list(APPEND EMBED_FILES_ASM ${S3_ASM})
+endif()
+
+set(COMMON_SRCS
+    "src/Format.cpp" "src/Icons.cpp" "src/Logo.cpp" "src/Cover.cpp" "src/CoverLoad.cpp" "src/Png.cpp"
+    "src/Engine.cpp"
+    "src/EngineHome.cpp" "src/EngineLists.cpp" "src/EngineFeed.cpp" "src/EngineLight.cpp" "src/EngineCover.cpp"
+    "src/EngineThermostat.cpp" "src/EngineKeypad.cpp" "src/EngineMedia.cpp" "src/EngineInfo.cpp" "src/EngineImage.cpp" "src/EngineConfirm.cpp" "src/OhIcons.cpp"
+    "src/display_assets.c"
 )
+if(OHPANEL_S3)
+    # s3_assets.bin.S is pre-generated and committed to the repository
+    # It contains the embedded s3_assets.bin data as assembly bytes
+    # Symbols provided: _binary_s3_assets_bin_start, _binary_s3_assets_bin_end, s3_assets_bin_length
+    idf_component_register(
+        SRCS ${COMMON_SRCS} "src/DisplayS3.cpp" "src/S3Renderer.cpp" "src/S3Assets.cpp" "src/DisplayS3Hardware.cpp" "src/S3EngineSink.cpp" "src/s3_assets.bin.S"
+        INCLUDE_DIRS "include"
+        EMBED_FILES "src/icon_set.bin"
+        REQUIRES app_openhab nextion_protocol qrcodegen esp_rom heap sound esp_lcd esp_mm esp_driver_spi esp_driver_i2c esp_driver_gpio esp_driver_ledc board esp_hal_lcd esp_hal_i2c esp_hal_gpspi esp_hal_parlio hal esp_driver_parlio esp_hal_ledc
+        PRIV_INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/boards/s3/board" "$ENV{IDF_PATH}/components/esp_mm/include" "$ENV{IDF_PATH}/components/esp_lcd/include" "$ENV{IDF_PATH}/components/esp_lcd/interface" "$ENV{IDF_PATH}/components/esp_lcd/rgb/include" "$ENV{IDF_PATH}/components/esp_hal_lcd/include" "$ENV{IDF_PATH}/components/esp_driver_i2c/include" "$ENV{IDF_PATH}/components/esp_driver_spi/include" "$ENV{IDF_PATH}/components/hal/include" "$ENV{IDF_PATH}/components/esp_hal_i2c/include" "$ENV{IDF_PATH}/components/esp_hal_gpspi/include" "$ENV{IDF_PATH}/components/esp_hal_parlio/include" "$ENV{IDF_PATH}/components/esp_driver_parlio/include" "$ENV{IDF_PATH}/components/esp_driver_ledc/include" "$ENV{IDF_PATH}/components/esp_hal_ledc/include"
+    )
+else()
+    idf_component_register(
+        SRCS ${COMMON_SRCS} "src/Display.cpp"
+        INCLUDE_DIRS "include"
+        EMBED_FILES "src/icon_set.bin"
+        REQUIRES app_openhab nextion nextion_protocol qrcodegen esp_rom heap sound
+    )
+endif()
 
 target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_20)

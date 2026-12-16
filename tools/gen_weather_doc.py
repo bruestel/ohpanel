@@ -22,7 +22,7 @@ def icon(name):
 
 
 def main():
-    sets = json.loads(SETS.read_text())
+    sets = json.loads(SETS.read_text(encoding="utf-8"))
     out = [
         "# Weather codes and icons",
         "",
@@ -48,8 +48,8 @@ def main():
             out.append(f"| `{code}` | {icon(name)} |")
         out.append(f"| any other | {icon(s['default'])} |")
     text = "\n".join(out) + "\n"
-    if not OUT.exists() or OUT.read_text() != text:
-        OUT.write_text(text)
+    if not OUT.exists() or OUT.read_text(encoding="utf-8") != text:
+        OUT.write_text(text, encoding="utf-8")
     print(f"{OUT.relative_to(ROOT)}: {sum(len(s['codes']) for s in sets.values())} codes in {len(sets)} sets")
 
 
