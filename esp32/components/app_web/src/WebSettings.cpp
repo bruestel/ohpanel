@@ -360,10 +360,10 @@ bool valid_tz(const std::string &v) {
   return true;
 }
 
-/* The temperature sensor: {"offset_tenths", "item"}, each optional. An empty
-   item stops reporting to openHAB. */
-/* {"offset_tenths", "item"}, each optional, onto `s`; false with `error` if one makes no sense. Shared with a
-   backup's restore. */
+/* The temperature and humidity sensor: {"offset_tenths", "item", "humidity_offset_tenths", "humidity_item"},
+   each optional. An empty item stops reporting to openHAB. */
+/* {"offset_tenths", "item", "humidity_offset_tenths", "humidity_item"}, each optional, onto `s`;
+   false with `error` if one makes no sense. Shared with a backup's restore. */
 bool sensor_from_json(const cJSON *o, appcfg::Sensor &s, std::string &error) {
   if (const cJSON *off = cJSON_GetObjectItem(o, "offset_tenths"); cJSON_IsNumber(off)) {
     s.offset_tenths = off->valueint;
@@ -375,6 +375,17 @@ bool sensor_from_json(const cJSON *o, appcfg::Sensor &s, std::string &error) {
     for (char c : s.item)
       if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_'))
         error = "sensor item: letters, digits and _";
+  }
+  if (const cJSON *hoff = cJSON_GetObjectItem(o, "humidity_offset_tenths"); cJSON_IsNumber(hoff)) {
+    s.humidity_offset_tenths = hoff->valueint;
+    if (hoff->valueint < -200 || hoff->valueint > 200)
+      error = "humidity sensor offset: -200..200 tenths of a percent";
+  }
+  if (const cJSON *hitem = cJSON_GetObjectItem(o, "humidity_item"); cJSON_IsString(hitem)) {
+    s.humidity_item = hitem->valuestring;
+    for (char c : s.humidity_item)
+      if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_'))
+        error = "humidity sensor item: letters, digits and _";
   }
   return error.empty();
 }

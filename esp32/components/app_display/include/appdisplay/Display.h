@@ -9,12 +9,17 @@
 
 #include "appdisplay/ButtonGesture.h"
 #include "appdisplay/Engine.h"
+#ifdef OHPANEL_BOARD_S3
+#else
 #include "nextion/Display.h"
+#endif
 
 #include <functional>
 #include <string>
 
 namespace appdisplay {
+
+inline bool log_commands_ = false;  // global state for command logging
 
 struct Hooks {
   std::function<void(int index, bool on)> relay;
@@ -31,7 +36,26 @@ struct Hooks {
   std::function<void()> power_cycle;
 };
 
-bool begin(const nextion::Config &uart, Hooks hooks);
+#ifdef OHPANEL_BOARD_S3
+struct Config {
+  int unused = 0;
+  bool touch = true;
+};
+struct DeviceInfo {
+  std::string model = "ESP32-S3-4848S040";
+  std::string firmware = "S3";
+  std::string mcu = "ESP32-S3";
+  std::string serial;
+  uint32_t flash = 0;
+  bool touch = true;
+};
+
+#else
+using Config = nextion::Config;
+using DeviceInfo = nextion::DeviceInfo;
+#endif
+
+bool begin(const Config &uart, Hooks hooks);
 
 void config_changed(const std::string &json);
 void state_changed(const std::string &item);
@@ -44,7 +68,7 @@ void relay_state(int index, bool on);
 
 /* What the display said about itself (answer to "connect", asked each time
    the link finds it, Display.cpp); false until it has answered. */
-bool display_info(nextion::DeviceInfo &out);
+bool display_info(DeviceInfo &out);
 
 /* The panel variant this firmware is built for, its display design with it (tools/variant.py): "eu" (the NSPanel
    EU), "us" (the NSPanel US). */

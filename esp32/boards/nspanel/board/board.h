@@ -14,6 +14,15 @@
 
 namespace board {
 
+constexpr const char *NAME = "nspanel";
+constexpr bool HAS_RELAYS = true;
+constexpr bool HAS_BUTTONS = true;
+constexpr bool HAS_NTC = true;
+constexpr bool HAS_BUZZER = true;
+constexpr bool HAS_NEXTION = true;
+constexpr bool HAS_RGB_PANEL = false;
+constexpr bool HAS_TOUCH = false;
+
 /* Front buttons, active low. */
 constexpr gpio_num_t PIN_KEY1 = GPIO_NUM_14;
 constexpr gpio_num_t PIN_KEY2 = GPIO_NUM_27;
@@ -67,5 +76,8 @@ inline void init() {
 }
 
 inline bool key_pressed(gpio_num_t pin) { return gpio_get_level(pin) == 0; }
+
+/* The Nextion display's switched supply (active low). */
+inline void display_power(bool on) { gpio_set_level(PIN_DISPLAY_POWER, on ? 0 : 1); }
 
 }  // namespace board

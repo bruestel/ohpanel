@@ -96,7 +96,7 @@ def badge(color565):
 def weather_icons():
     """The icon names the icon sets use: only those are composed."""
     names = set()
-    for icon_set in json.load(open(os.path.join(DESIGN, "weather-icons.json"))).values():
+    for icon_set in json.load(open(os.path.join(DESIGN, "weather-icons.json"), encoding="utf-8")).values():
         names |= set(icon_set["codes"].values()) | {icon_set["default"]}
     return sorted(names)
 

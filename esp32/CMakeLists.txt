@@ -25,7 +25,7 @@ if(GIT_FOUND AND EXISTS ${CMAKE_CURRENT_LIST_DIR}/../.git)   # the repository, a
 endif()
 
 # The board the firmware is for: its hardware (boards/<board>/board, a component of its own) and its
-# display design (boards/<board>/nextion). One for now: the Sonoff NSPanel.
+# display backend (boards/<board>/nextion for the NSPanel, the built-in S3 RGB/touch backend for the 4848S040).
 if(NOT OHPANEL_BOARD)
     set(OHPANEL_BOARD nspanel)
 endif()
@@ -35,6 +35,11 @@ if(NOT OHPANEL_VARIANT)
     set(OHPANEL_VARIANT eu)
 endif()
 # appended: PlatformIO passes the project's src directory in this list too
+if(OHPANEL_BOARD STREQUAL "s3")
+    add_compile_definitions(OHPANEL_BOARD_S3=1)
+    # The base 4848S040 has no Nextion display, relays, buttons, NTC or buzzer.
+    set(OHPANEL_S3 ON)
+endif()
 list(APPEND EXTRA_COMPONENT_DIRS ${CMAKE_CURRENT_LIST_DIR}/boards/${OHPANEL_BOARD}/board)
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)

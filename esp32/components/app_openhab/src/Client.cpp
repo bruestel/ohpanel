@@ -37,14 +37,14 @@ namespace {
 const char *const TAG = "appoh";
 
 /* Connecting and the response headers get this long. */
-constexpr int kConnectTimeoutMs = 10000;
+constexpr int kConnectTimeoutMs = 20000;
 
 /* After the headers the stream is read in short slices. esp_http_client_read()
    keeps reading until the requested length has arrived or the timeout expires,
    so with a long timeout a 100-byte state change would sit in the buffer until
    enough later traffic filled it. A short slice hands every event over within
    this time; silence is judged separately, below. */
-constexpr int kReadSliceMs = 100;
+constexpr int kReadSliceMs = 500;
 
 /* openHAB sends "event: alive" every 10 s. Three missed keepalives mean the
    link is dead even if TCP has not noticed yet -- which, without traffic of our
@@ -63,7 +63,7 @@ constexpr size_t kMaxInlinePicture = 16 * 1024;
 constexpr int64_t kBackoffMinUs = 1 * 1000000LL;
 constexpr int64_t kBackoffMaxUs = 30 * 1000000LL;
 
-constexpr int kRequestTimeoutMs = 5000;
+constexpr int kRequestTimeoutMs = 15000;
 constexpr int kJobQueueLen = 16;
 
 struct Job {
@@ -167,8 +167,8 @@ esp_http_client_handle_t make_client(const appcfg::OpenHab &cfg, const std::stri
   hc.timeout_ms = timeout_ms;
   hc.buffer_size = 2048;
   hc.keep_alive_enable = true;  // TCP keep-alive: a kept connection notices a dead peer
-  apply_tls(hc, cfg);
-  hc.save_client_session = keep_session;  // a reconnect resumes the TLS session: no full handshake
+  apply_tls(hc, cfg, url);
+  hc.save_client_session = keep_session && url.rfind("https://", 0) == 0;  // TLS session resumption only for HTTPS
   esp_http_client_handle_t client = esp_http_client_init(&hc);
   if (client && !cfg.token.empty()) {
     const std::string auth = "Bearer " + cfg.token;

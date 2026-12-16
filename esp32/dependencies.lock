@@ -38,5 +38,5 @@ direct_dependencies:
 - espressif/cjson
 - espressif/mdns
 manifest_hash: 156b495f3547fc7dcc4af42925579868b3a52d46f234e72d849179152c2f7e2e
-target: esp32
+target: esp32s3
 version: 2.0.0
