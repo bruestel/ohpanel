@@ -111,7 +111,7 @@ def main():
                         "builds": [{"chipFamily": "ESP32",
                                     "parts": [{"path": f"../update/{name}/{v['factory']}", "offset": 0}]}]}
             suffix = "" if name == "stable" else "-test"
-            (flash / f"manifest-{variant}{suffix}.json").write_text(json.dumps(manifest) + "\n")
+            (flash / f"manifest-{variant}{suffix}.json").write_text(json.dumps(manifest) + "\n", encoding="utf-8")
         print(f"{name}: {tag}, {', '.join(info['variants'])}")
     if (flash / "manifest-eu.json").exists():
         shutil.copy(flash / "manifest-eu.json", flash / "manifest.json")

@@ -18,4 +18,7 @@ board = env.BoardConfig()  # noqa: F821
 args = board.get("build.cmake_extra_args", "")
 if "OHPANEL_VARIANT" in args:
     sys.exit("variant_cmake: set the variant as custom_variant in platformio.ini, not in cmake_extra_args")
-board.update("build.cmake_extra_args", f"{args} -DOHPANEL_VARIANT={variant.current(env)}".strip())  # noqa: F821
+name = variant.current(env)
+if "OHPANEL_BOARD" not in args:
+    args = f"{args} -DOHPANEL_BOARD={variant.board_kind(name)}".strip()
+board.update("build.cmake_extra_args", f"{args} -DOHPANEL_VARIANT={name}".strip())  # noqa: F821

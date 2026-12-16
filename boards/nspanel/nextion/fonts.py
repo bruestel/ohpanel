@@ -66,7 +66,7 @@ def text_chars(font: str) -> list[int]:
 
 def icon_chars() -> list[int]:
     """The display code points of the icons boards/nspanel/nextion/icons.json names."""
-    with open(ICONS) as f:
+    with open(ICONS, encoding="utf-8") as f:
         table = json.load(f)
     return sorted({ord(bytes.fromhex(glyph).decode()) for glyph in table.values()})
 
@@ -120,7 +120,7 @@ def chars_of(part) -> list[tuple[int, str]]:
         return [(c, chr(c)) for c in range(0x20, 0x100) if c in have and not 0x7F <= c < 0xA0]
     have = zifont.cmap(os.path.join(FONT_DIR, font))
     if which == "media":
-        with open(ICONS) as f:
+        with open(ICONS, encoding="utf-8") as f:
             table = json.load(f)
         codes = [ord(bytes.fromhex(table[n]).decode()) for n in MEDIA_ICONS]
         return [(c, chr(c + MDI_SHIFT)) for c in codes if c + MDI_SHIFT in have]
@@ -135,7 +135,7 @@ def icon_ink(font_id: int, name: str) -> tuple:
     from PIL import ImageFont
     _, height, parts = FONTS[font_id]
     part = next(p for p in parts if p[0] == MDI)
-    with open(ICONS) as f:
+    with open(ICONS, encoding="utf-8") as f:
         code = ord(bytes.fromhex(json.load(f)[name]).decode())
     font = ImageFont.truetype(os.path.join(FONT_DIR, MDI), part[1])
     width, left, right, pixels = zifont.render(font, chr(code + MDI_SHIFT), height, part[2])
@@ -234,7 +234,7 @@ def build(out_dir: str) -> list[bytes]:
     stamp = os.path.join(out_dir, "fingerprint")
     current = fingerprint()
     paths = [os.path.join(out_dir, f"{font}.zi") for font in range(len(FONTS))]
-    fresh = os.path.exists(stamp) and open(stamp).read() == current and all(map(os.path.exists, paths))
+    fresh = os.path.exists(stamp) and open(stamp, encoding="utf-8").read() == current and all(map(os.path.exists, paths))
     out = []
     for (name, height, parts), path in zip(FONTS, paths):
         if not fresh:
@@ -245,7 +245,7 @@ def build(out_dir: str) -> list[bytes]:
         with open(path, "rb") as f:
             out.append(f.read())
     if not fresh:
-        with open(stamp, "w") as f:
+        with open(stamp, "w", encoding="utf-8") as f:
             f.write(current)
     return out
 
