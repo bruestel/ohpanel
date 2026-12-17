@@ -80,8 +80,7 @@ class LogcatBuffer(private val scope: CoroutineScope) {
         Log.i(TAG, "following")
         // the last thousand lines first, then what comes; its pid first: it runs as root, so only root can end it
         // (a signal from this app to it is refused without a word)
-        val p = ProcessBuilder("su", "0", "sh", "-c", "echo \$\$; exec logcat -v epoch -b main,system,crash -T 1000")
-            .redirectErrorStream(true).start()
+        val p = Root.start("echo \$\$; exec logcat -v epoch -b main,system,crash -T 1000")
         val reader = p.inputStream.bufferedReader()
         val pid = reader.readLine()?.trim()?.toIntOrNull()
         fun end() { pid?.let { Root.run("kill $it") }; p.destroy() }

@@ -33,7 +33,7 @@ class EwelinkStartScreen(private val context: Context, private val mode: PanelMo
     companion object {
         private const val TAG = "OHpanel.StartScreen"
         // a new look gets a new name: one that is not in use is set again (apply)
-        private const val FILE_NAME = "ohpanel-start-screen-6.png"   // a new number: the image made anew (the logo moved up)
+        private const val FILE_NAME = "ohpanel-start-screen-7.png"   // a new number: the image made anew (the screen's own size)
         private const val KEY_ID = "MAIN_SCREEN_DIY_BKIMAGE_ID"
         private const val KEY_NAME = "MAIN_SCREEN_DIY_BKIMAGE_ORIGINAL_FILE_NAME"
         private const val KEY_THEME = "SCREEN_THEME_KEY"
@@ -42,10 +42,6 @@ class EwelinkStartScreen(private val context: Context, private val mode: PanelMo
         private const val EMPTY_LAYOUT = "layout12"
         private const val KEY_BLUR = "DIY_IMAGE_BLUR_LOCAL_STROAGE_KEY"
         private const val UPLOAD = "http://127.0.0.1:8081/theme/upload_main_bkim"
-        private const val SIZE = 480          // the panel's screen
-        // where MainActivity has the logo on the 480×480 screen (its own size, 287×64)
-        private const val LOGO_LEFT = net.bruestel.ohpanel.LOGO_LEFT
-        private const val LOGO_TOP = net.bruestel.ohpanel.LOGO_TOP
     }
 
     @Serializable
@@ -146,13 +142,21 @@ class EwelinkStartScreen(private val context: Context, private val mode: PanelMo
         if (code == 200) null else "the eWeLink app answered HTTP $code: ${answer.take(200)}"
     }.getOrElse { "the eWeLink app is not reachable (${it.message})" }
 
-    /** Black, OHpanel's logo where its own screen has it. */
+    /**
+     * Black, OHpanel's logo where its own screen has it: the screen's size as it is shown (the Gen2's 480×480, the
+     * first generation's 1334×750 turned), the logo in its dp across the middle, LOGO_TOP down.
+     */
     fun render(): ByteArray {
-        val bmp = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+        val dm = android.util.DisplayMetrics()
+        @Suppress("DEPRECATION")
+        context.getSystemService(android.view.WindowManager::class.java).defaultDisplay.getRealMetrics(dm)
+        val bmp = Bitmap.createBitmap(dm.widthPixels, dm.heightPixels, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         canvas.drawColor(Color.BLACK)
         val logo = context.getDrawable(R.drawable.logo)!!
-        logo.setBounds(LOGO_LEFT, LOGO_TOP, LOGO_LEFT + logo.intrinsicWidth, LOGO_TOP + logo.intrinsicHeight)
+        val w = (net.bruestel.ohpanel.LOGO_W * dm.density).toInt(); val h = (net.bruestel.ohpanel.LOGO_H * dm.density).toInt()
+        val left = (dm.widthPixels - w) / 2; val top = (net.bruestel.ohpanel.LOGO_TOP * dm.density).toInt()
+        logo.setBounds(left, top, left + w, top + h)
         logo.draw(canvas)
         return ByteArrayOutputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it); it.toByteArray() }
     }

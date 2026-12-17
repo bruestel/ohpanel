@@ -41,8 +41,8 @@ android {
 
     defaultConfig {
         applicationId = "net.bruestel.ohpanel"
-        // The NSPanel Pro runs Android 11 and will not get another one.
-        minSdk = 30
+        // The NSPanel Pro Gen2 runs Android 11, the first generation (NSPanel Pro, Pro 120) Android 8.1; neither gets another.
+        minSdk = 27
         targetSdk = 30
         versionCode = buildNumber()
         versionName = "0.1.0"

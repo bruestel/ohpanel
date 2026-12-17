@@ -82,10 +82,14 @@ private const val ROUND = 10_000
 @Composable
 fun PanelScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val design by produceState<Design?>(null) { value = withContext(Dispatchers.IO) { Design.get(context) } }
+    // loaded ahead while the start screen showed (Design.preload): there at once, not a frame later
+    val design by produceState(if (Design.ready) Design.get(context) else null) {
+        if (value == null) value = withContext(Dispatchers.IO) { Design.get(context) }
+    }
     val d = design ?: return Box(modifier.fillMaxSize().background(Color.Black))
     val config by PanelConfig.current.collectAsState()
-    val now by produceState(ZonedDateTime.now()) {
+    // the time as a state of its own, handed on (Ctx.now): read only where it is shown
+    val now = produceState(ZonedDateTime.now()) {
         while (true) { value = ZonedDateTime.now(); delay(1000L - System.currentTimeMillis() % 1000) }
     }
     val display = obj(config, "display")
@@ -102,7 +106,8 @@ fun PanelScreen(modifier: Modifier = Modifier) {
         val bg = remember(background, w, h) { d.background(background, w, h) }
         WithGeo(geo, d) {
             if (bg != null) Image(bg, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            val c = Ctx(config, d, theme, formats, now, ScreenItems.states, ScreenItems.info)
+            // the same as long as the configuration and the look stay: a page is drawn anew only for what it reads
+            val c = remember(config, d, theme, formats) { Ctx(config, d, theme, formats, now, ScreenItems.states, ScreenItems.info) }
             Pages(c, config, display)
         }
     }
@@ -190,6 +195,8 @@ private fun BoxScope.Pages(c: Ctx, config: JsonObject, display: JsonObject?) {
     Box(Modifier.fillMaxSize().pointerInput(Unit) {
         awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); lastTouch = System.currentTimeMillis() } }
     }) {
+        // the neighbours kept composed: without them (composed ahead in idle time instead) a swipe's frames took
+        // twice as long to compose, on both generations
         HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { p ->
             val id = row[Math.floorMod(p, row.size)]
             Page(c, id, start = Math.floorMod(p, row.size) == startAt, dots = if (row.size > 1) Math.floorMod(p, row.size) to row.size else null,

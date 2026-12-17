@@ -4,6 +4,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import android.os.Bundle
+import android.os.Build
+import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import androidx.activity.ComponentActivity
@@ -53,6 +55,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,6 +88,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.lerp
 import net.bruestel.ohpanel.openhab.OpenhabClient
 import net.bruestel.ohpanel.panel.PanelConfig
+import net.bruestel.ohpanel.system.SelfCompile
 import net.bruestel.ohpanel.ui.BootTexts
 import net.bruestel.ohpanel.ui.VoiceTexts
 import net.bruestel.ohpanel.voice.VoiceAssistant
@@ -124,6 +128,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         OhpanelApp.startWebService(this)
         VoiceAssistant.load(this)
+        val dm = android.util.DisplayMetrics().also {
+            @Suppress("DEPRECATION") windowManager.defaultDisplay.getRealMetrics(it)
+        }
+        net.bruestel.ohpanel.screen.Design.preload(this, net.bruestel.ohpanel.screen.Format.str(
+            net.bruestel.ohpanel.screen.Format.obj(PanelConfig.current.value, "display"), "background", "").ifEmpty { null },
+            dm.widthPixels, dm.heightPixels)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Orange), typography = UbuntuTypography) {
                 Screen()
@@ -133,9 +143,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        window.insetsController?.let {
-            it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
-            it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.insetsController?.let {
+                it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        } else {
+            // Android 8.1 (the NSPanel Pro's first generation): the bars hidden the old way, a swipe shows them briefly
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
         }
     }
 }
@@ -252,8 +270,12 @@ private fun StartScreen(onStarted: () -> Unit) {
     var finishing by remember { mutableStateOf(false) }
     val mode by PanelMode.flow.collectAsState()
     val server by ServerState.flow.collectAsState()
+    val compilingSince by SelfCompile.compilingSince.collectAsState()
+    // how long compiling takes here (as it took the last time on this panel)
+    val compileTakes = remember { SelfCompile.estimateMs(context) }
     LaunchedEffect(Unit) {
         if (Boot.shownAt == 0L) Boot.shownAt = System.currentTimeMillis()
+        SelfCompile.startScreenShown = true
         while (true) {          // a few times a second: the screen is to go as soon as it can
             delay(250)
             ip = ipv4()
@@ -268,18 +290,24 @@ private fun StartScreen(onStarted: () -> Unit) {
             ohSince = if (ip != null && oh != null && oh.url.isNotEmpty() && !oh.connected) ohSince.takeIf { it > 0 } ?: now else 0L
             if (PanelMode.flow.value == PanelMode.UNSET || oh == null) continue
             val states = oh.url.isEmpty() || (oh.connected && oh.received * 10 >= oh.subscribed * 9)
-            if (Boot.joinedAt > 0 && now - Boot.shownAt >= Boot.MIN_MS &&
+            // the design loaded too (Design.preload): home drawn at once, not black a while
+            // and after an install or update compiled fully (SelfCompile: it starts anew then, behind this screen)
+            val compiled = SelfCompile.compilingSince.value == 0L &&
+                (SelfCompile.checked.value || now - Boot.shownAt > COMPILE_CHECK_MS)
+            if (Boot.joinedAt > 0 && now - Boot.shownAt >= Boot.MIN_MS && net.bruestel.ohpanel.screen.Design.ready && compiled &&
                 (states || now - Boot.joinedAt >= Boot.MAX_AFTER_JOIN_MS)) {
                 // every step's mark seen a moment, then over to home
                 finishing = true
                 delay(450)
+                SelfCompile.startScreenShown = false
                 onStarted()
                 return@LaunchedEffect
             }
         }
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        Logo(animated = mode != PanelMode.UNSET)
+        // still while OHpanel compiles itself: its glow would take the CPU from that
+        Logo(animated = mode != PanelMode.UNSET && compilingSince == 0L)
         if (mode == PanelMode.UNSET) {
             Choose(if (server.running && ip != null) "https://$ip:${server.httpsPort}" else null)
             return@Box
@@ -287,10 +315,11 @@ private fun StartScreen(onStarted: () -> Unit) {
         val oh = openhab
         val ohSet = oh != null && oh.url.isNotEmpty()
         val net = if (ip != null) Step.DONE else Step.BUSY
+        val compiling = compilingSince > 0
         val conn = when {
             !ohSet -> Step.SKIPPED
             oh!!.connected -> Step.DONE
-            net != Step.DONE -> Step.WAITING
+            net != Step.DONE || compiling -> Step.WAITING   // compiling: openHAB after it (SelfCompile)
             ohSince > 0 && now - ohSince > STALLED_MS && oh.lastError != null -> Step.FAILED
             else -> Step.BUSY
         }
@@ -310,11 +339,19 @@ private fun StartScreen(onStarted: () -> Unit) {
         }
         // the logo first (Logo, at LOGO_TOP), under it one line of what the panel is doing and how far, the three
         // steps small; at the bottom what it is and where
-        val steps = listOf(net to t.network, conn to "openHAB", items to t.items)
+        // after an install or update a fourth: compiling (SelfCompile), its share by the time it usually takes
+        val steps = listOf(net to t.network, conn to "openHAB", items to t.items) +
+            if (compiling) listOf(Step.BUSY to t.optimizing) else emptyList()
         val itemsShare = if (oh != null && oh.subscribed > 0) (oh.received.toFloat() / oh.subscribed).coerceIn(0f, 1f) else 0f
-        // each step a third; the items' (the last) as far as its states came while they come
-        val share = steps.withIndex().sumOf { (i, step) ->
-            when (step.first) { Step.DONE, Step.SKIPPED -> 1.0; Step.BUSY -> if (i == steps.lastIndex) itemsShare.toDouble() else 0.0; else -> 0.0 }
+        val compileShare = if (compiling) ((now - compilingSince).toFloat() / compileTakes).coerceIn(0f, 0.95f) else 0f
+        // each step a share; one at work as far as it came (the items' states); while it compiles that alone (openHAB
+        // and the items wait for it, the bar would hardly move)
+        val share = if (compiling) compileShare else steps.withIndex().sumOf { (i, step) ->
+            when (step.first) {
+                Step.DONE, Step.SKIPPED -> 1.0
+                Step.BUSY -> when { i == 3 -> compileShare.toDouble(); i == 2 -> itemsShare.toDouble(); else -> 0.0 }
+                else -> 0.0
+            }
         }.toFloat() / steps.size
         // from 0 as the screen appears, also where all is done already (the service started first): it fills
         val bar = remember { Animatable(0f) }
@@ -322,6 +359,10 @@ private fun StartScreen(onStarted: () -> Unit) {
         val progress = bar.value
         // the step at work (or the one that failed) as the status line: its name and what it says
         val (line, lineColor) = when {
+            // how long still, by the time it usually takes (whole minutes, rounded up), past that "almost done"
+            compiling -> (compileTakes - (now - compilingSince)).let { left ->
+                "${t.optimizing} · " + if (left > 0) t.left.format((left + 59_999) / 60_000) else t.soon
+            } to Color.White
             net == Step.BUSY -> "${t.network} · ${t.connecting}" to Color.White
             conn == Step.FAILED -> "openHAB · ${t.connecting}" to Color.White
             conn == Step.BUSY -> "openHAB · ${t.connecting}" to Color.White
@@ -330,7 +371,7 @@ private fun StartScreen(onStarted: () -> Unit) {
             conn == Step.SKIPPED -> "openHAB · ${t.undefined}" to Dim
             else -> "openHAB · ${t.connected}" to Ok
         }
-        Column(Modifier.fillMaxWidth().offset(y = (LOGO_TOP + 64 + 36).dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxWidth().offset(y = (LOGO_TOP + LOGO_H + 36).dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(line, color = lineColor, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 24.dp))
             Spacer(Modifier.height(14.dp))
@@ -340,8 +381,9 @@ private fun StartScreen(onStarted: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
                 for ((s, label) in steps) StepMark(s, label)
             }
-            // the reason a step waits, in the error's color; room kept so nothing moves
-            Text(why.orEmpty(), color = Err, fontSize = 14.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            // the reason a step waits, in the error's color; room kept so nothing moves -- while it compiles, why the
+            // start waits (once after an update), dim
+            Text(if (compiling && why == null) t.optimizingNote else why.orEmpty(), color = if (compiling && why == null) Dim else Err, fontSize = 14.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp).height(44.dp))
         }
         // what it is and where, small at the bottom: the name and the firmware, the addresses
@@ -380,12 +422,19 @@ private fun StepMark(step: Step, label: String) {
 private enum class Step { WAITING, BUSY, DONE, FAILED, SKIPPED }
 /** a step this long without getting on: why, shown */
 private const val STALLED_MS = 5_000L
+/** waited this long at most for SelfCompile to tell whether it compiles (should its check not run at all) */
+private const val COMPILE_CHECK_MS = 15_000L
 
 /** Where the logo is: first, in the upper part, what the panel does under it (the start screen's layout E); the start
     window (res/drawable/splash.xml) and the eWeLink app's start screen (EwelinkStartScreen) have it there too, so it
-    stays put from one to the other. A dp is a pixel here. */
-const val LOGO_LEFT = 97
+    stays put from one to the other. Across the middle of the screen (on the Gen2's 480 dp at 97). */
 const val LOGO_TOP = 120
+const val LOGO_W = 287
+const val LOGO_H = 64
+
+/** The logo's left edge in dp: in the middle of the screen's width. */
+@Composable
+private fun logoLeft(): Int = (LocalConfiguration.current.screenWidthDp - LOGO_W) / 2
 
 /**
  * The logo, where the start window has it; while the panel starts it glows -- a warm light breathing behind it, now
@@ -400,7 +449,7 @@ private fun Logo(animated: Boolean) {
     Image(
         painter = painterResource(R.drawable.logo),
         contentDescription = "OHpanel for NSPanel Pro",
-        modifier = Modifier.offset(LOGO_LEFT.dp, LOGO_TOP.dp).size(287.dp, 64.dp),
+        modifier = Modifier.offset(logoLeft().dp, LOGO_TOP.dp).size(LOGO_W.dp, LOGO_H.dp),
     )
 }
 
@@ -410,7 +459,8 @@ private fun GlowingLogo() {
     val breath by glow.animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breath")
     val shine by glow.animateFloat(0f, 1f, infiniteRepeatable(tween(4800, easing = LinearEasing), RepeatMode.Restart), label = "shine")
     // the light behind it: an ellipse of the accent fading out, breathing
-    Canvas(Modifier.offset((LOGO_LEFT - 60).dp, (LOGO_TOP - 30).dp).size(407.dp, 124.dp)) {
+    val left = logoLeft()
+    Canvas(Modifier.offset((left - 60).dp, (LOGO_TOP - 30).dp).size((LOGO_W + 120).dp, (LOGO_H + 60).dp)) {
         val a = 0.10f + 0.22f * breath
         scale(scaleX = size.width / size.height, scaleY = 1f) {
             drawCircle(
@@ -420,7 +470,7 @@ private fun GlowingLogo() {
         }
     }
     Box(
-        Modifier.offset(LOGO_LEFT.dp, LOGO_TOP.dp).size(287.dp, 64.dp)
+        Modifier.offset(left.dp, LOGO_TOP.dp).size(LOGO_W.dp, LOGO_H.dp)
             .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
             .drawWithContent {
                 drawContent()
@@ -497,7 +547,7 @@ private fun Choose(web: String?) {
         }
     }
     // under the logo (where the start screen has it)
-    Column(Modifier.fillMaxWidth().offset(y = (LOGO_TOP + 64 + 22).dp).padding(horizontal = 40.dp)) {
+    Column(Modifier.fillMaxWidth().offset(y = (LOGO_TOP + LOGO_H + 22).dp).padding(horizontal = 40.dp)) {
         Text(res.getString(R.string.setup_title), color = Color.White, fontSize = 19.sp)
         Spacer(Modifier.height(10.dp))
         Choice(res.getString(R.string.setup_interface), res.getString(R.string.setup_interface_sub), busy == PanelMode.INTERFACE) { pick(PanelMode.INTERFACE) }

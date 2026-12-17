@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -28,11 +31,12 @@ import kotlin.math.roundToInt
 /**
  * The geometry of the panel's own screen: the ESP32 design's (boards/nspanel/nextion/layout_eu.py, its 450 x 320 that
  * show) scaled to this screen. [s]: a size (a font, an icon, a block's inside) in design pixels to screen pixels,
- * the screen's width over the design's; [sy]: where a block sits, down the screen -- a taller screen spreads the
- * blocks apart and keeps each as it is.
+ * the screen's width over the design's, or its height over the design's where that is less (a screen wider than
+ * the design's, as the first generation's 16:9: the blocks would not fit one above the other); [sy]: where a block
+ * sits, down the screen -- a taller screen spreads the blocks apart and keeps each as it is.
  */
 class Geo(val w: Int, val h: Int, val density: Float, val fontScale: Float) {
-    val s: Float = w / 450f
+    val s: Float = minOf(w / 450f, h / 320f)
     val sy: Float = h / 320f
 
     /** design px (a size) -> screen px */
@@ -155,6 +159,9 @@ fun BoxScope.FittedPicture(pic: androidx.compose.ui.graphics.ImageBitmap, left: 
 }
 
 
+/** The weather icon's frames a second while it moves (at 15 % of Meteocons' pace a move is slow: these do). */
+private const val WEATHER_FPS = 15
+
 /**
  * A weather icon (a Meteocons name) in its place as the ESP32 places its picture (FittedPicture): drawn as a vector
  * from Meteocons' Lottie animation (assets design/weather-lottie, @meteocons/lottie), still or -- display.
@@ -172,8 +179,19 @@ fun BoxScope.WeatherIcon(c: Ctx, name: String, left: Float, top: Float, w: Float
     // display.weather_animation: how fast, in % of Meteocons' own pace (default 15: calm, for a panel on the wall); 0: still
     val speed = ((Format.int(Format.obj(c.config, "display"), "weather_animation") ?: 15).coerceIn(0, 100)) / 100f
     val moving = speed > 0f
-    val progress by com.airbnb.lottie.compose.animateLottieCompositionAsState(comp, iterations = com.airbnb.lottie.compose.LottieConstants.IterateForever,
-        isPlaying = moving, speed = if (moving) speed else 1f)
+    // its own frames, a few a second (WEATHER_FPS): Lottie's animation drew one at every one of the screen's 60, the
+    // home page drawn anew all the time -- a CPU core busy on the Gen2, every swipe slowed on the first generation
+    var progress by remember(comp) { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    LaunchedEffect(comp, speed) {
+        val c = comp ?: return@LaunchedEffect
+        if (!moving) return@LaunchedEffect
+        val step = 1000L / WEATHER_FPS
+        val share = step / (c.duration / speed)       // of the whole animation per frame
+        while (true) {
+            kotlinx.coroutines.delay(step)
+            progress = (progress + share) % 1f
+        }
+    }
     // the picture's ink as a share of it: the vector's box that much larger, so its icon fills the place alike
     val ink = pic?.let { design.inkOf(it) }
     val fw = ink?.let { it.width().toFloat() / pic.width } ?: 0.75f

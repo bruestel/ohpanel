@@ -136,15 +136,19 @@ private fun BoxScope.Day(c: Ctx, d: JsonObject, y: (Float, Float) -> Float) {
     if (top) TextMid(words, g.px(128f), y(a, 120f), Fonts.TEXT[3], t.text.color(), maxWidth = g.w - g.px(12f) - g.px(128f))
 }
 
-/** The cards of the extras: three in a row, two rows (WEATHER_CHIPS). */
+/**
+ * The cards of the extras: three in a row, two rows (WEATHER_CHIPS); across the width, 9 px apart (on the design's
+ * width as the ESP32's, wider on the first generation's 16:9).
+ */
 @Composable
 private fun BoxScope.Extras(c: Ctx, d: JsonObject, y: (Float, Float) -> Float) {
     val g = LocalGeo.current
     val a = 166f
-    val w = g.px(136f); val h = g.px(56f)
+    val gap = g.px(9f)
+    val w = maxOf(g.px(136f), (g.w - 2 * g.px(12f) - 2 * gap) / 3); val h = g.px(56f)
     for (k in 0 until MAX_WEATHER_EXTRAS) {
         val e = slot(d, "extras", k) ?: continue
-        val x = g.px(12f + (k % 3) * 145f)
+        val x = g.px(12f) + (k % 3) * (w + gap)
         val top = y(a, 166f + (k / 3) * 64f)
         Box(Modifier.offset { IntOffset(x.roundToInt(), top.roundToInt()) }.size(g.dpOf(w), g.dpOf(h))
             .background(c.theme.tile.color().copy(alpha = 0.92f), RoundedCornerShape(g.dp(10f))))

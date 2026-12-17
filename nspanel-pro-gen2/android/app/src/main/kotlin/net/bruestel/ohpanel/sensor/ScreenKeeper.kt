@@ -185,7 +185,7 @@ class ScreenKeeper(
      */
     private fun followTouch() {
         val dev = touchDevice() ?: run { Log.w(TAG, "no touch screen found"); return }
-        val p = ProcessBuilder("su", "0", "sh", "-c", "exec cat $dev").start()
+        val p = Root.start("exec cat $dev", errors = false)
         try {
             val buf = ByteArray(4096)
             var last = 0L

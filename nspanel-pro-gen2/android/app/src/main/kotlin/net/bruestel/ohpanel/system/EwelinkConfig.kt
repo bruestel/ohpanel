@@ -63,10 +63,14 @@ object EwelinkConfig {
         var xml = read() ?: return "the eWeLink app's settings could not be read"
         for ((key, value) in values) xml = withValue(xml, key, value)
         val tmp = File(context.cacheDir, "plain_config.xml").apply { writeText(xml) }
+        // its owner as it is: the system (1000) on the second generation, the eWeLink app's own uid on the first;
+        // a file it may not read, it would start over with its defaults
+        val owner = Root.runGlobal("stat -c %u:%g $FILE").output.trim()
+        if (!Regex("""\d+:\d+""").matches(owner)) return "the eWeLink app's settings: their owner unknown ($owner)"
         try {
             Root.runGlobal("am start -n ${context.packageName}/.MainActivity >/dev/null; sleep 1")
             val r = Root.runGlobal(
-                "am force-stop $PACKAGE; rm -f $FILE.bak; cp ${tmp.absolutePath} $FILE.new && chown 1000:1000 $FILE.new && " +
+                "am force-stop $PACKAGE; rm -f $FILE.bak; cp ${tmp.absolutePath} $FILE.new && chown $owner $FILE.new && " +
                     "chmod 660 $FILE.new && mv $FILE.new $FILE && restorecon $FILE"
             )
             if (!r.ok) return "writing the eWeLink app's settings failed: ${r.output.take(200)}"

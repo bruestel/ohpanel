@@ -220,6 +220,11 @@ object WakeWord {
     @Synchronized
     fun apply(context: Context) {
         val app = context.applicationContext
+        // not while OHpanel compiles itself after an update: listening takes a core of its own
+        if (!net.bruestel.ohpanel.system.SelfCompile.clear) {
+            net.bruestel.ohpanel.system.SelfCompile.whenClear { apply(app) }
+            return
+        }
         loadHistory(app)
         val cfg = config(app)
         val all = models(app)

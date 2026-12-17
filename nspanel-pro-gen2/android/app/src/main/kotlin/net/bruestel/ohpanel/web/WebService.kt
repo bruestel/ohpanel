@@ -60,6 +60,12 @@ class WebService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(NOTIFICATION_ID, notification())
         if (server == null) {
+            // compiled fully ahead of time after an install or update, first of all: the start screen shows it as a
+            // step and waits for it, openHAB's stream and the wake word wait too (SelfCompile)
+            Thread {
+                runCatching { SelfCompile.relaunch(applicationContext) }.onFailure { Log.w(TAG, "relaunch", it) }
+                runCatching { SelfCompile.ensure(applicationContext) }.onFailure { Log.w(TAG, "compile", it) }
+            }.apply { name = "self-compile" }.start()
             // the voice assistant as set: the wake word listened for from here, without the activity
             net.bruestel.ohpanel.voice.VoiceAssistant.load(applicationContext)
             val device = DeviceSettings(applicationContext)
@@ -151,11 +157,6 @@ class WebService : Service() {
                     delay(2000)   // its setting written first
                     runCatching { setup.apply() }.onFailure { Log.w(TAG, "back button", it) }
                 }
-            }
-            // compiled ahead of time, should it run from its APK (after an install or update): a start in 1.3 s, not 7.5
-            scope.launch {
-                delay(60_000)   // after the start's own work
-                runCatching { SelfCompile.ensure(applicationContext) }.onFailure { Log.w(TAG, "compile", it) }
             }
             // a new address (another network, a new IPv6 prefix) or the server certificate near its end
             scope.launch {

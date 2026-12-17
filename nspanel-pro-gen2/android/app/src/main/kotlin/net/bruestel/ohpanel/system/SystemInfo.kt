@@ -207,7 +207,7 @@ class SystemInfo(private val context: Context, private val device: DeviceSetting
                 else -> "connected (no internet)"
             },
             // "<unknown ssid>" without the location permission
-            ssid = info?.ssid?.removeSurrounding("\"")?.takeIf { it != WifiManager.UNKNOWN_SSID && it.isNotEmpty() },
+            ssid = info?.ssid?.removeSurrounding("\"")?.takeIf { it != "<unknown ssid>" && it.isNotEmpty() },
             rssi = info?.rssi,
             channel = freq?.let { channelOf(it) },
             frequencyMhz = freq,

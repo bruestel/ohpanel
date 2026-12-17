@@ -217,7 +217,7 @@ fun ThermostatPage(c: Ctx, page: JsonObject, titleOf: (String) -> Unit, sheetDot
     // the mode's rules: the first that holds with "locked": the target not to be set now
     val modeState = c.stateOf(mode)
     val locked = off || (modeState != null && (arr(mode, "value_style")?.firstOrNull { e ->
-        (e as? JsonObject)?.let { Format.ruleMatches(it, modeState, c.now, obj(mode, "meta"), c.lookup) } == true
+        (e as? JsonObject)?.let { Format.ruleMatchesAt(it, modeState, { c.now }, obj(mode, "meta"), c.lookup) } == true
     } as? JsonObject)?.let { flag(it, "locked") } == true)
     val target: Double? = drag ?: sent ?: own?.takeIf { !it.undefined }?.numeric
     val share = if (off || target == null) -1f else ((target - r.min) / (r.max - r.min)).coerceIn(0.0, 1.0).toFloat()

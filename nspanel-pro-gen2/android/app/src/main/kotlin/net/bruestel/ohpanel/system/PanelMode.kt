@@ -164,8 +164,8 @@ class PanelSetup(
             PanelMode.BESIDE -> EwelinkHome.EWELINK
             else -> customHome
         }
-        // unset: OHpanel's own off, nothing else
-        if (!mode.managed) return ohpanelBack.apply()
+        // unset: OHpanel's own off, nothing else (the animations between apps as Android has them)
+        if (!mode.managed) { AppSwitchAnimations.apply(context, false); return ohpanelBack.apply() }
         // OHpanel's own first: off before eWeLink's comes on, so never both
         ohpanelBack.apply()?.let { return it }
         val change = mutableMapOf<String, Any?>()
@@ -177,6 +177,8 @@ class PanelSetup(
             EwelinkConfig.put(context, change)?.let { return it }
             startScreen.changed(change)
         }
+        // no gliding from the eWeLink app to OHpanel while OHpanel is the Home App
+        runCatching { AppSwitchAnimations.apply(context, EwelinkHome.get() == context.packageName) }
         // eWeLink rewrites Android's list as it starts again
         ohpanelBack.apply()?.let { return it }
         problem

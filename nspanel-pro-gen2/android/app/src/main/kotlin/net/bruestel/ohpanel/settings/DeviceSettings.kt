@@ -1,6 +1,7 @@
 package net.bruestel.ohpanel.settings
 
 import android.content.Context
+import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import net.bruestel.ohpanel.system.Root
@@ -68,15 +69,24 @@ class DeviceSettings(private val context: Context) {
         prefs.edit().putString("tz", id).apply()
         // no telephony or location to detect it from: a zone set by hand stays
         Root.run("settings put global auto_time_zone 0")
-        return Root.run("cmd alarm set-timezone ${Root.quote(id)}").ok
+        return Root.run(setTimeZoneCommand(id)).ok && Root.run("getprop persist.sys.timezone").output.trim() == id
     }
+
+    /**
+     * The AlarmManager's setTimeZone from the shell: `cmd alarm set-timezone` from Android 11; Android 8.1 (the first
+     * generation) has no shell command for it ("No shell command implementation", exit 0) -- there the binder call
+     * itself, IAlarmManager's third (set, setTime, setTimeZone).
+     */
+    private fun setTimeZoneCommand(id: String) =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) "cmd alarm set-timezone ${Root.quote(id)}"
+        else "service call alarm 3 s16 ${Root.quote(id)}"
 
     /** At the start: the timezone chosen on the Device page, should Android have another (after a reset). */
     fun applyTimeZone() {
         val want = prefs.getString("tz", null) ?: return
         if (want == Root.run("getprop persist.sys.timezone").output.trim()) return
         Log.i(TAG, "timezone -> $want")
-        Root.run("settings put global auto_time_zone 0; cmd alarm set-timezone ${Root.quote(want)}")
+        Root.run("settings put global auto_time_zone 0; ${setTimeZoneCommand(want)}")
     }
 
     /** The time server entered on the Device page, empty for the default (pool.ntp.org). */

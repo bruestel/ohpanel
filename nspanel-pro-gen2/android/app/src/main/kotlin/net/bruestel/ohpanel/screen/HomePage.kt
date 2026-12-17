@@ -58,7 +58,14 @@ fun HomePage(c: Ctx, relays: List<Boolean>, open: (String) -> Unit, relayPressed
         style == "label" -> g.h - 320f * g.s
         else -> g.h - relayBand(style, g) - g.px(280f)
     }.coerceAtLeast(0f)
-    fun x(v: Float) = g.px(v)
+    // a screen wider than the design (the first generation's 16:9): the left column stays left, the right one goes to
+    // the right edge, the middle to the middle -- as y() spreads the blocks down a taller one
+    val extraX = (g.w - g.px(450f)).coerceAtLeast(0f)
+    fun x(v: Float) = g.px(v) + when {
+        v < 150f -> 0f
+        v <= 300f -> extraX / 2
+        else -> extraX
+    }
     fun y(anchor: Float, inside: Float = anchor) = inside * g.s + when {
         anchor < 30f -> 0f
         anchor < 155f -> extra / 3

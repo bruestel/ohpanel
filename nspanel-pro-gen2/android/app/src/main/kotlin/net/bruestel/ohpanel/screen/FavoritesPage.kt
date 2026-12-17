@@ -70,13 +70,7 @@ fun FavoritesPage(c: Ctx, page: JsonObject, titleOf: (String) -> Unit, sheetDots
     titleOf(str(page, "title"))
     val list = stationsOf(ScreenItems.options[item])
     // the button page's grid (ButtonsPage)
-    val margin = g.px(12f)
-    val gap = g.px(14f)
-    val tw = (g.w - 2 * margin - 3 * gap) / 4
-    val th = tw * 1.2f
-    val top0 = g.px(30f)
-    val bottom0 = g.h - g.px(34f)
-    val top = top0 + ((bottom0 - top0) - (2 * th + gap)) / 2
+    val (margin, gap, tw, th, rowGap, top) = tileGrid(g)
     val sheets = ((list.size + PER_SHEET - 1) / PER_SHEET).coerceAtLeast(1)
     val pager = rememberPagerState { sheets }
     sheetDots(if (sheets > 1) pager.currentPage to sheets else null)
@@ -101,7 +95,7 @@ fun FavoritesPage(c: Ctx, page: JsonObject, titleOf: (String) -> Unit, sheetDots
         Box(Modifier.fillMaxSize()) {
             for (i in 0 until PER_SHEET) {
                 val s = list.getOrNull(sheet * PER_SHEET + i) ?: continue
-                StationTile(c, s, margin + (i % 4) * (tw + gap), top + (i / 4) * (th + gap), tw, th) { play(s) }
+                StationTile(c, s, margin + (i % 4) * (tw + gap), top + (i / 4) * (th + rowGap), tw, th) { play(s) }
             }
         }
     }

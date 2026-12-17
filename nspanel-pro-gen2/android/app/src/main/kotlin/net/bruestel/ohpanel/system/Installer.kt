@@ -1,6 +1,7 @@
 package net.bruestel.ohpanel.system
 
 import android.content.Context
+import android.os.Build
 import android.util.Log
 
 /**
@@ -12,7 +13,8 @@ import android.util.Log
  * installs with the one recorded (Updater), every start sets it where there is none (after adb).
  *
  * Android lets only the new installer itself record it (as root: "Unknown calling UID: 0"): `pm set-installer` is
- * run with the package installer's uid.
+ * run with the package installer's uid. Android 8.1 (the first generation) has no `pm set-installer`: there OHpanel
+ * installs itself anew once, its own APK with `pm install -i` (as an update does, UpdateReceiver starting it again).
  */
 object Installer {
     private const val TAG = "OHpanel.Installer"
@@ -24,8 +26,18 @@ object Installer {
 
     fun ensure(context: Context) {
         if (current(context) != null) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return reinstall(context)
         val uid = runCatching { context.packageManager.getPackageUid(PACKAGE_INSTALLER, 0) }.getOrNull() ?: return
         val r = Root.run("su $uid sh -c ${Root.quote("pm set-installer ${context.packageName} $PACKAGE_INSTALLER")}")
         Log.i(TAG, "no installer recorded, now $PACKAGE_INSTALLER: ${r.output.trim().lines().firstOrNull()}")
+    }
+
+    /** Its own APK installed over it with the package installer named; detached: Android stops this app for it. */
+    private fun reinstall(context: Context) {
+        val apk = context.applicationInfo.sourceDir
+        val staged = "/data/local/tmp/ohpanel-self.apk"
+        Log.i(TAG, "no installer recorded: installing anew with $PACKAGE_INSTALLER")
+        Root.run("cp ${Root.quote(apk)} $staged && chmod 644 $staged && " +
+            "(nohup sh -c 'pm install -r -i $PACKAGE_INSTALLER $staged; rm -f $staged' >/dev/null 2>&1 &)")
     }
 }

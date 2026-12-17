@@ -23,10 +23,13 @@ class Ctx(
     val design: Design,
     val theme: Theme,
     val formats: Formats,
-    val now: ZonedDateTime,
+    /** the time, read where it is shown: only those parts drawn anew as it ticks, not every page each second */
+    private val clock: androidx.compose.runtime.State<ZonedDateTime>,
     private val states: Map<String, ItemState>,
     private val info: Map<String, ScreenItems.Info> = emptyMap(),
 ) {
+    val now: ZonedDateTime get() = clock.value
+
     /** What openHAB says of an item (label, category, type); null while not known. */
     fun infoOf(item: String): ScreenItems.Info? = info[item]
 
@@ -48,7 +51,7 @@ class Ctx(
     fun on(ref: JsonObject?): Boolean {
         val s = stateOf(ref) ?: return false
         return when (val want = ref?.get("on")) {
-            is JsonObject -> Format.ruleMatches(want, s, now)
+            is JsonObject -> Format.ruleMatchesAt(want, s, { now })
             is JsonPrimitive -> want.isString && s.state == want.content
             is JsonArray -> want.any { (it as? JsonPrimitive)?.content == s.state }
             else -> Format.isOn(s)
@@ -61,7 +64,7 @@ class Ctx(
         val st = stateOf(str(v, "item")) ?: return false
         if (st.undefined) return false
         if (listOf("equals", "above", "below", "at_most", "at_least", "within_days").any { has(v, it) })
-            return Format.ruleMatches(v, st, now, obj(ref, "meta"), lookup)
+            return Format.ruleMatchesAt(v, st, { now }, obj(ref, "meta"), lookup)
         return Format.isOn(st)
     }
 
@@ -76,7 +79,7 @@ class Ctx(
         val list = Format.arr(ref, "value_style") ?: rules ?: return RuleStyle.NONE
         val own = stateOf(ref)
         if (own == null && list.none { (it as? JsonObject)?.let { r -> has(r, "item") } == true }) return RuleStyle.NONE
-        return Format.ruleStyle(list, own, now, theme, obj(ref, "meta"), lookup)
+        return Format.ruleStyleAt(list, own, { now }, theme, obj(ref, "meta"), lookup)
     }
 
     /** An icon's glyph: its own (an animation's first), or "openhab": its item's icon in openHAB (Engine::icon_name). */

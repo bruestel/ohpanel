@@ -126,7 +126,8 @@ class OpenhabClient(private val config: OpenhabConfig, private val scope: Corout
 
     fun start() {
         instance = this
-        scope.launch(Dispatchers.IO) { streamLoop() }
+        // not while OHpanel compiles itself after an update (its start screen shows it): the CPU left to that
+        scope.launch(Dispatchers.IO) { net.bruestel.ohpanel.system.SelfCompile.awaitClear(); streamLoop() }
         scope.launch(Dispatchers.IO) { workerLoop() }
     }
 

@@ -90,7 +90,7 @@ class Relays(private val scope: CoroutineScope, private val bus: EwelinkBus) {
         // the log from the panel's start comes first: only what is newer counts (the kernel's time is the uptime)
         val since = SystemClock.uptimeMillis() / 1000.0 - 1
         update(read())
-        val p = ProcessBuilder("su", "0", "sh", "-c", "exec dmesg -w").redirectErrorStream(true).start()
+        val p = Root.start("exec dmesg -w")
         try {
             p.inputStream.bufferedReader().forEachLine { line ->
                 val m = LINE.find(line) ?: return@forEachLine

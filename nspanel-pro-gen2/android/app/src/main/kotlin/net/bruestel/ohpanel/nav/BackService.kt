@@ -31,7 +31,8 @@ class BackService : AccessibilityService() {
         /** connected now: for the web interface's state */
         @Volatile var running = false
             private set
-        private const val WIDTH = 30     // the panel's density is 160: a dp is a pixel
+        // in dp: on the Gen2 (density 160) as many pixels, on the first generation (240) half as many more
+        private const val WIDTH = 30
         private const val HEIGHT = 72
     }
 
@@ -41,6 +42,7 @@ class BackService : AccessibilityService() {
     override fun onServiceConnected() {
         running = true
         val wm = getSystemService(WindowManager::class.java)
+        val d = resources.displayMetrics.density
         val view = TextView(this).apply {
             text = "‹"
             textSize = 28f
@@ -49,7 +51,7 @@ class BackService : AccessibilityService() {
             includeFontPadding = false
             background = GradientDrawable().apply {
                 setColor(Color.argb(0xD9, 0x1C, 0x1C, 0x1E))
-                cornerRadii = floatArrayOf(0f, 0f, 14f, 14f, 14f, 14f, 0f, 0f)   // round on the screen's side away from the edge
+                cornerRadii = floatArrayOf(0f, 0f, 14 * d, 14 * d, 14 * d, 14 * d, 0f, 0f)   // round on the screen's side away from the edge
             }
             visibility = View.GONE
             contentDescription = "Back (hold: OHpanel)"
@@ -66,7 +68,7 @@ class BackService : AccessibilityService() {
         })
         view.setOnTouchListener { _, ev -> gestures.onTouchEvent(ev) }
         val params = WindowManager.LayoutParams(
-            WIDTH, HEIGHT,
+            (WIDTH * d).toInt(), (HEIGHT * d).toInt(),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,

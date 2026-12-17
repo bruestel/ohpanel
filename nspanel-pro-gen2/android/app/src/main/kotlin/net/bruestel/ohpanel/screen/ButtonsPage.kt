@@ -37,6 +37,24 @@ import net.bruestel.ohpanel.screen.Format.slot
 import net.bruestel.ohpanel.screen.Format.str
 import kotlin.math.roundToInt
 
+/** The button page's grid of 2 x 4: its left margin, the gap across, a tile's size, the gap down, the first row's top. */
+data class TileGrid(val margin: Float, val gap: Float, val tw: Float, val th: Float, val rowGap: Float, val top: Float)
+
+/**
+ * The grid between the title and the dots, its rows a gap apart, a tile 1.2 times as tall as wide. On a screen wider
+ * than the design (the first generation's 16:9) the height decides: the tiles keep their shape, the gaps across grow.
+ */
+fun tileGrid(g: Geo): TileGrid {
+    val margin = g.px(12f)
+    val gap = g.px(14f)
+    val top0 = g.px(30f)
+    val bottom0 = g.h - g.px(34f)
+    val th = minOf((g.w - 2 * margin - 3 * gap) / 4 * 1.2f, (bottom0 - top0 - gap) / 2)
+    val tw = th / 1.2f
+    val across = (g.w - 2 * margin - 4 * tw) / 3
+    return TileGrid(margin, across, tw, th, gap, top0 + ((bottom0 - top0) - (2 * th + gap)) / 2)
+}
+
 /** What a tile wants done, asked first where it has "confirm". */
 data class Ask(val page: JsonObject, val button: JsonObject, val item: String, val command: String)
 
@@ -48,15 +66,7 @@ data class Ask(val page: JsonObject, val button: JsonObject, val item: String, v
 @Composable
 fun ButtonsPage(c: Ctx, page: JsonObject, act: (Ask?, String?) -> Unit, sheetDots: (Pair<Int, Int>?) -> Unit) {
     val g = LocalGeo.current
-    val margin = g.px(12f)
-    val gap = g.px(14f)
-    val tw = (g.w - 2 * margin - 3 * gap) / 4
-    val th = tw * 1.2f
-    // the grid between the title and the dots, its rows a gap apart
-    val top0 = g.px(30f)
-    val bottom0 = g.h - g.px(34f)
-    val rowGap = gap
-    val top = top0 + ((bottom0 - top0) - (2 * th + rowGap)) / 2
+    val (margin, gap, tw, th, rowGap, top) = tileGrid(g)
     // its own buttons, or a group's members eight to a sheet (EngineLists.cpp button_raw)
     val group = str(page, "group")
     androidx.compose.runtime.LaunchedEffect(str(page, "id")) {

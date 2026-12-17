@@ -2,6 +2,7 @@ package net.bruestel.ohpanel.update
 
 import android.content.Context
 import android.content.pm.PackageInfo
+import android.os.Build
 import android.content.pm.PackageManager
 import android.util.Log
 import kotlinx.serialization.SerialName
@@ -46,7 +47,7 @@ class Updater(private val context: Context) {
     fun status(): Status {
         val me = info(context.packageName)!!
         return Status(
-            me.versionName ?: "?", me.longVersionCode, me.lastUpdateTime, signers(me).firstOrNull() ?: "?",
+            me.versionName ?: "?", me.build, me.lastUpdateTime, signers(me).firstOrNull() ?: "?",
             ((me.applicationInfo?.flags ?: 0) and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0,
             prefs.getString("last", null), prefs.getLong("last_at", 0).takeIf { it > 0 },
         )
@@ -55,7 +56,7 @@ class Updater(private val context: Context) {
     /** The APK received: whether it may be installed. Null when it may, else why not. */
     fun check(apk: File, downgrade: Boolean): String? {
         val pm = context.packageManager
-        val new = pm.getPackageArchiveInfo(apk.path, PackageManager.GET_SIGNING_CERTIFICATES)
+        val new = pm.getPackageArchiveInfo(apk.path, SIGNERS_FLAG)
             ?: return "not an APK Android can read"
         if (new.packageName != context.packageName) return "an APK of ${new.packageName}, not of OHpanel"
         val me = info(context.packageName)!!
@@ -63,14 +64,14 @@ class Updater(private val context: Context) {
             return "signed with another key (${signers(new).firstOrNull()?.take(11) ?: "?"}…, this one: " +
                 "${signers(me).firstOrNull()?.take(11)}…): it would not install over this app"
         }
-        if (new.longVersionCode < me.longVersionCode && !downgrade) {
-            return "older than this one (${new.versionName} build ${new.longVersionCode}, this one: ${me.versionName} build ${me.longVersionCode}); ?downgrade=1 to install it anyway"
+        if (new.build < me.build && !downgrade) {
+            return "older than this one (${new.versionName} build ${new.build}, this one: ${me.versionName} build ${me.build}); ?downgrade=1 to install it anyway"
         }
         return null
     }
 
     fun describe(apk: File): String? =
-        context.packageManager.getPackageArchiveInfo(apk.path, 0)?.let { "${it.versionName} (build ${it.longVersionCode})" }
+        context.packageManager.getPackageArchiveInfo(apk.path, 0)?.let { "${it.versionName} (build ${it.build})" }
 
     /** Installs the checked APK; this app is stopped by it -- when the call returns at all, it failed. */
     fun install(apk: File, downgrade: Boolean): String? {
@@ -102,10 +103,20 @@ class Updater(private val context: Context) {
     private fun note(what: String) = prefs.edit().putString("last", what).putLong("last_at", System.currentTimeMillis()).commit()
 
     private fun info(pkg: String): PackageInfo? =
-        runCatching { context.packageManager.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES) }.getOrNull()
+        runCatching { context.packageManager.getPackageInfo(pkg, SIGNERS_FLAG) }.getOrNull()
 
+    /** The signers' certificates asked for: Android 9's way, or the old one on Android 8.1 (the Pro's first generation). */
+    @Suppress("DEPRECATION")
+    private val SIGNERS_FLAG =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+
+    @Suppress("DEPRECATION")
+    private val PackageInfo.build: Long
+        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) longVersionCode else versionCode.toLong()
+
+    @Suppress("DEPRECATION")
     private fun signers(p: PackageInfo): List<String> =
-        p.signingInfo?.apkContentsSigners.orEmpty().map { sig ->
+        (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) p.signingInfo?.apkContentsSigners else p.signatures).orEmpty().map { sig ->
             MessageDigest.getInstance("SHA-256").digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
         }
 }

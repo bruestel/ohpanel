@@ -28,7 +28,29 @@ class Design private constructor(private val context: Context) {
 
         /** The design, loaded the first time (call it off the main thread). */
         fun get(context: Context): Design = loaded ?: synchronized(this) {
-            loaded ?: Design(context.applicationContext).also { loaded = it }
+            loaded ?: run {
+                val t0 = android.os.SystemClock.elapsedRealtime()
+                Design(context.applicationContext).also { loaded = it; Log.i(TAG, "loaded in ${android.os.SystemClock.elapsedRealtime() - t0} ms") }
+            }
+        }
+
+        /** Loaded already: the screen can be drawn at once. */
+        val ready: Boolean get() = loaded != null
+
+        /**
+         * Loaded ahead, while the start screen shows (at the app's start): the design, and the background the
+         * configuration has, in the screen's size -- home then comes at once instead of black for a few seconds
+         * (the first generation took that long).
+         */
+        fun preload(context: Context, background: String?, w: Int, h: Int) {
+            Thread {
+                runCatching {
+                    val d = get(context)
+                    val t0 = android.os.SystemClock.elapsedRealtime()
+                    d.background(background?.takeIf { it in d.themes } ?: d.defaultBackground, w, h)
+                    Log.i(TAG, "background in ${android.os.SystemClock.elapsedRealtime() - t0} ms")
+                }.onFailure { Log.w(TAG, "preload", it) }
+            }.apply { name = "design-preload" }.start()
         }
     }
 

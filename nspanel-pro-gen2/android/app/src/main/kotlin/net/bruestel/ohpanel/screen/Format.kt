@@ -247,7 +247,11 @@ object Format {
         return v.content.trim().toDoubleOrNull()
     }
 
-    fun ruleMatches(r: JsonObject, own: ItemState?, now: ZonedDateTime, vars: JsonObject? = null, lookup: Lookup? = null): Boolean {
+    fun ruleMatches(r: JsonObject, own: ItemState?, now: ZonedDateTime, vars: JsonObject? = null, lookup: Lookup? = null): Boolean =
+        ruleMatchesAt(r, own, { now }, vars, lookup)
+
+    /** As [ruleMatches], the time asked for only by a rule that needs it (within_days): the screen's clock is read there only. */
+    fun ruleMatchesAt(r: JsonObject, own: ItemState?, clock: () -> ZonedDateTime, vars: JsonObject? = null, lookup: Lookup? = null): Boolean {
         val item = str(r, "item")
         val s = (if (item.isNotEmpty()) lookup?.invoke(item) else own) ?: return false
         val op = listOf("below", "above", "at_most", "at_least").firstOrNull { r.containsKey(it) }
@@ -261,6 +265,7 @@ object Format {
         if (r.containsKey("within_days")) {
             within ?: return false
             val e = epoch(s) ?: return false
+            val now = clock()
             val days = ChronoUnit.DAYS.between(now.toLocalDate(), Instant.ofEpochSecond(e).atZone(now.zone).toLocalDate()).toInt()
             val minute = now.hour * 60 + now.minute
             val from = clockMinutes(str(r, "from").ifEmpty { null })
@@ -270,10 +275,13 @@ object Format {
         return true
     }
 
-    fun ruleStyle(rules: JsonArray?, s: ItemState?, now: ZonedDateTime, theme: Theme, vars: JsonObject? = null, lookup: Lookup? = null): RuleStyle {
+    fun ruleStyle(rules: JsonArray?, s: ItemState?, now: ZonedDateTime, theme: Theme, vars: JsonObject? = null, lookup: Lookup? = null): RuleStyle =
+        ruleStyleAt(rules, s, { now }, theme, vars, lookup)
+
+    fun ruleStyleAt(rules: JsonArray?, s: ItemState?, clock: () -> ZonedDateTime, theme: Theme, vars: JsonObject? = null, lookup: Lookup? = null): RuleStyle {
         for (e in rules ?: return RuleStyle.NONE) {
             val r = e as? JsonObject ?: continue
-            if (!ruleMatches(r, s, now, vars, lookup)) continue
+            if (!ruleMatchesAt(r, s, clock, vars, lookup)) continue
             return RuleStyle(
                 color = theme.color(str(r, "color").ifEmpty { null }),
                 blink = int(r, "blink") ?: 0,
