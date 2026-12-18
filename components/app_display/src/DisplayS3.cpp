@@ -175,6 +175,7 @@ static void display_task(void *) {
                        weather_icons_json_size, weather_json)) {
         ESP_LOGE("s3_display", "Failed to inflate Engine design assets");
     }
+    appdisplay::s3::display_framebuffer_lock();
     if (!g_engine->load_design(manifest_json.c_str(), weather_json.c_str())) {
         ESP_LOGE("s3_display", "Failed to load design into Engine");
     }
@@ -184,6 +185,7 @@ static void display_task(void *) {
     g_engine->link_up();
     drain_sink_events();
     g_renderer->refresh();
+    appdisplay::s3::display_framebuffer_unlock();
 
     bool pressed_before = false;
     int16_t down_x = 0, down_y = 0;
@@ -196,6 +198,7 @@ static void display_task(void *) {
     for (;;) {
         Job *job = nullptr;
         if (xQueueReceive(g_queue, &job, pdMS_TO_TICKS(50)) == pdPASS && job) {
+            appdisplay::s3::display_framebuffer_lock();
             switch (job->kind) {
                 case JobKind::Config: g_engine->set_config(job->text); break;
                 case JobKind::Status: g_status = std::move(job->status); g_engine->set_status(g_status); break;
@@ -207,6 +210,8 @@ static void display_task(void *) {
                 case JobKind::Message: g_engine->on_message(job->message); break;
             }
             delete job;
+        } else {
+            appdisplay::s3::display_framebuffer_lock();
         }
 
         const int64_t now_ms = esp_timer_get_time() / 1000;
@@ -301,6 +306,7 @@ static void display_task(void *) {
 
         drain_sink_events();
         g_renderer->refresh();
+        appdisplay::s3::display_framebuffer_unlock();
     }
 }
 

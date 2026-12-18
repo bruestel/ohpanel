@@ -75,6 +75,10 @@ struct LayoutObject {
   bool visible = true;
 };
 
+struct DirtyRect {
+  int16_t x = 0, y = 0, w = 0, h = 0;
+};
+
 // S3 manifest page entry: name→{id, background, crop?, close?}
 struct ManifestPage {
   int id = -1;
@@ -128,6 +132,8 @@ inline std::string slider_value_name(const std::string &tag, bool moving) {
 
 class S3Renderer {
  public:
+  static constexpr size_t kMaxDirtyRectCount = 16;
+
   S3Renderer();
   ~S3Renderer() = default;
 
@@ -211,6 +217,9 @@ class S3Renderer {
   const uint16_t *framebuffer() const { return framebuffer_; }
   int16_t framebuffer_width() const { return fw_; }
   int16_t framebuffer_height() const { return fh_; }
+  // Returns and clears the pending panel-update regions. Call while holding
+  // the display framebuffer lock.
+  size_t take_dirty_rects(DirtyRect *rects, size_t capacity);
   const Manifest &manifest() const { return manifest_; }
   const std::unordered_map<std::string, LayoutObject> &objects() const { return objects_; }
   const std::unordered_map<std::string, LayoutObject> &visible_objects() const { return visible_objects_; }
@@ -233,6 +242,11 @@ class S3Renderer {
   // Redraw the current page: base background picture (or black), then all
   // visible objects in layout order.
   void redraw_page();
+  void redraw_region(const DirtyRect &rect);
+  void invalidate_rect(int32_t x, int32_t y, int32_t w, int32_t h);
+  void queue_dirty_rect(const DirtyRect &rect);
+  static void add_region(DirtyRect *regions, uint8_t &count, bool &full,
+                         const DirtyRect &rect);
 
   // Render a single layout object into the framebuffer at its box location.
   void render_object(const LayoutObject &obj);
@@ -303,6 +317,14 @@ class S3Renderer {
   int16_t fw_ = 480, fh_ = 480;
   // PSRAM framebuffer (always RGB565, 480×480).
   uint16_t framebuffer_[480 * 480];
+  DirtyRect repaint_regions_[kMaxDirtyRectCount]{};
+  uint8_t repaint_count_ = 0;
+  bool repaint_full_ = false;
+  DirtyRect dirty_regions_[kMaxDirtyRectCount]{};
+  uint8_t dirty_count_ = 0;
+  bool dirty_full_ = false;
+  DirtyRect clip_rect_{};
+  bool clip_active_ = false;
   // Manifest (decoded from zlib JSON).
   Manifest manifest_;
   // Layout objects and page metadata (geometry already transformed by gen_s3.py).

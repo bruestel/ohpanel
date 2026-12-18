@@ -36,11 +36,13 @@ static constexpr size_t kFramebufferBytes = static_cast<size_t>(kWidth) * kHeigh
 // LCD panel handles
 static esp_lcd_panel_handle_t s_rgb_panel_handle = nullptr;
 static uint16_t *s_panel_fb = nullptr;
+static SemaphoreHandle_t s_framebuffer_mutex = nullptr;
 static i2c_master_bus_handle_t s_i2c_bus_handle = nullptr;
 static i2c_master_dev_handle_t s_touch_dev_handle = nullptr;
 
 // Display task
 static TaskHandle_t s_display_task_handle = nullptr;
+static bool s_retry_full_copy = false;
 
 // S3Renderer instance (set from appdisplay::begin, consumed by the display task)
 static S3Renderer *volatile s_renderer = nullptr;
@@ -209,18 +211,35 @@ static bool soft_reset_panel() {
 // RGB panel
 // ---------------------------------------------------------------------------
 
-static bool cache_writeback_full() {
+static bool cache_writeback_region(const DirtyRect &rect) {
     if (!s_panel_fb) {
         return false;
     }
+    const size_t offset = static_cast<size_t>(rect.y) * kWidth + rect.x;
+    const size_t span_pixels = static_cast<size_t>(rect.h - 1) * kWidth + rect.w;
     const esp_err_t err = esp_cache_msync(
-        s_panel_fb, kFramebufferBytes,
+        s_panel_fb + offset, span_pixels * sizeof(uint16_t),
         ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "esp_cache_msync failed: %s", esp_err_to_name(err));
         return false;
     }
     return true;
+}
+
+static bool cache_writeback_full() {
+    return cache_writeback_region({0, 0, kWidth, kHeight});
+}
+
+static bool copy_rect_to_panel(const uint16_t *source, const DirtyRect &rect) {
+    if (!source || !s_panel_fb || rect.w <= 0 || rect.h <= 0)
+        return false;
+    for (int16_t row = 0; row < rect.h; ++row) {
+        const size_t offset = static_cast<size_t>(rect.y + row) * kWidth + rect.x;
+        std::memcpy(s_panel_fb + offset, source + offset,
+                    static_cast<size_t>(rect.w) * sizeof(uint16_t));
+    }
+    return cache_writeback_region(rect);
 }
 
 static bool fill_rgb565(uint16_t color) {
@@ -615,6 +634,7 @@ static void display_task(void *arg) {
     }
 
     // Get framebuffer pointer from renderer
+    display_framebuffer_lock();
     const uint16_t *fb = s_renderer->framebuffer();
     const int fb_w = s_renderer->framebuffer_width();
     const int fb_h = s_renderer->framebuffer_height();
@@ -626,6 +646,7 @@ static void display_task(void *arg) {
         std::memcpy(s_panel_fb, fb, kFramebufferBytes);
         cache_writeback_full();
     }
+    display_framebuffer_unlock();
 
     while (true) {
         // Wait for VSYNC notification (or timeout)
@@ -634,8 +655,29 @@ static void display_task(void *arg) {
         if (s_vsync_ready) {
             s_vsync_ready = false;
             if (s_panel_fb != nullptr && fb != nullptr && fb_w == kWidth && fb_h == kHeight) {
-                std::memcpy(s_panel_fb, fb, kFramebufferBytes);
-                cache_writeback_full();
+                display_framebuffer_lock();
+                const DirtyRect full{0, 0, kWidth, kHeight};
+                if (s_retry_full_copy) {
+                    s_retry_full_copy = !copy_rect_to_panel(fb, full);
+                    if (s_retry_full_copy)
+                        ESP_LOGE(TAG, "Full framebuffer retry failed");
+                } else {
+                    DirtyRect rects[S3Renderer::kMaxDirtyRectCount];
+                    const size_t count = s_renderer->take_dirty_rects(
+                        rects, S3Renderer::kMaxDirtyRectCount);
+                    for (size_t i = 0; i < count; ++i) {
+                        if (!copy_rect_to_panel(fb, rects[i])) {
+                            s_retry_full_copy = true;
+                            break;
+                        }
+                    }
+                    if (s_retry_full_copy) {
+                        s_retry_full_copy = !copy_rect_to_panel(fb, full);
+                        if (s_retry_full_copy)
+                            ESP_LOGE(TAG, "Full framebuffer retry failed");
+                    }
+                }
+                display_framebuffer_unlock();
             }
         }
 
@@ -664,6 +706,12 @@ bool display_hardware_init() {
         ESP_LOGW(TAG, "Touch initialization failed, continuing without touch");
     }
 
+    s_framebuffer_mutex = xSemaphoreCreateMutex();
+    if (!s_framebuffer_mutex) {
+        ESP_LOGE(TAG, "Failed to create framebuffer mutex");
+        return false;
+    }
+
     // Create display task
     BaseType_t ret = xTaskCreatePinnedToCore(
         display_task,
@@ -686,6 +734,16 @@ bool display_hardware_init() {
 // Set the S3Renderer instance (called from DisplayS3.cpp begin())
 void display_set_renderer(S3Renderer *renderer) {
     s_renderer = renderer;
+}
+
+void display_framebuffer_lock() {
+    if (s_framebuffer_mutex)
+        xSemaphoreTake(s_framebuffer_mutex, portMAX_DELAY);
+}
+
+void display_framebuffer_unlock() {
+    if (s_framebuffer_mutex)
+        xSemaphoreGive(s_framebuffer_mutex);
 }
 
 // Get touch coordinates

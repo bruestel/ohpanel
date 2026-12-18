@@ -10,6 +10,10 @@
 
 namespace appdisplay::s3 {
 
+static constexpr uint8_t kMaxDirtyRects = S3Renderer::kMaxDirtyRectCount;
+static constexpr int32_t kDirtyMergeGap = 4;
+static constexpr uint32_t kFullFrameThresholdPercent = 35;
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -73,6 +77,90 @@ S3Renderer::S3Renderer() : fw_(480), fh_(480) {
   std::memset(framebuffer_, 0, sizeof(framebuffer_));
 }
 
+void S3Renderer::add_region(DirtyRect *regions, uint8_t &count, bool &full,
+                            const DirtyRect &input) {
+  if (full || input.w <= 0 || input.h <= 0)
+    return;
+
+  int32_t x1 = std::max<int32_t>(0, input.x);
+  int32_t y1 = std::max<int32_t>(0, input.y);
+  int32_t x2 = std::min<int32_t>(480, static_cast<int32_t>(input.x) + input.w);
+  int32_t y2 = std::min<int32_t>(480, static_cast<int32_t>(input.y) + input.h);
+  if (x1 >= x2 || y1 >= y2)
+    return;
+
+  while (true) {
+    bool merged = false;
+    for (uint8_t i = 0; i < count; ++i) {
+      const int32_t rx1 = regions[i].x;
+      const int32_t ry1 = regions[i].y;
+      const int32_t rx2 = rx1 + regions[i].w;
+      const int32_t ry2 = ry1 + regions[i].h;
+      if (x1 > rx2 + kDirtyMergeGap || rx1 > x2 + kDirtyMergeGap ||
+          y1 > ry2 + kDirtyMergeGap || ry1 > y2 + kDirtyMergeGap)
+        continue;
+      x1 = std::min(x1, rx1);
+      y1 = std::min(y1, ry1);
+      x2 = std::max(x2, rx2);
+      y2 = std::max(y2, ry2);
+      regions[i] = regions[--count];
+      merged = true;
+      break;
+    }
+    if (!merged)
+      break;
+  }
+
+  if (count >= kMaxDirtyRects) {
+    count = 0;
+    full = true;
+    return;
+  }
+  regions[count++] = {static_cast<int16_t>(x1), static_cast<int16_t>(y1),
+                      static_cast<int16_t>(x2 - x1), static_cast<int16_t>(y2 - y1)};
+
+  uint32_t area = 0;
+  for (uint8_t i = 0; i < count; ++i)
+    area += static_cast<uint32_t>(regions[i].w) * regions[i].h;
+  if (area * 100 >= 480u * 480u * kFullFrameThresholdPercent) {
+    count = 0;
+    full = true;
+  }
+}
+
+void S3Renderer::invalidate_rect(int32_t x, int32_t y, int32_t w, int32_t h) {
+  if (w <= 0 || h <= 0)
+    return;
+  const DirtyRect rect{
+      static_cast<int16_t>(std::max<int32_t>(-32768, std::min<int32_t>(32767, x))),
+      static_cast<int16_t>(std::max<int32_t>(-32768, std::min<int32_t>(32767, y))),
+      static_cast<int16_t>(std::max<int32_t>(1, std::min<int32_t>(32767, w))),
+      static_cast<int16_t>(std::max<int32_t>(1, std::min<int32_t>(32767, h)))};
+  add_region(repaint_regions_, repaint_count_, repaint_full_, rect);
+  dirty_ = true;
+}
+
+void S3Renderer::queue_dirty_rect(const DirtyRect &rect) {
+  add_region(dirty_regions_, dirty_count_, dirty_full_, rect);
+}
+
+size_t S3Renderer::take_dirty_rects(DirtyRect *rects, size_t capacity) {
+  if (!rects || capacity == 0)
+    return 0;
+  if (dirty_full_) {
+    rects[0] = {0, 0, fw_, fh_};
+    dirty_full_ = false;
+    dirty_count_ = 0;
+    return 1;
+  }
+  if (capacity < dirty_count_)
+    return 0;
+  const size_t count = dirty_count_;
+  std::copy(dirty_regions_, dirty_regions_ + count, rects);
+  dirty_count_ = 0;
+  return count;
+}
+
 bool S3Renderer::init(const uint8_t *manifest_json_z, size_t manifest_z_size,
                       const uint8_t *layout_json_z, size_t layout_z_size,
                       std::unique_ptr<appdisplay::s3::Package> assets) {
@@ -129,6 +217,10 @@ void S3Renderer::load_page(const std::string &layout_page,
   font_cache_.clear();
   immediate_ops_.clear();
   dirty_ = false;
+  repaint_count_ = 0;
+  repaint_full_ = false;
+  dirty_count_ = 0;
+  dirty_full_ = false;
 
   // Reset all objects to invisible first, then show those that should be visible
   // after page-load rules.
@@ -152,6 +244,7 @@ void S3Renderer::load_page(const std::string &layout_page,
 
   bg_colour_ = 0;
   redraw_page();
+  queue_dirty_rect({0, 0, fw_, fh_});
   {
     size_t nonblack = 0;
     uint16_t first = 0;
@@ -179,42 +272,34 @@ bool S3Renderer::set_text(const std::string &page, const std::string &name, cons
     vit->second.txt = text;
     changed = true;
   }
-  if (changed)
-    dirty_ = true;
+  if (changed && vit != visible_objects_.end())
+    invalidate_rect(vit->second.x, vit->second.y, vit->second.w, vit->second.h);
   return changed;
 }
 
 void S3Renderer::refresh() {
   if (!dirty_)
     return;
-  redraw_page();
-  size_t nonblack = 0;
-  size_t bright = 0;
-  uint16_t maxpx = 0;
-  for (int i = 0; i < fw_ * fh_; ++i) {
-    const uint16_t p = framebuffer_[i];
-    if (p != 0) ++nonblack;
-    const int r = (p >> 11) & 31, g = (p >> 5) & 63, b = p & 31;
-    if (r + g + b > 60) ++bright;
-    if (p > maxpx) maxpx = p;
+
+  if (repaint_full_) {
+    repaint_full_ = false;
+    repaint_count_ = 0;
+    redraw_page();
+    queue_dirty_rect({0, 0, fw_, fh_});
+  } else {
+    const uint8_t count = repaint_count_;
+    DirtyRect regions[kMaxDirtyRects];
+    std::copy(repaint_regions_, repaint_regions_ + count, regions);
+    repaint_count_ = 0;
+    repaint_full_ = false;
+    for (uint8_t i = 0; i < count; ++i)
+      redraw_region(regions[i]);
+    dirty_ = false;
   }
-  auto obj_info = [this](const std::string &key) {
-    auto it = visible_objects_.find(key);
-    if (it == visible_objects_.end())
-      return std::string("missing");
-    const LayoutObject &o = it->second;
-    return "vis=" + std::to_string(o.visible) + " f=" + std::to_string(o.f) + " pic=" + std::to_string(o.pic) +
-           " txt='" + o.txt + "'";
-  };
-  ESP_LOGI("s3_display",
-           "refresh('%s'): nonblack=%zu bright=%zu max=%04x ops=%zu | clock[%s] date[%s] weather_pic[%s]",
-           current_page_.c_str(), nonblack, bright, maxpx, immediate_ops_.size(),
-           obj_info(current_page_ + "_clock").c_str(),
-           obj_info(current_page_ + "_date").c_str(),
-           obj_info(current_page_ + "_weather_pic").c_str());
 }
 
 void S3Renderer::redraw_page() {
+  clip_active_ = false;
   fb_fill_rect(0, 0, fw_, fh_, bg_colour_);
 
   const auto pl = page_layout_.find(current_page_);
@@ -239,6 +324,34 @@ void S3Renderer::redraw_page() {
   dirty_ = false;
 }
 
+void S3Renderer::redraw_region(const DirtyRect &rect) {
+  clip_rect_ = rect;
+  clip_active_ = true;
+  fb_fill_rect(rect.x, rect.y, rect.w, rect.h, bg_colour_);
+
+  const auto pl = page_layout_.find(current_page_);
+  if (pl != page_layout_.end()) {
+    if (pl->second.background && pl->second.pic >= 0)
+      draw_picture(resolve_picture_id(pl->second.pic), 0, 0, fw_, fh_);
+
+    const int32_t x2 = static_cast<int32_t>(rect.x) + rect.w;
+    const int32_t y2 = static_cast<int32_t>(rect.y) + rect.h;
+    for (const auto &key : pl->second.order) {
+      auto it = visible_objects_.find(key);
+      if (it == visible_objects_.end() || !it->second.visible)
+        continue;
+      const LayoutObject &obj = it->second;
+      if (obj.x < x2 && static_cast<int32_t>(obj.x) + obj.w > rect.x &&
+          obj.y < y2 && static_cast<int32_t>(obj.y) + obj.h > rect.y)
+        render_object(obj);
+    }
+  }
+
+  replay_immediate();
+  clip_active_ = false;
+  queue_dirty_rect(rect);
+}
+
 // ---------------------------------------------------------------------------
 // Object / state updates from the Nextion command stream
 // ---------------------------------------------------------------------------
@@ -248,6 +361,7 @@ void S3Renderer::update_object(const std::string &obj_name, const std::string &a
   if (it == visible_objects_.end())
     return;
   LayoutObject &obj = it->second;
+  const int16_t old_x = obj.x, old_y = obj.y, old_w = obj.w, old_h = obj.h;
   if (attr == "pco")
     obj.pco = clip_colour(value);
   else if (attr == "bco")
@@ -274,8 +388,8 @@ void S3Renderer::update_object(const std::string &obj_name, const std::string &a
     obj.yc = static_cast<int16_t>(value);
   else if (attr == "txt")
     obj.txt = std::to_string(value);
-  // The page is redrawn once per display-task turn (refresh()).
-  dirty_ = true;
+  invalidate_rect(old_x, old_y, old_w, old_h);
+  invalidate_rect(obj.x, obj.y, obj.w, obj.h);
 }
 
 void S3Renderer::update_object_attrs(const std::string &obj_name,
@@ -286,6 +400,7 @@ void S3Renderer::update_object_attrs(const std::string &obj_name,
   if (it == visible_objects_.end())
     return;
   LayoutObject &obj = it->second;
+  const int16_t old_x = obj.x, old_y = obj.y, old_w = obj.w, old_h = obj.h;
   if (pco >= 0) obj.pco = clip_colour(pco);
   if (bco >= 0) obj.bco = clip_colour(bco);
   if (pic >= 0) obj.pic = pic;
@@ -296,21 +411,27 @@ void S3Renderer::update_object_attrs(const std::string &obj_name,
   if (!txt.empty()) obj.txt = txt;
   if (wid >= 0) obj.wid = wid;
   if (hig >= 0) obj.hig = hig;
-  dirty_ = true;
+  invalidate_rect(old_x, old_y, old_w, old_h);
+  invalidate_rect(obj.x, obj.y, obj.w, obj.h);
 }
 
 void S3Renderer::set_visible(const std::string &obj_name, bool visible) {
   auto it = visible_objects_.find(obj_name);
   if (it == visible_objects_.end())
     return;
+  if (it->second.visible == visible)
+    return;
   it->second.visible = visible;
-  dirty_ = true;
+  invalidate_rect(it->second.x, it->second.y, it->second.w, it->second.h);
 }
 
 void S3Renderer::set_all_visible(bool visible) {
-  for (auto &[key, obj] : visible_objects_)
-    obj.visible = visible;
-  dirty_ = true;
+  for (auto &[key, obj] : visible_objects_) {
+    if (obj.visible != visible) {
+      obj.visible = visible;
+      invalidate_rect(obj.x, obj.y, obj.w, obj.h);
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -359,6 +480,7 @@ void S3Renderer::immediate_fill(int16_t x, int16_t y, int16_t w, int16_t h, uint
   op.x = x; op.y = y; op.w = w; op.h = h;
   op.colour = colour;
   apply_immediate(op);
+  invalidate_rect(x, y, w, h);
   if (immediate_ops_.size() >= kMaxImmediateOps)
     immediate_ops_.erase(immediate_ops_.begin(), immediate_ops_.begin() + kMaxImmediateOps / 2);
   immediate_ops_.push_back(op);
@@ -370,6 +492,8 @@ void S3Renderer::immediate_cir(int16_t x, int16_t y, int16_t r, uint16_t colour)
   op.x = x; op.y = y; op.r = r;
   op.colour = colour;
   apply_immediate(op);
+  invalidate_rect(static_cast<int32_t>(x) - r, static_cast<int32_t>(y) - r,
+                  static_cast<int32_t>(r) * 2 + 1, static_cast<int32_t>(r) * 2 + 1);
   if (immediate_ops_.size() >= kMaxImmediateOps)
     immediate_ops_.erase(immediate_ops_.begin(), immediate_ops_.begin() + kMaxImmediateOps / 2);
   immediate_ops_.push_back(op);
@@ -381,6 +505,8 @@ void S3Renderer::immediate_cirs(int16_t x, int16_t y, int16_t r, uint16_t colour
   op.x = x; op.y = y; op.r = r;
   op.colour = colour;
   apply_immediate(op);
+  invalidate_rect(static_cast<int32_t>(x) - r, static_cast<int32_t>(y) - r,
+                  static_cast<int32_t>(r) * 2 + 1, static_cast<int32_t>(r) * 2 + 1);
   if (immediate_ops_.size() >= kMaxImmediateOps)
     immediate_ops_.erase(immediate_ops_.begin(), immediate_ops_.begin() + kMaxImmediateOps / 2);
   immediate_ops_.push_back(op);
@@ -394,6 +520,7 @@ void S3Renderer::immediate_xpic(int16_t x, int16_t y, int16_t w, int16_t h,
   op.src_x = src_x; op.src_y = src_y;
   op.pic = pic_id;
   apply_immediate(op);
+  invalidate_rect(x, y, w, h);
   if (immediate_ops_.size() >= kMaxImmediateOps)
     immediate_ops_.erase(immediate_ops_.begin(), immediate_ops_.begin() + kMaxImmediateOps / 2);
   immediate_ops_.push_back(op);
@@ -405,6 +532,7 @@ void S3Renderer::immediate_picq(int16_t x, int16_t y, int16_t w, int16_t h, int 
   op.x = x; op.y = y; op.w = w; op.h = h;
   op.pic = pic_id;
   apply_immediate(op);
+  invalidate_rect(x, y, w, h);
   if (immediate_ops_.size() >= kMaxImmediateOps)
     immediate_ops_.erase(immediate_ops_.begin(), immediate_ops_.begin() + kMaxImmediateOps / 2);
   immediate_ops_.push_back(op);
@@ -421,6 +549,7 @@ void S3Renderer::immediate_xstr(int16_t x, int16_t y, int16_t w, int16_t h,
   op.xcen = xcen; op.ycen = ycen; op.sta = sta;
   op.text = text;
   apply_immediate(op);
+  invalidate_rect(x, y, w, h);
   if (immediate_ops_.size() >= kMaxImmediateOps)
     immediate_ops_.erase(immediate_ops_.begin(), immediate_ops_.begin() + kMaxImmediateOps / 2);
   immediate_ops_.push_back(op);
@@ -1083,12 +1212,16 @@ void S3Renderer::draw_picture(int pic_id, int16_t x, int16_t y, int16_t clip_w, 
   const int max_h = (clip_h > 0 && clip_h < ph) ? clip_h : ph;
   const bool has_alpha = pic.alpha && pic.a.size() >= static_cast<size_t>(pw) * ph;
 
-  for (int ry = 0; ry < max_h; ++ry) {
+  const int ry_start = clip_active_ ? std::max(0, static_cast<int>(clip_rect_.y) - y) : 0;
+  const int ry_end = clip_active_ ? std::min(max_h, static_cast<int>(clip_rect_.y) + clip_rect_.h - y) : max_h;
+  const int rx_start = clip_active_ ? std::max(0, static_cast<int>(clip_rect_.x) - x) : 0;
+  const int rx_end = clip_active_ ? std::min(max_w, static_cast<int>(clip_rect_.x) + clip_rect_.w - x) : max_w;
+  for (int ry = ry_start; ry < ry_end; ++ry) {
     const int sy = y + ry;
     if (sy < 0 || sy >= fh_)
       continue;
     const size_t src_row = static_cast<size_t>(ry) * pw;
-    for (int rx = 0; rx < max_w; ++rx) {
+    for (int rx = rx_start; rx < rx_end; ++rx) {
       const int sx = x + rx;
       if (sx < 0 || sx >= fw_)
         continue;
@@ -1119,13 +1252,17 @@ void S3Renderer::draw_picture_crop(int pic_id, int16_t dst_x, int16_t dst_y,
   const CachedPicture &pic = cache_it->second;
   const bool has_alpha = pic.alpha && pic.a.size() >= static_cast<size_t>(pw) * ph;
 
-  for (int ry = 0; ry < h; ++ry) {
+  const int ry_start = clip_active_ ? std::max(0, static_cast<int>(clip_rect_.y) - dst_y) : 0;
+  const int ry_end = clip_active_ ? std::min(static_cast<int>(h), static_cast<int>(clip_rect_.y) + clip_rect_.h - dst_y) : h;
+  const int rx_start = clip_active_ ? std::max(0, static_cast<int>(clip_rect_.x) - dst_x) : 0;
+  const int rx_end = clip_active_ ? std::min(static_cast<int>(w), static_cast<int>(clip_rect_.x) + clip_rect_.w - dst_x) : w;
+  for (int ry = ry_start; ry < ry_end; ++ry) {
     const int sy = src_y + ry;
     const int dy = dst_y + ry;
     if (sy < 0 || sy >= ph || dy < 0 || dy >= fh_)
       continue;
     const size_t src_row = static_cast<size_t>(sy) * pw;
-    for (int rx = 0; rx < w; ++rx) {
+    for (int rx = rx_start; rx < rx_end; ++rx) {
       const int sx = src_x + rx;
       const int dx = dst_x + rx;
       if (sx < 0 || sx >= pw || dx < 0 || dx >= fw_)
@@ -1236,12 +1373,21 @@ Font *S3Renderer::ensure_font(int id) {
 // ---------------------------------------------------------------------------
 
 void S3Renderer::fb_set_pixel(int16_t x, int16_t y, uint16_t colour) {
-  if (x >= 0 && x < fw_ && y >= 0 && y < fh_)
-    framebuffer_[y * fw_ + x] = colour;
+  if (x < 0 || x >= fw_ || y < 0 || y >= fh_)
+    return;
+  if (clip_active_ &&
+      (x < clip_rect_.x || y < clip_rect_.y ||
+       x >= clip_rect_.x + clip_rect_.w || y >= clip_rect_.y + clip_rect_.h))
+    return;
+  framebuffer_[y * fw_ + x] = colour;
 }
 
 void S3Renderer::fb_blend_pixel(int16_t x, int16_t y, uint16_t colour, uint8_t alpha) {
   if (x < 0 || x >= fw_ || y < 0 || y >= fh_)
+    return;
+  if (clip_active_ &&
+      (x < clip_rect_.x || y < clip_rect_.y ||
+       x >= clip_rect_.x + clip_rect_.w || y >= clip_rect_.y + clip_rect_.h))
     return;
   uint16_t &dst = framebuffer_[y * fw_ + x];
   dst = blend565(dst, colour, alpha);
@@ -1255,6 +1401,12 @@ void S3Renderer::fb_fill_rect(int16_t x, int16_t y, int16_t w, int16_t h, uint16
   int16_t y1 = std::max<int16_t>(0, y);
   int16_t x2 = std::min<int16_t>(fw_ - 1, x + w - 1);
   int16_t y2 = std::min<int16_t>(fh_ - 1, y + h - 1);
+  if (clip_active_) {
+    x1 = std::max<int16_t>(x1, clip_rect_.x);
+    y1 = std::max<int16_t>(y1, clip_rect_.y);
+    x2 = std::min<int16_t>(x2, clip_rect_.x + clip_rect_.w - 1);
+    y2 = std::min<int16_t>(y2, clip_rect_.y + clip_rect_.h - 1);
+  }
   if (x1 > x2 || y1 > y2)
     return;
   for (int16_t yy = y1; yy <= y2; ++yy) {

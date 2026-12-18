@@ -15,6 +15,10 @@ bool display_hardware_init();
 // Set the S3Renderer instance (called from DisplayS3.cpp begin())
 void display_set_renderer(S3Renderer *renderer);
 
+// Serialize renderer writes with panel framebuffer reads/copies.
+void display_framebuffer_lock();
+void display_framebuffer_unlock();
+
 // Get touch coordinates
 bool display_get_touch(int16_t *x, int16_t *y, bool *pressed);
 
