@@ -82,7 +82,8 @@ private const val ROUND = 10_000
 /**
  * The panel's own screen as the ESP32 draws its display: its configuration (PanelConfig, the same JSON as the
  * ESP32's) drawn in the display design -- the background, the swipe row (round, its first the start page, the page
- * dots), a page opened from a tile or a shortcut over it (the close cross back to the start page), home_after.
+ * dots), a page opened from a tile or a shortcut over it (the close cross back to what showed before, as the
+ * ESP32's history), home_after.
  * So far home and button pages; the other page types show their title and that they come later.
  */
 @Composable
@@ -143,9 +144,18 @@ private fun BoxScope.Pages(c: Ctx, config: JsonObject, display: JsonObject?) {
     val named = c.stateOf(startItem)?.takeIf { !it.undefined }?.state
     val startAt = row.indexOf(named).takeIf { it >= 0 } ?: 0
     val pager = rememberPagerState(initialPage = ROUND / 2 * row.size + startAt) { if (row.size > 1) ROUND * row.size else 1 }
-    // the pages opened over the row, the last on top: the close cross goes back one (to the start page from the first)
+    // the pages opened over the row, the last on top
     var stack by remember { mutableStateOf(listOf<String>()) }
     val opened = stack.lastOrNull()
+    /* Where the close cross goes back to, as the ESP32's history (Engine::open, Engine::back): each page opened by a
+       touch or by openHAB adds what showed before it -- the row's page and what was open over it; a swipe adds
+       nothing, the start page reached empties it; nothing in it: the start page. */
+    var history by remember { mutableStateOf(listOf<Back>()) }
+    LaunchedEffect(row) { history = emptyList() }
+    LaunchedEffect(row, startAt) {
+        snapshotFlow { stack.isEmpty() && Math.floorMod(pager.settledPage, row.size) == startAt }
+            .collect { if (it) history = emptyList() }
+    }
     var ask by remember { mutableStateOf<Ask?>(null) }
     // the last touch, not a state: set at each touch event, it would compose the whole row anew at each (a swipe's
     // frames 10 ms longer on the first generation); the wait for home_after looks at it as it ends
@@ -153,12 +163,14 @@ private fun BoxScope.Pages(c: Ctx, config: JsonObject, display: JsonObject?) {
     val homeAfter = (int(display, "home_after") ?: 60).coerceIn(0, 3600)
     fun toStart() {
         stack = emptyList()
+        history = emptyList()
         scope.launch { pager.scrollToPage(pager.currentPage - Math.floorMod(pager.currentPage, row.size) + startAt) }
     }
     /* Back to the start page after home_after: the row slides there the shorter way round (from further than a page
        or two Compose jumps near it first), a page opened over it fades as it does when closed. */
     fun slideToStart() {
         stack = emptyList()
+        history = emptyList()
         scope.launch {
             val ahead = Math.floorMod(startAt - Math.floorMod(pager.currentPage, row.size), row.size)
             val by = if (ahead <= row.size / 2) ahead else ahead - row.size
@@ -191,6 +203,8 @@ private fun BoxScope.Pages(c: Ctx, config: JsonObject, display: JsonObject?) {
         lastTouch[0] = System.currentTimeMillis()
         ScreenItems.touched()
         val inRow = row.indexOf(id)
+        val shown = stack.lastOrNull() ?: row[Math.floorMod(pager.currentPage, row.size)]
+        if (id != shown) history = history + Back(pager.currentPage, stack)
         if (inRow >= 0) { stack = emptyList(); scope.launch { pager.animateScrollToPage(pager.currentPage - Math.floorMod(pager.currentPage, row.size) + inRow) } }
         // a page opened already: back to it (the player a favourite was chosen for), else on top
         else if (id in stack) stack = stack.subList(0, stack.indexOf(id) + 1)
@@ -228,8 +242,21 @@ private fun BoxScope.Pages(c: Ctx, config: JsonObject, display: JsonObject?) {
     // the swipe row's next page or the one before (a relay button's "open": "next" / "previous")
     val step: (Int) -> Unit = { d -> stack = emptyList(); scope.launch { pager.animateScrollToPage(pager.currentPage + d) } }
     val relayPressed: (Int, Press) -> Unit = { i, p -> relayPress(c, i, p, open, step) }
-    val back: () -> Unit = { if (stack.size > 1) stack = stack.dropLast(1) else toStart() }
-    val openMade: (JsonObject) -> Unit = { p -> val id = str(p, "id"); madePages[id] = p; stack = stack + id; lastTouch[0] = System.currentTimeMillis() }
+    val back: () -> Unit = {
+        val b = history.lastOrNull()
+        if (b == null) toStart()
+        else {
+            history = history.dropLast(1)
+            stack = b.over
+            // the row's page it came from: slid to when it shows, else (under a page) set at once
+            if (b.page != pager.currentPage) scope.launch { if (b.over.isEmpty()) pager.animateScrollToPage(b.page) else pager.scrollToPage(b.page) }
+        }
+    }
+    val openMade: (JsonObject) -> Unit = { p ->
+        val id = str(p, "id"); madePages[id] = p
+        history = history + Back(pager.currentPage, stack)
+        stack = stack + id; lastTouch[0] = System.currentTimeMillis()
+    }
     Box(Modifier.fillMaxSize().pointerInput(Unit) {
         awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); lastTouch[0] = System.currentTimeMillis() } }
     }) {
@@ -250,7 +277,7 @@ private fun BoxScope.Pages(c: Ctx, config: JsonObject, display: JsonObject?) {
                     snapAnimationSpec = spring(stiffness = SNAP_STIFFNESS))) { p ->
                 val id = row[Math.floorMod(p, row.size)]
                 Page(c, id, start = Math.floorMod(p, row.size) == startAt, dots = if (row.size > 1) Math.floorMod(p, row.size) to row.size else null,
-                    open = open, act = act, relayPressed = relayPressed, close = ::toStart, openMade = openMade)
+                    open = open, act = act, relayPressed = relayPressed, close = back, openMade = openMade)
             }
         }
         // a page opened over the row
@@ -475,3 +502,6 @@ private const val SWIPE_DP = 170f
 
 /** How quickly a page let go settles (Pages): a spring's stiffness, between Compose's 400 and 1500. */
 private const val SNAP_STIFFNESS = 700f
+
+/** What showed before a page was opened (Pages' history): the row's page (the pager's) and the pages over it. */
+private data class Back(val page: Int, val over: List<String>)
