@@ -576,7 +576,7 @@ static void read_touch() {
         uint16_t raw_x = point_data[1] | (point_data[2] << 8);
         uint16_t raw_y = point_data[3] | (point_data[4] << 8);
 
-        ESP_LOGI(TAG, "TOUCH: raw_x=%u raw_y=%u (touch_count=%u)", raw_x, raw_y, touch_count);
+        ESP_LOGD(TAG, "TOUCH: raw_x=%u raw_y=%u (touch_count=%u)", raw_x, raw_y, touch_count);
 
         // GT911 raw: X=vertical (0=bottom), Y=horizontal (0=left)
         // Screen: X=horizontal (0=left), Y=vertical (0=top)
@@ -592,9 +592,9 @@ static void read_touch() {
         s_touch_x = rotated_x;
         s_touch_y = rotated_y;
 
-        ESP_LOGI(TAG, "TOUCH: transformed x=%d y=%d", s_touch_x, s_touch_y);
+        ESP_LOGD(TAG, "TOUCH: transformed x=%d y=%d", s_touch_x, s_touch_y);
     } else if (was_pressed) {
-        ESP_LOGI(TAG, "TOUCH: released");
+        ESP_LOGD(TAG, "TOUCH: released");
     }
 
     // Clear the buffer by writing 0 to point info register
@@ -627,34 +627,15 @@ static void display_task(void *arg) {
         cache_writeback_full();
     }
 
-    int frame_count = 0;
-    uint32_t last_log = 0;
-
     while (true) {
         // Wait for VSYNC notification (or timeout)
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(100));
 
         if (s_vsync_ready) {
             s_vsync_ready = false;
-
             if (s_panel_fb != nullptr && fb != nullptr && fb_w == kWidth && fb_h == kHeight) {
                 std::memcpy(s_panel_fb, fb, kFramebufferBytes);
                 cache_writeback_full();
-            }
-
-            frame_count++;
-            uint32_t now = esp_timer_get_time() / 1000;  // ms
-            if (now - last_log >= 5000) {  // Log every 5 seconds
-                size_t panel_nonblack = 0;
-                if (s_panel_fb) {
-                    for (size_t i = 0; i < static_cast<size_t>(kWidth) * kHeight; i += 16)
-                        if (s_panel_fb[i] != 0) ++panel_nonblack;
-                }
-                ESP_LOGI(TAG, "Display task: %d frames flushed to panel FB, panel_nonblack(sampled)=%zu px0=%04x pxmid=%04x",
-                         frame_count, panel_nonblack,
-                         s_panel_fb ? s_panel_fb[0] : 0,
-                         s_panel_fb ? s_panel_fb[240 * kWidth + 240] : 0);
-                last_log = now;
             }
         }
 
