@@ -111,14 +111,10 @@ static std::string base_component(const std::string &page, const std::string &fu
 static void send_touch_event(const std::string &page, const std::string &component,
                              const std::string &value) {
     if (!g_renderer) return;
-    int page_id = 0;
-    const auto &pages = g_renderer->manifest().pages;
-    const auto it = pages.find(page);
-    if (it != pages.end()) page_id = it->second.id;
 
     cJSON *json = cJSON_CreateObject();
     if (!json) return;
-    cJSON_AddStringToObject(json, "page", std::to_string(page_id).c_str());
+    cJSON_AddStringToObject(json, "page", page.c_str());
     cJSON_AddStringToObject(json, "component", component.c_str());
     cJSON_AddStringToObject(json, "value", value.c_str());
     char *encoded = cJSON_PrintUnformatted(json);
@@ -126,7 +122,7 @@ static void send_touch_event(const std::string &page, const std::string &compone
         nextion::Message msg{};
         msg.kind = nextion::Message::Kind::Event;
         msg.name = "nspanelevent";
-        msg.page = static_cast<uint8_t>(page_id);
+        msg.page = 0; // Page name is provided in JSON.
         msg.component = 0; // Component name is provided in JSON.
         msg.press = (value == "press");
         msg.text = encoded;
