@@ -245,6 +245,13 @@ object ScreenItems {
     }.getOrNull()
 
     /** Relay n (1, 2) switched; false where there is none. */
+    /**
+     * A relay button's state as a press asks for it (index 0, 1), shown at once until the relay or its item says so
+     * (or EXPECT_MS have passed without: what it is shows again); null: none asked for.
+     */
+    val expected = List(2) { mutableStateOf<Boolean?>(null) }
+    const val EXPECT_MS = 3000L
+
     fun relay(n: Int, on: Boolean): Boolean = relaySwitch?.let { it.set(n, on) == null } ?: false
 
     /** Every "item" the configuration names, anywhere in it (as the ESP32's panel_config items()). */

@@ -29,6 +29,7 @@ class Relays(private val scope: CoroutineScope, private val bus: EwelinkBus) {
         private const val TAG = "OHpanel.Relays"
         private const val DIR = RelayFiles.DIR
         private const val CHECK_MS = 5000L
+        private const val EWELINK_CHECK_MS = 30_000L
         private const val EWELINK = "com.eWeLinkControlPanel"
         private val LINE = Regex("""^\[\s*([\d.]+)\].*relay(\d)_value = (\d)""")
     }
@@ -77,6 +78,13 @@ class Relays(private val scope: CoroutineScope, private val bus: EwelinkBus) {
                 delay(5000)   // ended (it should not): again
             }
         }
+        // whether the eWeLink app runs, for a press to know at once which way it switches
+        scope.launch(Dispatchers.IO) {
+            while (true) {
+                runCatching { checkEwelink() }
+                delay(EWELINK_CHECK_MS)
+            }
+        }
         // and the files now and then
         scope.launch(Dispatchers.IO) {
             while (true) {
@@ -109,14 +117,21 @@ class Relays(private val scope: CoroutineScope, private val bus: EwelinkBus) {
     /** Switches relay `n` (1, 2); null when done, else why not. */
     fun set(n: Int, on: Boolean): String? {
         if (n !in 1..count) return "no relay $n"
-        val problem = if (ewelinkRunning()) bus.switch(n, on) else {
+        // through the eWeLink app while it runs (known ahead: a root shell asked at each press took 0.1 s of it); not
+        // answering, it is taken as gone: written directly
+        var problem = if (ewelinkRunning) bus.switch(n, on) else null
+        if (!ewelinkRunning || problem == "the eWeLink app did not answer") {
+            if (ewelinkRunning) ewelinkRunning = false
             Log.i(TAG, "the eWeLink app is not running: relay $n written directly")
             val r = Root.run("echo ${if (on) 1 else 0} > $DIR/relay$n")
-            if (r.ok) null else "switching failed: ${r.output.take(200)}"
+            problem = if (r.ok) null else "switching failed: ${r.output.take(200)}"
         }
         update(read())
         return problem
     }
 
-    private fun ewelinkRunning(): Boolean = Root.run("pidof $EWELINK").ok
+    /** Whether the eWeLink app runs, looked at every EWELINK_CHECK_MS (start). */
+    @Volatile private var ewelinkRunning = true
+
+    private fun checkEwelink() { ewelinkRunning = Root.run("pidof $EWELINK").ok }
 }

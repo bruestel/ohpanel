@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -322,7 +324,15 @@ private fun BoxScope.Relays(c: Ctx, h: JsonObject?, relays: List<Boolean>, press
         val r = slot(h, "relays", i) ?: if (style == "label") continue else JsonObject(emptyMap())
         if (flag(r, "hidden")) continue
         val own = obj(r, "relay") != null || (r["relay"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "false"
-        val on = if (has(r, "item") && own) c.on(r) else relays.getOrElse(i) { false }
+        val actual = if (has(r, "item") && own) c.on(r) else relays.getOrElse(i) { false }
+        // what a press asked for, at once: until the relay or its item says so, or for EXPECT_MS at most
+        val expect = ScreenItems.expected[i]
+        LaunchedEffect(expect.value, actual) {
+            val e = expect.value ?: return@LaunchedEffect
+            if (e != actual) delay(ScreenItems.EXPECT_MS)
+            expect.value = null
+        }
+        val on = expect.value ?: actual
         // its label: from an item's state where it has one (ESP32 0.28.0 "text"), else its own
         val fixed = str(r, "label").ifEmpty { if (style == "label") "" else "${i + 1}" }
         val textRef = obj(r, "text")

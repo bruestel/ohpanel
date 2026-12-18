@@ -340,7 +340,10 @@ private fun press(c: Ctx, i: Int, r: JsonObject, open: (String) -> Unit, step: (
     val item = str(r, "item")
     val own = relay is JsonObject || (relay as? JsonPrimitive)?.content == "false"
     if (own) {   // the relay alone (an item of its own, or left alone): the button acts on its item only
-        if (item.isNotEmpty()) ScreenItems.command(item, c.toggleCommand(r))
+        if (item.isNotEmpty()) {
+            ScreenItems.expected.getOrNull(i)?.value = !c.on(r)
+            ScreenItems.command(item, c.toggleCommand(r))
+        }
         return
     }
     switchRelay(c, i, r)
@@ -349,6 +352,7 @@ private fun press(c: Ctx, i: Int, r: JsonObject, open: (String) -> Unit, step: (
 /** The relay switched at once; its item told where it is the relay's ([tellItem]). */
 private fun switchRelay(c: Ctx, i: Int, r: JsonObject, tellItem: Boolean = true) {
     val to = !(ScreenItems.relays.value.getOrElse(i) { false })
+    ScreenItems.expected.getOrNull(i)?.value = to
     Thread { ScreenItems.relay(i + 1, to) }.start()
     if (tellItem) str(r, "item").takeIf { it.isNotEmpty() }?.let { ScreenItems.command(it, if (to) "ON" else "OFF") }
 }
