@@ -14,7 +14,8 @@ import net.bruestel.ohpanel.relay.Relays
 
 /**
  * What the panel's own screen shows of openHAB: the states of the items its configuration names (subscribed as
- * "screen"), kept as Compose state -- a change draws only what shows that item -- and the commands its touches send.
+ * "screen"), kept as Compose state, a state of its own each (ItemStates) -- a change draws only what shows that
+ * item -- and the commands its touches send.
  * The service starts it with its openHAB connection and the relays.
  */
 object ScreenItems {
@@ -22,7 +23,7 @@ object ScreenItems {
     private val main = Handler(Looper.getMainLooper())
 
     /** item -> its state, as openHAB last said */
-    val states = mutableStateMapOf<String, ItemState>()
+    val states = ItemStates()
     /** the relays (Gen2): on or not, 1 and 2; empty on a panel without */
     val relays = mutableStateOf<List<Boolean>>(emptyList())
 
@@ -88,7 +89,7 @@ object ScreenItems {
         c.want(OWNER, items)
         val now = c.states()
         main.post {
-            states.keys.retainAll(items)
+            states.retainAll(items)
             for (i in items) now[i]?.let { states[i] = it }
         }
     }
@@ -263,4 +264,18 @@ object ScreenItems {
         (config["display"] as? JsonObject)?.let { d -> for (k in listOf("open_page", "current_page", "notifications", "start_page")) walk(d[k]) }
         return out
     }
+}
+
+/**
+ * The items' states, each a Compose state of its own: what reads one is composed anew when that one changes. A
+ * state map (mutableStateMapOf) is followed as a whole -- any item's change composed anew all that read any (the
+ * three pages kept composed, 10 ms a frame on the first generation while a swipe met a change). Main thread only.
+ */
+class ItemStates {
+    private val each = HashMap<String, androidx.compose.runtime.MutableState<ItemState?>>()
+    private fun of(item: String) = each.getOrPut(item) { androidx.compose.runtime.mutableStateOf(null) }
+    operator fun get(item: String): ItemState? = of(item).value
+    operator fun set(item: String, state: ItemState) { of(item).value = state }
+    /** those not among [items] forgotten (their readers see none) */
+    fun retainAll(items: Set<String>) { for ((k, v) in each) if (k !in items) v.value = null }
 }

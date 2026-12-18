@@ -51,6 +51,8 @@ class Geo(val w: Int, val h: Int, val density: Float, val fontScale: Float) {
 
 val LocalGeo = staticCompositionLocalOf { Geo(480, 480, 1f, 1f) }
 val LocalDesign = staticCompositionLocalOf<Design?> { null }
+/** Whether the swipe row moves (a swipe, its page settling): what moves by itself waits meanwhile. */
+val LocalSwiping = staticCompositionLocalOf<androidx.compose.runtime.State<Boolean>> { androidx.compose.runtime.mutableStateOf(false) }
 
 /** The ESP32's text fonts (fonts.py FONTS): font k's em in design px. */
 object Fonts {
@@ -182,6 +184,8 @@ fun BoxScope.WeatherIcon(c: Ctx, name: String, left: Float, top: Float, w: Float
     // its own frames, a few a second (WEATHER_FPS): Lottie's animation drew one at every one of the screen's 60, the
     // home page drawn anew all the time -- a CPU core busy on the Gen2, every swipe slowed on the first generation
     var progress by remember(comp) { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    // still while the row moves: each of its frames would draw a page of its own besides (read here, not composed)
+    val swiping = LocalSwiping.current
     LaunchedEffect(comp, speed) {
         val c = comp ?: return@LaunchedEffect
         if (!moving) return@LaunchedEffect
@@ -189,6 +193,7 @@ fun BoxScope.WeatherIcon(c: Ctx, name: String, left: Float, top: Float, w: Float
         val share = step / (c.duration / speed)       // of the whole animation per frame
         while (true) {
             kotlinx.coroutines.delay(step)
+            if (swiping.value) continue
             progress = (progress + share) % 1f
         }
     }

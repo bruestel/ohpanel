@@ -25,7 +25,7 @@ class Ctx(
     val formats: Formats,
     /** the time, read where it is shown: only those parts drawn anew as it ticks, not every page each second */
     private val clock: androidx.compose.runtime.State<ZonedDateTime>,
-    private val states: Map<String, ItemState>,
+    private val states: ItemStates,
     private val info: Map<String, ScreenItems.Info> = emptyMap(),
 ) {
     val now: ZonedDateTime get() = clock.value

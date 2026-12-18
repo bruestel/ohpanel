@@ -24,6 +24,15 @@ object Installer {
     fun current(context: Context): String? =
         runCatching { context.packageManager.getInstallerPackageName(context.packageName) }.getOrNull()
 
+    /**
+     * Whether this start installs OHpanel anew (Android 8.1, no installer recorded): Android compiles it anew after
+     * that, so it is not compiled before (SelfCompile) -- the install waited for that (4.5 min) and undid it.
+     */
+    fun reinstalls(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.R && current(context) == null
+
+    private val issued = java.util.concurrent.atomic.AtomicBoolean(false)
+
     fun ensure(context: Context) {
         if (current(context) != null) return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return reinstall(context)
@@ -36,6 +45,10 @@ object Installer {
     private fun reinstall(context: Context) {
         val apk = context.applicationInfo.sourceDir
         val staged = "/data/local/tmp/ohpanel-self.apk"
+        // once: asked again by this start, or by the next while the install still runs (its APK staged till its end),
+        // it would install once more
+        if (!issued.compareAndSet(false, true)) return
+        if (Root.run("test -e $staged").code == 0) { Log.i(TAG, "no installer recorded: installing anew already"); return }
         Log.i(TAG, "no installer recorded: installing anew with $PACKAGE_INSTALLER")
         Root.run("cp ${Root.quote(apk)} $staged && chmod 644 $staged && " +
             "(nohup sh -c 'pm install -r -i $PACKAGE_INSTALLER $staged; rm -f $staged' >/dev/null 2>&1 &)")

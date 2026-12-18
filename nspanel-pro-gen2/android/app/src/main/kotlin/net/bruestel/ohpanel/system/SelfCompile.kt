@@ -62,6 +62,9 @@ object SelfCompile {
         return Regex("""status=([a-z-]+)""").find(block)?.groupValues?.get(1).orEmpty()
     }
 
+    /** Not compiled in this process (it is installed anew, Installer): what waits for it may start. */
+    fun skip() { checkedNow.value = true }
+
     fun ensure(context: Context) {
         val pkg = context.packageName
         val now = runCatching {

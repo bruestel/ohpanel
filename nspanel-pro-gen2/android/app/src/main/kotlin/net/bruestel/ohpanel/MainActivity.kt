@@ -192,7 +192,11 @@ private fun Home() {
     val showStatus by VoiceAssistant.showStatus.collectAsState()
     val language by PanelConfig.language.collectAsState()
     val t = VoiceTexts.of(language)
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    // the window's own background (the splash: black, the logo) no longer drawn under the screen, nor black here:
+    // the screen fills it itself (PanelScreen), a fill of the whole screen fewer each
+    val activity = LocalContext.current as? android.app.Activity
+    LaunchedEffect(Unit) { activity?.window?.setBackgroundDrawable(null) }
+    Box(Modifier.fillMaxSize()) {
         // the panel's configuration drawn as the ESP32 draws its display
         net.bruestel.ohpanel.screen.PanelScreen()
         if (!enabled) return@Box

@@ -2,6 +2,7 @@ package net.bruestel.ohpanel.screen
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -22,18 +23,23 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -88,9 +94,14 @@ fun PanelScreen(modifier: Modifier = Modifier) {
     }
     val d = design ?: return Box(modifier.fillMaxSize().background(Color.Black))
     val config by PanelConfig.current.collectAsState()
-    // the time as a state of its own, handed on (Ctx.now): read only where it is shown
-    val now = produceState(ZonedDateTime.now()) {
-        while (true) { value = ZonedDateTime.now(); delay(1000L - System.currentTimeMillis() % 1000) }
+    // the time as a state of its own, handed on (Ctx.now): read only where it is shown. To the minute (nothing shows
+    // seconds): the same value all the minute, what shows it is composed anew once a minute, not each second; looked
+    // at each second still, a new time set or zone shows at once
+    val now = produceState(ZonedDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MINUTES)) {
+        while (true) {
+            value = ZonedDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
+            delay(1000L - System.currentTimeMillis() % 1000)
+        }
     }
     val display = obj(config, "display")
     val background = str(display, "background", d.defaultBackground).let { if (it in d.themes) it else d.defaultBackground }
@@ -100,12 +111,15 @@ fun PanelScreen(modifier: Modifier = Modifier) {
         Formats(lang, str(display, "date_format", lang.date), str(display, "time_format", "%H:%M"))
     }
     val (density, fontScale) = LocalDensity.current.let { it.density to it.fontScale }
-    BoxWithConstraints(modifier.fillMaxSize().background(Color.Black)) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
         val w = constraints.maxWidth; val h = constraints.maxHeight
         val geo = remember(w, h, density, fontScale) { Geo(w, h, density, fontScale) }
         val bg = remember(background, w, h) { d.background(background, w, h) }
         WithGeo(geo, d) {
+            // the picture alone fills the screen, nothing black under it: each fill of the whole screen costs a frame
+            // as much as all a page draws (the first generation's 1334 x 750 above all)
             if (bg != null) Image(bg, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else Box(Modifier.fillMaxSize().background(Color.Black))
             // the same as long as the configuration and the look stay: a page is drawn anew only for what it reads
             val c = remember(config, d, theme, formats) { Ctx(config, d, theme, formats, now, ScreenItems.states, ScreenItems.info) }
             Pages(c, config, display)
@@ -133,11 +147,23 @@ private fun BoxScope.Pages(c: Ctx, config: JsonObject, display: JsonObject?) {
     var stack by remember { mutableStateOf(listOf<String>()) }
     val opened = stack.lastOrNull()
     var ask by remember { mutableStateOf<Ask?>(null) }
-    var lastTouch by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    // the last touch, not a state: set at each touch event, it would compose the whole row anew at each (a swipe's
+    // frames 10 ms longer on the first generation); the wait for home_after looks at it as it ends
+    val lastTouch = remember { longArrayOf(System.currentTimeMillis()) }
     val homeAfter = (int(display, "home_after") ?: 60).coerceIn(0, 3600)
     fun toStart() {
         stack = emptyList()
         scope.launch { pager.scrollToPage(pager.currentPage - Math.floorMod(pager.currentPage, row.size) + startAt) }
+    }
+    /* Back to the start page after home_after: the row slides there the shorter way round (from further than a page
+       or two Compose jumps near it first), a page opened over it fades as it does when closed. */
+    fun slideToStart() {
+        stack = emptyList()
+        scope.launch {
+            val ahead = Math.floorMod(startAt - Math.floorMod(pager.currentPage, row.size), row.size)
+            val by = if (ahead <= row.size / 2) ahead else ahead - row.size
+            if (by != 0) pager.animateScrollToPage(pager.currentPage + by, animationSpec = tween(450, easing = FastOutSlowInEasing))
+        }
     }
     // the start page changed while the panel shows the one before: the new one at once
     var startBefore by remember { mutableStateOf(startAt) }
@@ -146,15 +172,23 @@ private fun BoxScope.Pages(c: Ctx, config: JsonObject, display: JsonObject?) {
         startBefore = startAt
     }
     // back to the start page after home_after without a touch
-    LaunchedEffect(lastTouch, homeAfter, row, startAt) {
+    val cNow by rememberUpdatedState(c)
+    LaunchedEffect(homeAfter, row, startAt) {
         if (homeAfter == 0) return@LaunchedEffect
-        delay(homeAfter * 1000L)
-        // a keypad with "stay" stays (the alarm waiting for its code)
-        val shownId = stack.lastOrNull() ?: row[Math.floorMod(pager.currentPage, row.size)]
-        c.page(shownId)?.let { p -> if (str(p, "type") == "keypad" && Format.flag(p, "stay")) return@LaunchedEffect }
-        if (stack.isNotEmpty() || Math.floorMod(pager.currentPage, row.size) != startAt) toStart()
+        while (true) {
+            // until home_after has passed since the last touch (a touch meanwhile: on from there)
+            val left = lastTouch[0] + homeAfter * 1000L - System.currentTimeMillis()
+            if (left > 0) { delay(left); continue }
+            lastTouch[0] = System.currentTimeMillis()
+            // a keypad with "stay" stays (the alarm waiting for its code)
+            val shownId = stack.lastOrNull() ?: row[Math.floorMod(pager.currentPage, row.size)]
+            if (cNow.page(shownId)?.let { p -> str(p, "type") == "keypad" && Format.flag(p, "stay") } == true) continue
+            if (stack.isNotEmpty() || Math.floorMod(pager.currentPage, row.size) != startAt) slideToStart()
+        }
     }
     val open: (String) -> Unit = { id ->
+        // a page opened (by a touch or by openHAB): home_after counts from here
+        lastTouch[0] = System.currentTimeMillis()
         ScreenItems.touched()
         val inRow = row.indexOf(id)
         if (inRow >= 0) { stack = emptyList(); scope.launch { pager.animateScrollToPage(pager.currentPage - Math.floorMod(pager.currentPage, row.size) + inRow) } }
@@ -185,22 +219,39 @@ private fun BoxScope.Pages(c: Ctx, config: JsonObject, display: JsonObject?) {
         }
     }
     val currentItem = str(obj(display, "current_page"), "item")
-    val shownNow = stack.lastOrNull() ?: row[Math.floorMod(pager.settledPage, row.size)]
-    LaunchedEffect(shownNow, currentItem) { if (currentItem.isNotEmpty()) ScreenItems.command(currentItem, shownNow) }
+    // followed here, not read as the row is composed: that would compose all its pages anew as each swipe ends
+    LaunchedEffect(currentItem, row) {
+        if (currentItem.isEmpty()) return@LaunchedEffect
+        snapshotFlow { stack.lastOrNull() ?: row[Math.floorMod(pager.settledPage, row.size)] }
+            .collect { ScreenItems.command(currentItem, it) }
+    }
     // the swipe row's next page or the one before (a relay button's "open": "next" / "previous")
     val step: (Int) -> Unit = { d -> stack = emptyList(); scope.launch { pager.animateScrollToPage(pager.currentPage + d) } }
     val relayPressed: (Int, Press) -> Unit = { i, p -> relayPress(c, i, p, open, step) }
     val back: () -> Unit = { if (stack.size > 1) stack = stack.dropLast(1) else toStart() }
-    val openMade: (JsonObject) -> Unit = { p -> val id = str(p, "id"); madePages[id] = p; stack = stack + id }
+    val openMade: (JsonObject) -> Unit = { p -> val id = str(p, "id"); madePages[id] = p; stack = stack + id; lastTouch[0] = System.currentTimeMillis() }
     Box(Modifier.fillMaxSize().pointerInput(Unit) {
-        awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); lastTouch = System.currentTimeMillis() } }
+        awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); lastTouch[0] = System.currentTimeMillis() } }
     }) {
-        // the neighbours kept composed: without them (composed ahead in idle time instead) a swipe's frames took
-        // twice as long to compose, on both generations
-        HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { p ->
-            val id = row[Math.floorMod(p, row.size)]
-            Page(c, id, start = Math.floorMod(p, row.size) == startAt, dots = if (row.size > 1) Math.floorMod(p, row.size) to row.size else null,
-                open = open, act = act, relayPressed = relayPressed, close = ::toStart, openMade = openMade)
+        // whether the row moves, for what moves by itself to wait meanwhile (the weather icon); the wake word's models
+        // paused meanwhile too made no difference (measured on both panels)
+        val swiping = remember { derivedStateOf { pager.isScrollInProgress } }
+        /* How far a slow swipe goes before the next page comes (let go before: back): SWIPE_DP, the same way on
+           each panel (a dp is about as long on both: 889 dp across the first generation's 5.2", 480 across the
+           Gen2's 2.7") -- half the page, Compose's default, was 2.6" on the first generation. A quick flick turns
+           the page whatever its length. */
+        val threshold = (SWIPE_DP / g.dpOf(g.w.toFloat()).value).coerceIn(0.1f, 0.5f)
+        CompositionLocalProvider(LocalSwiping provides swiping) {
+            // the neighbours kept composed: without them (composed ahead in idle time instead) a swipe's frames took
+            // twice as long to compose, on both generations. The page let go settles a little faster than Compose's
+            // default (StiffnessMediumLow, 400): SNAP_STIFFNESS (StiffnessMedium, 1500, was too quick to the eye)
+            HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1,
+                flingBehavior = PagerDefaults.flingBehavior(pager, snapPositionalThreshold = threshold,
+                    snapAnimationSpec = spring(stiffness = SNAP_STIFFNESS))) { p ->
+                val id = row[Math.floorMod(p, row.size)]
+                Page(c, id, start = Math.floorMod(p, row.size) == startAt, dots = if (row.size > 1) Math.floorMod(p, row.size) to row.size else null,
+                    open = open, act = act, relayPressed = relayPressed, close = ::toStart, openMade = openMade)
+            }
         }
         // a page opened over the row
         AnimatedVisibility(opened != null, enter = fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.97f),
@@ -418,3 +469,9 @@ private fun BoxScope.Notification(c: Ctx, display: JsonObject?) {
         }
     }
 }
+
+/** A slow swipe's way to the next page, in dp (Pages): about 1", 2.5 cm. */
+private const val SWIPE_DP = 170f
+
+/** How quickly a page let go settles (Pages): a spring's stiffness, between Compose's 400 and 1500. */
+private const val SNAP_STIFFNESS = 700f

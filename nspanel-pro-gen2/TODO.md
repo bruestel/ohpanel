@@ -8,12 +8,16 @@
 - **Swiping between pages smoother, the first generation above all.** Done so far, measured per swipe frame
   (median, `dumpsys gfxinfo net.bruestel.ohpanel framestats`): OHpanel compiles itself fully ("speed", SelfCompile; as
   installed half of it ran interpreted): Gen2 17 -> 13 ms, Gen1 27 -> 18 ms, composing Gen1 7.6 -> 2.5 ms. The weather
-  icon at 15 frames a second instead of 60. Tried without effect: the clock's tick read only where shown (kept: less
-  work at rest). Tried and worse: the pager's neighbours not kept composed (prefetch instead), composing twice as long.
-  Left: issuing the draw commands takes 4 to 5 ms a frame on both (RenderThread), and now and then a frame composes
-  10 to 12 ms. Next to try:
-  1. Fewer draw operations: what a page draws as many small texts and icons (TextAt, IconAt) measured and drawn in
-     one Canvas per block, the static parts of a page kept in a layer (graphicsLayer) while it moves.
-  2. If still needed: the page and its neighbour held as pictures while a swipe lasts, only these two moved (as
-     launchers do); the content may not change meanwhile.
-  A renderer of its own (Canvas, as the ESP32's engine), OpenGL or a WebView: not worth it.
+  icon at 15 frames a second instead of 60, still while the row moves. The screen filled once, not four times (window
+  background, two black boxes, the picture). The items' states each a state of its own (a state map recomposed all
+  three pages kept composed at any item's change), the clock to the minute, touches and the page shown not read in
+  composition: the row is no longer composed anew during a swipe. The page settles faster (StiffnessMedium).
+  Measured each swipe on its own (8 swipes, the settling after the finger is off): missed frames Gen2 10-13 % -> 7-8 %,
+  Gen1 13-20 % -> 8-16 %; the runs scatter by +-20 %, `input swipe` sends its moves unevenly (the drag's frames are no
+  measure). Tried and worse: each page an offscreen layer (compositingStrategy Offscreen; the launcher's "page as a
+  picture" the same in effect): drawing Gen2 4.5 -> 19 ms, Gen1 6.5 -> 9 ms. Earlier: the pager's neighbours not kept
+  composed. What costs (Gen1, switched off for a measurement): the texts, a frame 19.3 -> 15.8 ms without them; the
+  background nothing any more. Next to try:
+  1. Texts cheaper: fewer text nodes (a block's texts in one Canvas, measured once), the clock's large digits.
+  Tried without effect: the wake word's models paused while the row moves (they take about a tenth of a core; at
+  rest the render thread a fifth, the main thread a seventh: the weather icon's frames).

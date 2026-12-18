@@ -64,7 +64,11 @@ class WebService : Service() {
             // step and waits for it, openHAB's stream and the wake word wait too (SelfCompile)
             Thread {
                 runCatching { SelfCompile.relaunch(applicationContext) }.onFailure { Log.w(TAG, "relaunch", it) }
-                runCatching { SelfCompile.ensure(applicationContext) }.onFailure { Log.w(TAG, "compile", it) }
+                // installed anew first where that is due (Installer): Android would compile it anew after it
+                if (runCatching { Installer.reinstalls(applicationContext) }.getOrDefault(false)) {
+                    SelfCompile.skip()
+                    runCatching { Installer.ensure(applicationContext) }.onFailure { Log.w(TAG, "installer", it) }
+                } else runCatching { SelfCompile.ensure(applicationContext) }.onFailure { Log.w(TAG, "compile", it) }
             }.apply { name = "self-compile" }.start()
             // the voice assistant as set: the wake word listened for from here, without the activity
             net.bruestel.ohpanel.voice.VoiceAssistant.load(applicationContext)
