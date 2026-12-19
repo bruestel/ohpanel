@@ -263,7 +263,7 @@ object Preview {
                 val at = row.indexOf(id)
                 CompositionLocalProvider(LocalParts provides parts, LocalPreviewSheet provides sheet, LocalPreviewEdit provides edit,
                                          LocalAnims provides anims, LocalPreviewTick provides anims?.let { tick },
-                                         LocalPreviewRelays provides ask.relays) {
+                                         LocalPreviewRelays provides ask.relays, LocalSwipeRow provides row) {
                     Page(c, id, start = at == 0, dots = if (row.size > 1 && at >= 0) at to row.size else null,
                         open = {}, act = { _, _ -> }, relayPressed = { _, _ -> }, close = {}, openMade = {})
                     StickyButtons(c) { _, _ -> }

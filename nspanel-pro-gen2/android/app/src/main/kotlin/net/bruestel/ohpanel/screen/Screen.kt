@@ -273,7 +273,7 @@ private fun BoxScope.Pages(c: Ctx, config: JsonObject, display: JsonObject?) {
            Gen2's 2.7") -- half the page, Compose's default, was 2.6" on the first generation. A quick flick turns
            the page whatever its length. */
         val threshold = (SWIPE_DP / g.dpOf(g.w.toFloat()).value).coerceIn(0.1f, 0.5f)
-        CompositionLocalProvider(LocalSwiping provides swiping) {
+        CompositionLocalProvider(LocalSwiping provides swiping, LocalSwipeRow provides row, LocalRowDotsOver provides true) {
             // the neighbours kept composed: without them (composed ahead in idle time instead) a swipe's frames took
             // twice as long to compose, on both generations. The page let go settles a little faster than Compose's
             // default (StiffnessMediumLow, 400): SNAP_STIFFNESS (StiffnessMedium, 1500, was too quick to the eye)
@@ -281,10 +281,14 @@ private fun BoxScope.Pages(c: Ctx, config: JsonObject, display: JsonObject?) {
                 flingBehavior = PagerDefaults.flingBehavior(pager, snapPositionalThreshold = threshold,
                     snapAnimationSpec = spring(stiffness = SNAP_STIFFNESS))) { p ->
                 val id = row[Math.floorMod(p, row.size)]
+                CompositionLocalProvider(LocalRowPageCurrent provides (p == pager.currentPage)) {
                 Page(c, id, start = Math.floorMod(p, row.size) == startAt, dots = if (row.size > 1) Math.floorMod(p, row.size) to row.size else null,
                     open = open, act = act, relayPressed = relayPressed, close = back, openMade = openMade)
+                }
             }
         }
+        // the row's dots, standing while its pages move (not on home; gone while a page is open over the row)
+        RowDotsOver(c, row, pager, shown = opened == null)
         // a page opened over the row
         AnimatedVisibility(opened != null, enter = fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.97f),
             exit = fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.97f)) {
@@ -453,6 +457,13 @@ private fun PageBody(c: Ctx, id: String, start: Boolean, dots: Pair<Int, Int>?, 
         // a page may name itself otherwise (a feed's own title), and have sheets of its own (their dots then)
         var title by remember(id) { mutableStateOf(str(page, "title")) }
         var sheets by remember(id) { mutableStateOf<Pair<Int, Int>?>(null) }
+        // its sheets' pager, told by the page (TellPager): the dots follow the finger; the row's dots find it by id
+        val sheetPager = remember(id) { mutableStateOf<androidx.compose.foundation.pager.PagerState?>(null) }
+        if (dots != null && LocalRowDotsOver.current && LocalRowPageCurrent.current) androidx.compose.runtime.DisposableEffect(id, sheetPager) {
+            SHEET_PAGER_OF[id] = sheetPager
+            onDispose { if (SHEET_PAGER_OF[id] === sheetPager) SHEET_PAGER_OF.remove(id) }
+        }
+        CompositionLocalProvider(LocalSheetPager provides sheetPager) {
         when (str(page, "type")) {
             "buttons" -> ButtonsPage(c, page, act) { sheets = it }
             "entities" -> EntitiesPage(c, page, { title = it }) { sheets = it }
@@ -471,17 +482,109 @@ private fun PageBody(c: Ctx, id: String, start: Boolean, dots: Pair<Int, Int>?, 
             else -> TextMid("“${str(page, "type")}” pages come later on the NSPanel Pro", g.w / 2f, g.h / 2f, Fonts.TEXT[1],
                 c.theme.dim.color(), Align.CENTER, maxWidth = g.w - g.px(40f))
         }
+        }
         TextAt(title, g.px(12f), g.px(24f), Fonts.TEXT[3], c.theme.text.color(), maxWidth = g.w - g.px(70f))
         Part("title", g.px(8f), g.px(4f), g.w - g.px(66f), g.px(30f))
         val s = sheets
-        if (s != null) SheetDots(s.first, s.second) else if (dots != null) Dots(c, dots.first, dots.second)
+        // in the swipe row: the row's dots, a page's sheets among them (Engine::draw_dots); opened over it: its sheets
+        if (dots != null) { if (LocalRowDotsOver.current) TellSheets(id, s, LocalRowPageCurrent.current) else RowDots(id, s, dots) }
+        else if (s != null) SheetDots(s.first, s.second, sheetPager.value)
         if (!start) CloseCross(c, close)
+    }
+}
+
+/**
+ * The swipe row's dots under a page in it, as the ESP32 draws them (Engine::draw_dots): a dot for every sheet of the
+ * row's pages, as one row of screens, the one shown larger -- more than fit across: a dot a page. [sheets]: the
+ * page's own (the one shown, how many), null for one.
+ */
+@Composable
+private fun BoxScope.RowDots(id: String, sheets: Pair<Int, Int>?, dots: Pair<Int, Int>) {
+    val g = LocalGeo.current
+    val row = LocalSwipeRow.current
+    val n = sheets?.second ?: 1
+    // (only read here: the preview's counts, a draft's, an edit mode's sheet more, are not the panel's own)
+    val count = { k: String -> if (k == id) n else SHEETS_OF[k] ?: 1 }
+    val total = row.sumOf(count)
+    val fit = ((g.w - g.px(40f)) / g.px(24f)).toInt()
+    if (row.isEmpty() || total > fit || dots.first !in row.indices) return Dots(dots.first, dots.second)
+    val at = row.take(dots.first).sumOf(count) + (sheets?.first ?: 0)
+    Dots(at, total)
+}
+
+/** A page of the row telling its sheets (the one shown, how many; null: one) to the dots the screen draws over it. */
+@Composable
+private fun TellSheets(id: String, sheets: Pair<Int, Int>?, current: Boolean) {
+    val n = sheets?.second ?: 1
+    val at = sheets?.first ?: 0
+    LaunchedEffect(id, n, at, current) {
+        if (SHEETS_OF[id] != n) SHEETS_OF[id] = n
+        // (the one shown only: a page composed twice in a short row would tell two places)
+        if (current && SHEET_AT[id] != at) SHEET_AT[id] = at
+    }
+}
+
+/**
+ * The swipe row's dots drawn once over its pages, where a page draws them (above home's buttons on every page): they
+ * stand while the pages move, the lit one moving with the swipe (and from sheet to sheet of a page). Faded out
+ * towards home, which has none, and while a page is open over the row ([shown] false). Counted as RowDots counts.
+ */
+@Composable
+private fun BoxScope.RowDotsOver(c: Ctx, row: List<String>, pager: androidx.compose.foundation.pager.PagerState, shown: Boolean) {
+    if (row.size < 2) return
+    val alphaShown by androidx.compose.animation.core.animateFloatAsState(if (shown) 1f else 0f, tween(200), label = "dots")
+    // the sheet of the page settled on, gliding from one to the next
+    val settled = row[Math.floorMod(pager.settledPage, row.size)]
+    // (anew for each page: it starts where that page is, not where the one before was)
+    val sheetTo = (SHEET_AT[settled] ?: 0).toFloat()
+    val glide = remember(settled) { androidx.compose.animation.core.Animatable(sheetTo) }
+    LaunchedEffect(glide, sheetTo) { glide.animateTo(sheetTo, tween(220)) }
+    val sheetGlide = glide.value
+    SideInset {
+        val g = LocalGeo.current
+        val room = buttonsRoom(c, homeButtons(c, ScreenItems.relays.value), g)
+        val counts = row.map { if (it == HOME) 1 else SHEETS_OF[it] ?: 1 }
+        val total = counts.sum()
+        val perPage = total > ((g.w - g.px(40f)) / g.px(24f)).toInt()
+        val n = if (perPage) row.size else total
+        val step = g.px(24f)
+        val cy = g.h - room - g.px(17f)
+        val dot = Color(0xFFC8CCC8)
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            // read here, as it is drawn: the swipe redraws the dots, it composes nothing
+            val cur = Math.floorMod(pager.currentPage, row.size)
+            val frac = pager.currentPageOffsetFraction
+            val next = Math.floorMod(pager.currentPage + if (frac >= 0f) 1 else -1, row.size)
+            val f = kotlin.math.abs(frac)
+            // a page's sheet: as its pager stands (the finger on it), else as told (gliding on the page settled on)
+            fun sheetOf(i: Int): Float = SHEET_PAGER_OF[row[i]]?.value?.takeIf { counts[i] > 1 }?.let { sheetPosition(it) }
+                ?: if (row[i] == settled) sheetGlide else (SHEET_AT[row[i]] ?: 0).toFloat()
+            fun at(i: Int): Float = if (perPage) i.toFloat() else counts.take(i).sum() + sheetOf(i).coerceIn(0f, counts[i] - 1f)
+            val home = { i: Int -> row[i] == HOME }
+            val towardsHome = when {
+                home(cur) && home(next) -> 0f
+                // gone by the half way to home (from either side: no jump as the page closest changes)
+                home(cur) -> 0f
+                home(next) -> 1f - (f * 2f).coerceAtMost(1f)
+                else -> 1f
+            }
+            val alpha = towardsHome * alphaShown
+            if (alpha <= 0f) return@Canvas
+            val pos = when {
+                home(cur) -> at(next)
+                home(next) -> at(cur)
+                else -> at(cur) + (at(next) - at(cur)) * f
+            }
+            val x0 = size.width / 2f - step * (n - 1) / 2
+            for (k in 0 until n) drawCircle(dot.copy(alpha = alpha), g.px(3f), androidx.compose.ui.geometry.Offset(x0 + k * step, cy))
+            drawCircle(dot.copy(alpha = alpha), g.px(5f), androidx.compose.ui.geometry.Offset(x0 + pos * step, cy))
+        }
     }
 }
 
 /** The page dots under the grid: where the page sits in the swipe row, the one shown larger. */
 @Composable
-private fun BoxScope.Dots(c: Ctx, at: Int, n: Int) {
+private fun BoxScope.Dots(at: Int, n: Int) {
     val g = LocalGeo.current
     val step = g.px(24f)
     val x0 = g.w / 2f - step * (n - 1) / 2

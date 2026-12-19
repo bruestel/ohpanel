@@ -439,6 +439,7 @@ private fun CoverGroup(c: Ctx, page: JsonObject, ns: String, titleOf: (String) -
         val pager = rememberPagerState(LocalPreviewSheet.current.coerceIn(0, (sheets - 1).coerceAtLeast(0))) { sheets }
         LocalParts.current?.put("sheets", floatArrayOf(sheets.coerceAtLeast(1).toFloat()))
         sheetDots(if (sheets > 1) pager.currentPage to sheets else null)
+        TellPager(pager)
         if (presets.isNotEmpty()) {
             val pw = (right - margin - 2 * g.px(8f)) / 3
             presets.forEachIndexed { k, (label, pos) ->

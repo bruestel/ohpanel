@@ -53,6 +53,7 @@ fun WeatherPage(c: Ctx, page: JsonObject, titleOf: (String) -> Unit, sheetDots: 
     val at = pager.currentPage.coerceIn(0, days.size - 1)
     titleOf(dayTitle(c, days[at]))
     sheetDots(if (days.size > 1) at to days.size else null)
+    TellPager(pager)
     // a block's place, as on home: x scaled, y where the block begins on this screen plus inside it scaled
     fun y(anchor: Float, inside: Float) = anchor * g.sy + (inside - anchor) * g.s
     HorizontalPager(pager, Modifier.fillMaxSize()) { k ->

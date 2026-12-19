@@ -83,6 +83,7 @@ fun EntitiesPage(c: Ctx, page: JsonObject, titleOf: (String) -> Unit, sheetDots:
     val first = LocalPreviewSheet.current.coerceIn(0, sheets - 1)
     val pager = rememberPagerState(first) { sheets }
     sheetDots(if (sheets > 1) pager.currentPage to sheets else null)
+    TellPager(pager)
     // the preview's places: the rows of the sheet shown and the place after the last (it adds one); fixed rows only
     LocalParts.current?.let { parts ->
         parts["sheets"] = floatArrayOf(sheets.toFloat()); parts["per"] = floatArrayOf(per.toFloat())
@@ -288,16 +289,20 @@ private fun feedRows(c: Ctx, page: JsonObject, feed: JsonObject): Pair<List<Json
     return out to str(doc as? JsonObject, "title")
 }
 
-/** Dots for a page's sheets (the one shown larger). */
+/** Dots for a page's sheets (a page opened over the swipe row): the one shown larger, gliding to the next as the row's
+ *  dots do (RowDotsOver). */
 @Composable
-fun BoxScope.SheetDots(at: Int, n: Int) {
+fun BoxScope.SheetDots(at: Int, n: Int, pager: androidx.compose.foundation.pager.PagerState? = null) {
     val g = LocalGeo.current
     val step = g.px(24f)
-    val x0 = g.w / 2f - step * (n - 1) / 2
     val cy = g.h - g.px(17f)
-    for (k in 0 until n) {
-        val r = g.px(if (k == at) 5f else 3f)
-        Box(Modifier.offset { IntOffset((x0 + k * step - r).roundToInt(), (cy - r).roundToInt()) }.size(g.dpOf(2 * r), g.dpOf(2 * r))
-            .background(Color(0xFFC8CCC8), CircleShape))
+    val pos by androidx.compose.animation.core.animateFloatAsState(at.toFloat(), androidx.compose.animation.core.tween(220), label = "sheet")
+    val dot = Color(0xFFC8CCC8)
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        val x0 = size.width / 2f - step * (n - 1) / 2
+        for (k in 0 until n) drawCircle(dot, g.px(3f), androidx.compose.ui.geometry.Offset(x0 + k * step, cy))
+        // with its pager: as the finger moves it (read as it is drawn), else gliding to the sheet told
+        val p = pager?.let { sheetPosition(it).coerceIn(0f, n - 1f) } ?: pos
+        drawCircle(dot, g.px(5f), androidx.compose.ui.geometry.Offset(x0 + p * step, cy))
     }
 }

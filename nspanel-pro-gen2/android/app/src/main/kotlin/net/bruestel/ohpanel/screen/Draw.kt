@@ -113,6 +113,34 @@ val LocalAnims = staticCompositionLocalOf<MutableMap<String, Anim>?> { null }
 /** The preview drawing its animations frame by frame: which (an animation of n frames its tick modulo n). */
 val LocalPreviewTick = staticCompositionLocalOf<androidx.compose.runtime.State<Int>?> { null }
 val LocalDesign = staticCompositionLocalOf<Design?> { null }
+/** The swipe row's pages (ids), for the dots under a page in it: a dot for each of their sheets (RowDots). */
+val LocalSwipeRow = staticCompositionLocalOf<List<String>> { emptyList() }
+/** How many sheets each page had as it was last drawn (one until then): the row's dots count them. */
+val SHEETS_OF = androidx.compose.runtime.mutableStateMapOf<String, Int>()
+/** The sheet each page shows (0 the first), as it last told: the row's dots light it. */
+val SHEET_AT = androidx.compose.runtime.mutableStateMapOf<String, Int>()
+/** The row's dots drawn by the screen over its pages (standing while they move), not by each page: the panel's own
+ *  screen; the web interface's preview draws one page, its dots with it. */
+val LocalRowDotsOver = staticCompositionLocalOf { false }
+/** Whether this composition of a row page is the one the row is on: with only a few pages the row (going round) has
+ *  a page composed twice, as the neighbour on either side -- only the one shown tells its sheets' place. */
+val LocalRowPageCurrent = staticCompositionLocalOf { true }
+/** Where a page with sheets tells its sheets' pager (TellPager): the dots under it follow the finger as it swipes. */
+val LocalSheetPager = staticCompositionLocalOf<androidx.compose.runtime.MutableState<androidx.compose.foundation.pager.PagerState?>?> { null }
+/** The row's pages' sheet pagers as they told them (the panel's own screen): the row's dots follow a page's sheets. */
+val SHEET_PAGER_OF = java.util.concurrent.ConcurrentHashMap<String, androidx.compose.runtime.MutableState<androidx.compose.foundation.pager.PagerState?>>()
+
+/** A page's sheets moved by [pager]: told to the dots under it (LocalSheetPager). */
+@Composable
+fun TellPager(pager: androidx.compose.foundation.pager.PagerState) {
+    val holder = LocalSheetPager.current ?: return
+    androidx.compose.runtime.SideEffect { if (holder.value !== pager) holder.value = pager }
+}
+
+/** Where a sheet pager stands, as a sheet and how far towards the next: 1.4 is 40 % into the second. */
+fun sheetPosition(pager: androidx.compose.foundation.pager.PagerState): Float =
+    pager.currentPage + pager.currentPageOffsetFraction
+
 /** Whether the swipe row moves (a swipe, its page settling): what moves by itself waits meanwhile. */
 val LocalSwiping = staticCompositionLocalOf<androidx.compose.runtime.State<Boolean>> { androidx.compose.runtime.mutableStateOf(false) }
 
