@@ -477,19 +477,16 @@ void Engine::draw_home_weather(const cJSON *h, bool bound) {
     });
 }
 
-/* The clock style's row of shortcuts (ohpanel_hmi.py home_clock_page): the shortcuts configured, in their order, at
-   every second of its places, centred -- as many as the row has room for (its places + 1, halved). The places between
-   them, and those left over, hidden with their touch areas (they overlap the ones shown). */
+/* The clock style's row of shortcuts (ohpanel_hmi.py home_clock_page): each at a place of its own, every second of
+   the row's places -- shortcut 1 the first, as many as the row has room for (its places + 1, halved: 7, upright 5);
+   one not configured (or hidden) leaves its place empty, those after them do not show here. The places between them
+   hidden with their touch areas (they overlap the ones shown). */
 void Engine::draw_home_shortcuts(const cJSON *h) {
   const int places = clock_places_;
-  std::vector<int> shortcuts;
-  for (int i = 0; i < 12 && static_cast<int>(shortcuts.size()) < (places + 1) / 2; i++)
-    if (slot(h, "shortcuts", i))
-      shortcuts.push_back(i);
   clock_slots_.assign(places, -1);
-  const int n = static_cast<int>(shortcuts.size()), first = places / 2 - (n - 1);
-  for (int k = 0; k < n; k++)
-    clock_slots_[first + 2 * k] = shortcuts[k];
+  for (int i = 0; 2 * i < places; i++)
+    if (const cJSON *s = slot(h, "shortcuts", i); s && !member(s, "app"))   // (an app's: the NSPanel Pro's)
+      clock_slots_[2 * i] = i;
   for (int p = 0; p < places; p++) {
     const std::string obj = "slot" + std::to_string(p + 1) + "_icon";
     const cJSON *s = clock_slots_[p] >= 0 ? slot(h, "shortcuts", clock_slots_[p]) : nullptr;

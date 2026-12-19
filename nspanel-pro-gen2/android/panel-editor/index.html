@@ -8257,7 +8257,7 @@ function pvEditor() {
                             : 'Click what you want to change: the clock, the weather, the outdoor temperature, a value row, an icon, an info line, a relay button, or a + to add one. Drag one onto another place of its kind to move it.';
     box.append(pvPartsBox());
     if (page) pvButtonsGroupForm(box, page);
-    else if (DEV.on) pvHomeButtonsRow(box);
+    else { pvHomeStyleRow(box); if (DEV.on) pvHomeButtonsRow(box); }
     pvDeletePage(box, page);
     return;
   }
@@ -8279,14 +8279,7 @@ function pvEditor() {
     // a tap on the clock or the date (home.clock_page)
     const opens = selectInput(pvPageOptions(), h.clock_page,
                               v => pvEdit(c => { c.home = c.home || {}; if (v) c.home.clock_page = v; else delete c.home.clock_page; }));
-    // home's look (home.style, Engine::home_page): the clock style needs a display design that has its page
-    const style = selectInput([['', 'normal: the clock top right, values, info lines, shortcuts 4 × 3'],
-                               ['clock', 'large clock: across the width, the shortcuts in one row']], h.style || '',
-                              v => { pvEdit(c => { c.home = c.home || {}; if (v) c.home.style = v; else delete c.home.style; }); PV.edKey = null; renderPreview(); });
-    const styleField = field('Home screen', style);
-    const noDesign = !LAYOUT.pages.home_clock ? note('The display design in use has no large clock yet: update it (Settings > Firmware).') : null;
-    box.append(pvRow(styleField), ...(noDesign ? [noDesign] : []),
-               pvRow($('vTime').closest('label'), $('vDate').closest('label')), pvRow(field('Tapping it opens', opens)), pvButtons([]));
+    box.append(pvRow($('vTime').closest('label'), $('vDate').closest('label')), pvRow(field('Tapping it opens', opens)), pvButtons([]));
   } else if (t === 'title') {
     head.textContent = 'Page title';
     box.append(pvRow(field('Title', titleInput(page, v => pvEdit((c, p) => { p.title = v; })))));

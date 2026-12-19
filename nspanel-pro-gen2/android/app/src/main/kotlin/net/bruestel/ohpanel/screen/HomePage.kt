@@ -342,25 +342,48 @@ private fun BoxScope.ClockStyle(c: Ctx, h: JsonObject?, x: (Float) -> Float, y: 
     TextAt(time, mid, y(36f, 138f), 144f, c.theme.text.color(), Align.CENTER)
     if (ampm) TextAt(Format.time("%p", c.now, c.lang), mid + measure(time, 144f) / 2 + g.px(6f), y(36f, 66f), Fonts.TEXT[2], c.theme.text.color())
     val date = Format.time(c.formats.dateFormat, c.now, c.lang)
-    TextMid(date, mid - g.px(8f), y(36f, 165f), Fonts.TEXT[3], c.theme.dim.color(), Align.END, maxWidth = mid - g.px(20f))
+    // the line under the clock -- the date, the weather icon, the temperature -- centred as one (the ESP32's: the date
+    // ending left of the middle, the weather right of it)
+    val wRef = obj(h, "weather_icon")?.takeIf { has(it, "item") }
+    val tRef = obj(h, "outdoor_temperature")?.takeIf { has(it, "item") }
+    val tempText = tRef?.let { ref -> val (n, u) = c.numberAndUnit(ref); if (u.startsWith("°")) "$n°" else if (u.isEmpty()) n else "$n $u" }
+    val dateW = minOf(measure(date, Fonts.TEXT[3]), g.w - g.px(200f))
+    val tempW = tempText?.let { minOf(measure(it, Fonts.TEXT[3]), g.px(115f)) } ?: 0f
+    val iconW = g.px(35f)
+    val gap = g.px(16f)
+    val lineW = dateW + (if (wRef != null) gap + iconW else 0f) + (if (tempText != null) (if (wRef != null) g.px(4f) else gap) + tempW else 0f)
+    val left = mid - lineW / 2
+    TextMid(date, left, y(36f, 165f), Fonts.TEXT[3], c.theme.dim.color(), maxWidth = dateW)
+    val iconX = left + dateW + gap
+    val tempX = if (wRef != null) iconX + iconW + g.px(4f) else left + dateW + gap
     val page = str(h, "clock_page")
     if (page.isNotEmpty()) Hotspot(x(12f), y(36f, 32f), g.w - x(24f), y(36f, 180f) - y(36f, 32f)) { open(page) }
-    obj(h, "weather_icon")?.takeIf { has(it, "item") }?.let { w ->
+    // the preview's places (as the ESP32 page's for its home_clock): the clock and the date, the weather, the
+    // temperature, the shortcuts in their row
+    Part("clock", g.px(12f), y(36f, 32f), g.w - g.px(24f), y(36f, 148f) - y(36f, 32f))
+    // (where none is set, its place where it would go, to add it)
+    Part("weather", if (wRef != null) iconX else left + dateW + gap, y(36f, 147f), iconW, iconW)
+    Part("outdoor", if (tempText != null) tempX - g.px(2f) else left + dateW + gap + iconW + g.px(4f), y(36f, 150f),
+        maxOf(tempW + g.px(6f), g.px(60f)), g.px(30f))
+    wRef?.let { w ->
         val name = c.design.weatherIcon(str(w, "codes"), c.stateOf(w)?.takeIf { !it.undefined }?.state)
-        IconAt(c.design.glyph(weatherGlyph(name)), mid + g.px(16f + 17.5f), y(36f, 164.5f), Fonts.ICON32, c.theme.text.color())
+        IconAt(c.design.glyph(weatherGlyph(name)), iconX + iconW / 2, y(36f, 164.5f), Fonts.ICON32, c.theme.text.color())
     }
-    obj(h, "outdoor_temperature")?.takeIf { has(it, "item") }?.let { ref ->
-        val (n, u) = c.numberAndUnit(ref)
-        TextMid(if (u.startsWith("°")) "$n°" else if (u.isEmpty()) n else "$n $u", mid + g.px(56f), y(36f, 165f), Fonts.TEXT[3], c.theme.text.color(), maxWidth = g.px(96f) * 1.2f)
-    }
-    // the shortcuts in one row: the first ones configured, centred, 56 px apart
-    val shown = (0 until 12).mapNotNull { i -> slot(h, "shortcuts", i)?.let { i to it } }.take(7)
-    shown.forEachIndexed { k, (_, s) ->
-        if (!c.shown(s)) return@forEachIndexed
-        val cx = mid + (k - (shown.size - 1) / 2f) * g.px(56f)
-        val cy = y(160f, 206f + 17.5f)
-        Indicator(c, s, cx, cy, Fonts.ICON32, c.color(s, "color", c.theme.text))
-        val p = str(s, "open")
+    tempText?.let { TextMid(it, tempX, y(36f, 165f), Fonts.TEXT[3], c.theme.text.color(), maxWidth = tempW) }
+    // the shortcuts in one row, as the ESP32's (Engine::draw_home_shortcuts): each at a place of its own, 56 px apart,
+    // shortcut 1 the first of 7 -- one not configured (or hidden) leaves its place empty, those after them do not
+    // show here; every place told (a + in the edit mode where it is empty)
+    val cy = y(160f, 206f + 17.5f)
+    val edit = LocalPreviewEdit.current
+    val cxOf = { k: Int -> mid + (k - 3) * g.px(56f) }
+    for (i in 0 until 7) Part("shortcut:$i", cxOf(i) - g.px(17.5f), cy - g.px(17.5f), g.px(35f), g.px(35f))
+    val shown = (0 until 7).mapNotNull { i -> slot(h, "shortcuts", i)?.let { i to it } }
+    shown.forEach { (k, s) ->
+        // (the edit mode: one whose item has no state yet drawn too, to be seen, as on the normal home)
+        if (!c.shown(s) && !(edit && has(s, "item") && c.stateOf(s) == null)) return@forEach
+        val cx = cxOf(k)
+        ShortcutIcon(c, s, cx, cy)
+        val p = shortcutTarget(s)
         if (p.isNotEmpty()) Hotspot(cx - g.px(26f), cy - g.px(24f), g.px(52f), g.px(48f)) { open(p) }
     }
 }
