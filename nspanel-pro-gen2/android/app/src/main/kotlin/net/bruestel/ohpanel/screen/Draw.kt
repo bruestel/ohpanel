@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,6 +55,36 @@ class Geo(val w: Int, val h: Int, val density: Float, val fontScale: Float, scal
 }
 
 val LocalGeo = staticCompositionLocalOf { Geo(480, 480, 1f, 1f) }
+
+/**
+ * A page's content kept off the sides of a screen much wider than high (the first generation's 16:9): as far in again
+ * as the design's own margin (12 px), the background, a page's dimming and the swipe still to the edges. Inside, the
+ * screen as narrower ([LocalGeo]); the preview's parts and moving icons placed where they are on the whole screen.
+ */
+@Composable
+fun SideInset(content: @Composable () -> Unit) {
+    val g = LocalGeo.current
+    if (g.w <= g.h * 1.3f) return content()
+    val side = g.px(12f).roundToInt()
+    val parts = LocalParts.current?.let { Shifted(it, side.toFloat()) { _, v -> v.size == 4 } }
+    // an icon's frames are placed in the box they are drawn in (the weather's Lottie on the screen already)
+    val anims = LocalAnims.current?.let { Shifted(it, side.toFloat()) { k, _ -> k.startsWith("icon:") } }
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().padding(horizontal = g.dpOf(side.toFloat()))) {
+        CompositionLocalProvider(LocalGeo provides Geo(g.w - 2 * side, g.h, g.density, g.fontScale),
+            LocalParts provides parts, LocalAnims provides anims, content = content)
+    }
+}
+
+/** A map of places that moves what is put in it [dx] to the right, where [moves] says. */
+private class Shifted<V : Any>(val base: MutableMap<String, V>, val dx: Float, val moves: (String, V) -> Boolean) :
+    MutableMap<String, V> by base {
+    @Suppress("UNCHECKED_CAST")
+    override fun put(key: String, value: V): V? = base.put(key, if (!moves(key, value)) value else when (value) {
+        is FloatArray -> value.copyOf().also { it[0] += dx } as V
+        is Anim -> Anim(value.rect.copyOf().also { it[0] += dx }, value.frames, value.interval, value.lottie, value.speed) as V
+        else -> value
+    })
+}
 /**
  * The web interface's preview (Preview.kt): where a page draws its editable parts, by the names the ESP32 page's
  * editor gives them ("weather", "clock", "value:0", "shortcut:3", "relay:1", "tile:2", "row:4", "title" ...), in
@@ -174,8 +206,8 @@ fun densityNow(): Pair<Float, Float> = LocalDensity.current.let { it.density to 
  * [left], [top], [w], [h]: the place, in screen px within the parent Box.
  */
 @Composable
-fun BoxScope.FittedPicture(pic: androidx.compose.ui.graphics.ImageBitmap, left: Float, top: Float, w: Float, h: Float, margin: Float, bottom: Boolean) {
-    val design = LocalDesign.current ?: return
+fun BoxScope.FittedPicture(pic: androidx.compose.ui.graphics.ImageBitmap, left: Float, top: Float, w: Float, h: Float, margin: Float, bottom: Boolean): Float? {
+    val design = LocalDesign.current ?: return null
     val ink = design.inkOf(pic)
     val k = minOf((w - 2 * margin) / ink.width(), (h - 2 * margin) / ink.height())
     val dw = ink.width() * k; val dh = ink.height() * k
@@ -187,6 +219,7 @@ fun BoxScope.FittedPicture(pic: androidx.compose.ui.graphics.ImageBitmap, left: 
             dstSize = androidx.compose.ui.unit.IntSize(size.width.roundToInt(), size.height.roundToInt()),
             filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
     }
+    return x + dw
 }
 
 
@@ -198,14 +231,15 @@ private const val WEATHER_FPS = 15
  * from Meteocons' Lottie animation (assets design/weather-lottie, @meteocons/lottie), still or -- display.
  * weather_animation, the NSPanel Pro's own -- moving; on the White background, and for an icon without a Lottie,
  * the ESP32's picture. Cut to what it draws as the picture is to its ink: moving, to what it draws in any of its
- * frames (the cloud and the rain's lowest drop both inside the place), still, to its first frame.
+ * frames (the cloud and the rain's lowest drop both inside the place), still, to its first frame. Its answer: where
+ * what it draws ends on the right (screen px), null while nothing is drawn.
  */
 @Composable
-fun BoxScope.WeatherIcon(c: Ctx, name: String, left: Float, top: Float, w: Float, h: Float, margin: Float, bottom: Boolean) {
-    val design = LocalDesign.current ?: return
+fun BoxScope.WeatherIcon(c: Ctx, name: String, left: Float, top: Float, w: Float, h: Float, margin: Float, bottom: Boolean): Float? {
+    val design = LocalDesign.current ?: return null
     val g = LocalGeo.current
     val lottie = name.isNotEmpty() && c.theme.weather != "line-strong" && design.hasLottie(name)
-    if (!lottie) { design.weatherPicture(name, c.theme)?.let { FittedPicture(it, left, top, w, h, margin, bottom) }; return }
+    if (!lottie) return design.weatherPicture(name, c.theme)?.let { FittedPicture(it, left, top, w, h, margin, bottom) }
     // the preview (Preview.kt) takes one picture a moment after it is asked for: there read at once, not a frame later
     val previewing = LocalParts.current != null
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -242,7 +276,7 @@ fun BoxScope.WeatherIcon(c: Ctx, name: String, left: Float, top: Float, w: Float
         ink = (kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { lottieInk(c, moving) } ?: USUAL_INK)
             .also { LOTTIE_INK[key] = it }
     }
-    val (l, t, r, b) = ink ?: return
+    val (l, t, r, b) = ink ?: return null
     // the vector's box, so its ink fills the place -- but no higher than 6/7 of it: the tall ones (the sun, rain from a
     // cloud) a little smaller, the flat clouds as large as before
     val k = minOf((w - 2 * margin) / (r - l), (h - 2 * margin) * TALLEST / (b - t))
@@ -257,10 +291,11 @@ fun BoxScope.WeatherIcon(c: Ctx, name: String, left: Float, top: Float, w: Float
                 val p = at.positionInRoot()
                 anims["weather:${p.x.roundToInt()},${p.y.roundToInt()}"] = Anim(floatArrayOf(p.x, p.y, k, k), lottie = name, speed = speed)
             })
-        return
+        return x + r * k
     }
     com.airbnb.lottie.compose.LottieAnimation(comp, { if (moving) progress else 0f },
         Modifier.offset { androidx.compose.ui.unit.IntOffset(x.roundToInt(), y.roundToInt()) }.size(g.dpOf(k), g.dpOf(k)))
+    return x + r * k
 }
 
 /** How high a weather icon's ink at most, of its place (WeatherIcon). */

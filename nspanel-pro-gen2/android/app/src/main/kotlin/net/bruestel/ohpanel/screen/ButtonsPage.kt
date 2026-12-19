@@ -41,16 +41,18 @@ import kotlin.math.roundToInt
 data class TileGrid(val margin: Float, val gap: Float, val tw: Float, val th: Float, val rowGap: Float, val top: Float)
 
 /**
- * The grid between the title and the dots, its rows a gap apart, a tile 1.2 times as tall as wide. On a screen wider
- * than the design (the first generation's 16:9) the height decides: the tiles keep their shape, the gaps across grow.
+ * The grid between the title and the dots, its rows a gap apart, the tiles square (the ESP32's are 1.2 times as tall
+ * as wide). On a screen wider than the design (the first generation's 16:9) the height decides: the tiles keep their
+ * shape, the gaps across grow.
  */
 fun tileGrid(g: Geo): TileGrid {
     val margin = g.px(12f)
     val gap = g.px(14f)
-    val top0 = g.px(30f)
+    // below the close cross (to 36) with a gap: on the first generation's 16:9 the height decides the tiles' size
+    val top0 = g.px(46f)
     val bottom0 = g.h - g.px(34f)
-    val th = minOf((g.w - 2 * margin - 3 * gap) / 4 * 1.2f, (bottom0 - top0 - gap) / 2)
-    val tw = th / 1.2f
+    val th = minOf((g.w - 2 * margin - 3 * gap) / 4, (bottom0 - top0 - gap) / 2)
+    val tw = th
     val across = (g.w - 2 * margin - 4 * tw) / 3
     return TileGrid(margin, across, tw, th, gap, top0 + ((bottom0 - top0) - (2 * th + gap)) / 2)
 }

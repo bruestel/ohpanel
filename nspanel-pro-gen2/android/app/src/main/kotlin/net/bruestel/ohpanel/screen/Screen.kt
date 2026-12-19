@@ -380,6 +380,12 @@ private fun switchRelay(c: Ctx, i: Int, r: JsonObject, tellItem: Boolean = true)
 internal fun Page(
     c: Ctx, id: String, start: Boolean, dots: Pair<Int, Int>?, open: (String) -> Unit, act: (Ask?, String?) -> Unit,
     relayPressed: (Int, Press) -> Unit, close: () -> Unit, openMade: (JsonObject) -> Unit,
+) = SideInset { PageInset(c, id, start, dots, open, act, relayPressed, close, openMade) }
+
+@Composable
+private fun PageInset(
+    c: Ctx, id: String, start: Boolean, dots: Pair<Int, Int>?, open: (String) -> Unit, act: (Ask?, String?) -> Unit,
+    relayPressed: (Int, Press) -> Unit, close: () -> Unit, openMade: (JsonObject) -> Unit,
 ) {
     val g = LocalGeo.current
     val relays = homeButtons(c, ScreenItems.relays.value)
@@ -388,9 +394,12 @@ internal fun Page(
     // drawn over the row by who shows it: PanelScreen, Preview -- PageButtons)
     val room = buttonsRoom(c, relays, g)
     if (room <= 0f) return Box(Modifier.fillMaxSize()) { PageBody(c, id, start, dots, open, act, close, openMade) }
-    Box(Modifier.fillMaxWidth().height(g.dpOf(g.h - room))) {
-        CompositionLocalProvider(LocalGeo provides Geo(g.w, (g.h - room).roundToInt(), g.density, g.fontScale)) {
-            PageBody(c, id, start, dots, open, act, close, openMade)
+    // at the top of the screen: the pager would centre a page shorter than itself
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().height(g.dpOf(g.h - room))) {
+            CompositionLocalProvider(LocalGeo provides Geo(g.w, (g.h - room).roundToInt(), g.density, g.fontScale)) {
+                PageBody(c, id, start, dots, open, act, close, openMade)
+            }
         }
     }
 }
@@ -399,7 +408,7 @@ internal fun Page(
 @Composable
 internal fun StickyButtons(c: Ctx, relayPressed: (Int, Press) -> Unit) {
     val relays = homeButtons(c, ScreenItems.relays.value)
-    if (buttonsRoom(c, relays, LocalGeo.current) > 0f) Box(Modifier.fillMaxSize()) { PageButtons(c, relays, relayPressed) }
+    if (buttonsRoom(c, relays, LocalGeo.current) > 0f) SideInset { Box(Modifier.fillMaxSize()) { PageButtons(c, relays, relayPressed) } }
 }
 
 /** A page but home, as large as [LocalGeo] says: the page, its title, its dots, the cross. */

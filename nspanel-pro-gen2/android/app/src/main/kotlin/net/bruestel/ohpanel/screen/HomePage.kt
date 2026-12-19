@@ -85,13 +85,15 @@ private fun HomeLayout(c: Ctx, relays: List<Boolean>, sticky: Float, open: (Stri
     // status row, the clock, the weather and the values under it stay at the top, the info lines (departures) and
     // the shortcuts go down to the relays at the bottom -- each group as the design draws it
     // the room the relays take at the bottom by how they show (home.relay_style): the ESP32's label and bar keep
-    // its design's (the whole 320 px); buttons their height and a margin; none (or no relays) nothing -- what is above
-    // ends that much higher, the rest spread between the parts above as before
+    // its design's (the whole 320 px); buttons their height and a margin; none (or no relays): room under the bottom
+    // parts too -- what is above ends that much higher, the rest spread between the parts above as before
     val style = str(h, "relay_style", "glass")
     val shownRelays = anyShown(c, relays) && style != "none"
     val extra = when {
         sticky > 0f -> g.h - sticky - g.px(280f)   // drawn by the screen, at its scale
-        !shownRelays -> g.h - g.px(12f) - g.px(280f)
+        // no buttons: the parts at the bottom not down at the edge, most of the room between them and
+        // the top ones (80 %), the rest under them
+        !shownRelays -> (g.h - g.px(280f)) * 0.8f
         style == "label" -> g.h - 320f * g.s
         else -> g.h - relayBand(h, g) - g.px(280f)
     }.coerceAtLeast(0f)
@@ -106,23 +108,26 @@ private fun HomeLayout(c: Ctx, relays: List<Boolean>, sticky: Float, open: (Stri
     // anchor: the group's place in the design -- up to 150 px the top (it stays; the values under the weather, from
     // 100, a little apart from it where there is room), below it the bottom (down by all the room there is)
     val valuesDown = minOf(extra, g.px(14f))
+    // no buttons: the weather and the values a little lower too (the status row and the clock stay)
+    val topDown = if (!shownRelays && sticky == 0f) minOf(extra / 4, g.px(10f)) else 0f
     // without that room (the first generation across) the weather a little higher instead: the picture's tallest
     // leave its place's top seventh free (WeatherIcon), clear of the status row
     val lift = (g.px(10f) - extra).coerceIn(0f, g.px(10f))
     fun y(anchor: Float, inside: Float = anchor) = inside * g.s + when {
-        anchor < 100f -> 0f
-        anchor < 150f -> valuesDown
+        anchor < 100f -> topDown
+        anchor < 150f -> valuesDown + topDown
         else -> extra
     }
+    fun yStay(anchor: Float, inside: Float = anchor) = y(anchor, inside) - if (anchor < 150f) topDown else 0f
     if (str(h, "style") == "clock") return Box(Modifier.fillMaxSize()) {
         StatusRow(c, h)
-        ClockStyle(c, h, ::x, ::y, open)
+        ClockStyle(c, h, ::x, ::yStay, open)
         if (relays.isNotEmpty() && sticky == 0f) Relays(c, h, relays, relayPressed)
     }
     Box(Modifier.fillMaxSize()) {
         StatusRow(c, h)
         Weather(c, h, ::x, { an, i -> y(an, i) - lift }, open)
-        Clock(c, h, ::x, ::y, open)
+        Clock(c, h, ::x, ::yStay, open)
         ValueRows(c, h, ::x, ::y)
         InfoLines(c, h, ::x, ::y)
         Shortcuts(c, h, ::x, ::y, open)
@@ -177,30 +182,36 @@ private fun BoxScope.Weather(c: Ctx, h: JsonObject?, x: (Float) -> Float, y: (Fl
     val temp = obj(h, "outdoor_temperature")?.takeIf { has(it, "item") }
     val lo = obj(h, "outdoor_low")?.takeIf { has(it, "item") }
     val hi = obj(h, "outdoor_high")?.takeIf { has(it, "item") }
-    Part("weather", x(12f), y(a, a), g.px(116f), g.px(116f))
-    Part("outdoor", x(136f), y(a, 70f), g.px(122f), y(a, 160f) - y(a, 70f))
+    // the temperatures right beside what the picture draws (narrower than its place, it is centred in it): moved left
+    // by what the place has spare on its right, never right; their place in the editor (outdoor) from 6 px beside it,
+    // the text 6 px into it as before
+    var shift = 0f
     if (weather != null && has(weather, "item")) {
         val name = c.design.weatherIcon(str(weather, "codes"), c.stateOf(weather)?.takeIf { !it.undefined }?.state)
         // as the ESP32's: cut to what it draws (moving: in any of its frames, the rain's lowest drop too), filling the
         // 116 px place, standing on its bottom 2 px above the edge
         WeatherIcon(c, name, x(12f), y(a, a), g.px(116f), g.px(116f), g.px(2f), bottom = true)
+            ?.let { right -> shift = (right + g.px(6f) - x(136f)).coerceAtMost(0f) }
         val page = str(h, "weather_page")
         if (page.isNotEmpty()) Hotspot(x(12f), y(a, a), g.px(116f), g.px(116f)) { open(page) }
     }
+    // the picture's place up to the temperatures' (not over them)
+    Part("weather", x(12f), y(a, a), minOf(g.px(116f), x(136f) + shift - x(12f)), g.px(116f))
+    Part("outdoor", x(136f) + shift, y(a, 70f), g.px(122f), y(a, 160f) - y(a, 70f))
     // the temperature outside, large beside the picture: "17°" as weather apps write it, another unit small after it
     temp?.let { ref ->
         val (number, unit) = c.numberAndUnit(ref)
         val text = if (unit.startsWith("°")) "$number°" else number
-        TextAt(text, x(142f), y(a, 121f), Fonts.TEXT[5], c.theme.text.color())
+        TextAt(text, x(142f) + shift, y(a, 121f), Fonts.TEXT[5], c.theme.text.color())
         if (unit.isNotEmpty() && !unit.startsWith("°")) {
             val w = measure(text, Fonts.TEXT[5])
-            TextAt(unit, x(142f) + w + g.px(2f), y(a, 121f) - g.px(Fonts.TEXT[5] * Fonts.CAP) + g.px(Fonts.TEXT[2] * Fonts.CAP), Fonts.TEXT[2], c.theme.dim.color())
+            TextAt(unit, x(142f) + shift + w + g.px(2f), y(a, 121f) - g.px(Fonts.TEXT[5] * Fonts.CAP) + g.px(Fonts.TEXT[2] * Fonts.CAP), Fonts.TEXT[2], c.theme.dim.color())
         }
     }
     // today's high and low under it, the high first as on the weather page (ESP32 0.28.0, forum #182): "↑22° ↓9°",
     // the thin arrows; a low alone in front
     fun deg(ref: JsonObject): String { val (n, u) = c.numberAndUnit(ref); return n + if (u.startsWith("°")) "°" else if (u.isEmpty()) "" else " $u" }
-    var at = x(138f)
+    var at = x(138f) + shift
     val base = y(a, 150f)
     val arrowCy = y(a, 142f)
     for ((ref, arrow) in listOf(hi to "arrow-up-thin", lo to "arrow-down-thin")) {
@@ -296,42 +307,22 @@ private fun BoxScope.InfoLines(c: Ctx, h: JsonObject?, x: (Float) -> Float, y: (
 private fun BoxScope.Shortcuts(c: Ctx, h: JsonObject?, x: (Float) -> Float, y: (Float, Float) -> Float, open: (String) -> Unit) {
     val g = LocalGeo.current
     val a = 160f   // at the bottom
-    // the rows configured end at the bottom one: one row of shortcuts sits where the design's third is, beside the
-    // second info line (rows by what is configured, not by what shows now: nothing jumps as an item changes)
-    val lastRow = (0 until 12).lastOrNull { slot(h, "shortcuts", it) != null }?.div(4) ?: 2
-    // each row a block at the right edge, 47 px apart always: what shows of it side by side, in its order, the last
-    // at the right (a gap neither for an empty slot nor for one hidden now); on a wider screen at its right edge
-    // the last icon's right edge where the clock ends, the bottom row's middle on the second info line's (as the
-    // departures end): the block at the right and at the bottom
+    // as the ESP32's (short1_icon .. short12_icon): three rows of four numbered as read, each shortcut at its own place
+    // -- one hidden now leaves its place empty; the last icon's right edge where the clock ends (on a wider screen at
+    // its right edge), the bottom row's middle on the second info line's
     val right = x(438f) - g.px(Fonts.ICON32 / 2)
-    // the preview's edit mode (as the ESP32's): every shortcut configured keeps its place, drawn where it shows or
-    // its item has no state yet (to see it); its place and the row's next one told (Part)
+    // the preview's edit mode: one shown or its item without a state yet drawn (to see it); every place told (Part)
     val edit = LocalPreviewEdit.current
-    for (r in 0 until 3) {
-        val configured = (r * 4 until r * 4 + 4).filter { slot(h, "shortcuts", it) != null }
-        val placed = if (edit) configured else configured.filter { c.shown(slot(h, "shortcuts", it)!!) }
-        val cy = y(a, 264.5f - 44f * (lastRow - r))
-        val cxOf = { k: Int -> right - (placed.size - 1 - k) * g.px(47f) }
-        if (r <= lastRow) {
-            // (each 35 px square, as the ESP32's touch areas: apart as the icons are)
-            placed.forEachIndexed { k, i -> Part("shortcut:$i", cxOf(k) - g.px(17.5f), cy - g.px(17.5f), g.px(35f), g.px(35f)) }
-            (r * 4 until r * 4 + 4).firstOrNull { slot(h, "shortcuts", it) == null }?.let { free ->
-                Part("shortcut:$free", right - placed.size * g.px(47f) - g.px(17.5f), cy - g.px(17.5f), g.px(35f), g.px(35f))
-            }
-        } else if (r == lastRow + 1 && slot(h, "shortcuts", r * 4) == null) {
-            // the configured rows full: the next row's first, its place above them (added, it is the bottom row and
-            // they move up)
-            val above = y(a, 264.5f - 44f * (lastRow + 1))
-            Part("shortcut:${r * 4}", right - g.px(17.5f), above - g.px(17.5f), g.px(35f), g.px(35f))
-        }
-        placed.forEachIndexed { k, i ->
-            val s = slot(h, "shortcuts", i)!!
-            if (!c.shown(s) && !(edit && has(s, "item") && c.stateOf(s) == null)) return@forEachIndexed
-            val cx = cxOf(k)
-            Indicator(c, s, cx, cy, Fonts.ICON32, c.color(s, "color", c.theme.text))
-            val page = str(s, "open")
-            if (page.isNotEmpty()) Hotspot(cx - g.px(23.5f), cy - g.px(22f), g.px(47f), g.px(44f)) { open(page) }
-        }
+    for (i in 0 until 12) {
+        val cx = right - (3 - i % 4) * g.px(47f)
+        val cy = y(a, 264.5f - 44f * (2 - i / 4))
+        // (each 35 px square, as the ESP32's touch areas: apart as the icons are)
+        Part("shortcut:$i", cx - g.px(17.5f), cy - g.px(17.5f), g.px(35f), g.px(35f))
+        val s = slot(h, "shortcuts", i) ?: continue
+        if (!c.shown(s) && !(edit && has(s, "item") && c.stateOf(s) == null)) continue
+        Indicator(c, s, cx, cy, Fonts.ICON32, c.color(s, "color", c.theme.text))
+        val page = str(s, "open")
+        if (page.isNotEmpty()) Hotspot(cx - g.px(23.5f), cy - g.px(22f), g.px(47f), g.px(44f)) { open(page) }
     }
 }
 
