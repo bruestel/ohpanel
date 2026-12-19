@@ -1016,27 +1016,74 @@
         },
         "visible": {
           "$ref": "#/$defs/visible"
+        },
+        "app": {
+          "$ref": "#/$defs/appPackage"
+        },
+        "relay": {
+          "$ref": "#/$defs/relayNumber"
         }
       },
       "additionalProperties": false,
-      "required": [
-        "icon"
-      ],
-      "if": {
-        "properties": {
-          "icon": {
-            "type": "array"
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "icon": {
+                "type": "array"
+              }
+            },
+            "required": [
+              "icon"
+            ]
+          },
+          "then": {
+            "properties": {
+              "blink": false
+            }
           }
         },
-        "required": [
-          "icon"
-        ]
-      },
-      "then": {
-        "properties": {
-          "blink": false
+        {
+          "anyOf": [
+            {
+              "required": [
+                "icon"
+              ]
+            },
+            {
+              "required": [
+                "app"
+              ]
+            }
+          ],
+          "description": "an icon, or the app's own"
+        },
+        {
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "open",
+                  "app"
+                ]
+              },
+              {
+                "required": [
+                  "open",
+                  "relay"
+                ]
+              },
+              {
+                "required": [
+                  "app",
+                  "relay"
+                ]
+              }
+            ]
+          },
+          "description": "a tap opens a page, starts an app or switches a relay: one of them"
         }
-      }
+      ]
     },
     "relay": {
       "type": "object",
@@ -1989,7 +2036,9 @@
             "toggle",
             "command",
             "open",
-            "none"
+            "none",
+            "app",
+            "relay"
           ]
         },
         "command": {
@@ -2023,12 +2072,15 @@
         },
         "visible": {
           "$ref": "#/$defs/visible"
+        },
+        "app": {
+          "$ref": "#/$defs/appPackage"
+        },
+        "relay": {
+          "$ref": "#/$defs/relayNumber"
         }
       },
       "additionalProperties": false,
-      "required": [
-        "icon"
-      ],
       "allOf": [
         {
           "if": {
@@ -2101,6 +2153,61 @@
                 "$ref": "#/$defs/rulesOwnItems"
               }
             }
+          }
+        },
+        {
+          "anyOf": [
+            {
+              "required": [
+                "icon"
+              ]
+            },
+            {
+              "properties": {
+                "action": {
+                  "const": "app"
+                }
+              },
+              "required": [
+                "app",
+                "action"
+              ]
+            }
+          ],
+          "description": "an icon, or the app's own"
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "const": "app"
+              }
+            },
+            "required": [
+              "action"
+            ]
+          },
+          "then": {
+            "required": [
+              "app"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "const": "relay"
+              }
+            },
+            "required": [
+              "action"
+            ]
+          },
+          "then": {
+            "required": [
+              "relay"
+            ]
           }
         }
       ]
@@ -3582,6 +3689,9 @@
         },
         "open": {
           "$ref": "#/$defs/pageRef"
+        },
+        "app": {
+          "$ref": "#/$defs/appPackage"
         }
       },
       "additionalProperties": false,
@@ -3600,9 +3710,27 @@
           "required": [
             "open"
           ]
+        },
+        {
+          "required": [
+            "app"
+          ]
         }
       ],
-      "description": "one of what a press does: switch the button's relay, toggle an item, open a page (or next / previous)"
+      "description": "one of what a press does: switch the button's relay, toggle an item, open a page (or next / previous), start an app (the NSPanel Pro's)"
+    },
+    "appPackage": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
+      "description": "an Android package to start, e.g. com.spotify.music (the NSPanel Pro's; the ESP32 leaves it alone)"
+    },
+    "relayNumber": {
+      "enum": [
+        1,
+        2
+      ],
+      "description": "the relay switched, 1 or 2 (the ESP32's, the NSPanel Pro Gen2's)"
     }
   }
 }

@@ -75,17 +75,21 @@ void Engine::draw_button(const cJSON *page, int i) {
   // the small line: its "value", else by the item -- a percentage (a dimmer, a cover) as such, a switch (or a
   // contact) on / off -- whatever the button does when tapped; without a state yet as its action suggests
   const std::string type = has_state(b) ? state_of(b).type : "";
-  const std::string value = str(b, "value", type == "Percent"                             ? "percent"
+  // a relay's tile ("action": "relay", no item of its own): lit while the relay is on, its line on / off
+  const int relay = action == "relay" && !member(b, "item") ? relay_of(b) : -1;
+  const std::string value = str(b, "value", relay >= 0                                    ? "on_off"
+                                            : type == "Percent"                           ? "percent"
                                             : type == "OnOff" || type == "OpenClosed"     ? "on_off"
                                             : type.empty() && action == "toggle"          ? "on_off"
                                                                                           : "none");
-  const bool active = flag(b, "always_active") || (style.active >= 0 ? style.active == 1 : on(b));
+  const bool active = flag(b, "always_active") ||
+                      (style.active >= 0 ? style.active == 1 : relay >= 0 ? relays_[relay] : on(b));
   // the tile's colours as the background has them (Theme: white with grey text on the standard design's dark ones)
   const int bg = active ? theme_.tile_on : theme_.tile;
   const int fg = active ? theme_.tile_on_text : theme_.tile_dim;
   /* With a ring for "on" (theme_.ring) a tile that only opens a page has none: it is not on -- it looks lit on the
      dark backgrounds only to be seen as a button (forum #133). */
-  ring_[i] = theme_.ring && active && (member(b, "item") || flag(b, "always_active") || style.active == 1);
+  ring_[i] = theme_.ring && active && (member(b, "item") || relay >= 0 || flag(b, "always_active") || style.active == 1);
   // the tile in this slot's variant for the background
   const int tile = picture("button" + std::to_string(i + 1), active ? "on" : "off");
   if (tile >= 0)

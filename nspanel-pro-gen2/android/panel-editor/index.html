@@ -7712,7 +7712,53 @@ function pvHomeButtonsRow(box) {
     : 'On home only: the other pages have the whole screen. On every page, the buttons stay at the bottom of each page and stand still while you swipe.'));
 }
 
+/* Home's look (home.style, Engine::home_page), with home's parts: the clock style needs a display design that has
+   its page. */
+function pvHomeStyleRow(box) {
+  const h = (PV.cfg && PV.cfg.home) || {};
+  const style = selectInput([['', 'normal: the clock top right, values, info lines, shortcuts 4 × 3'],
+                             ['clock', 'large clock: across the width, the shortcuts in one row']], h.style === 'clock' ? 'clock' : '',
+                            v => { pvEdit(c => { c.home = c.home || {}; if (v) c.home.style = v; else delete c.home.style; }); PV.edKey = null; renderPreview(); });
+  box.append(pvRow(field('Home screen', style)));
+  if (h.style === 'clock' && !LAYOUT.pages.home_clock)
+    box.append(note('The display design in use has no large clock yet: update it (Settings > Firmware).'));
+}
+
 /* Move and remove for a slot. */
+/* The NSPanel Pro's apps that can be started (Settings → Android's list, /api/v1/android), asked once: for an
+   action that starts one. [{package, label}] once there, null before. */
+let PANEL_APPS = null, panelAppsAsked = null;
+function panelApps(then) {
+  if (PANEL_APPS) return then(PANEL_APPS);
+  panelAppsAsked = panelAppsAsked || fetch('/api/v1/android').then(r => r.json())
+    .then(d => { PANEL_APPS = (d.apps || []).filter(a => a.package !== 'net.bruestel.ohpanel')
+                   .map(a => ({package: a.package, label: a.label})); return PANEL_APPS; })
+    .catch(() => { panelAppsAsked = null; return []; });
+  panelAppsAsked.then(then);
+}
+/* A choice of the panel's apps; one set that is not there (any more) kept, named as such. */
+function appField(value, onChange) {
+  const sel = selectInput([['', value ? value : 'Loading the apps…']], value, onChange);
+  panelApps(apps => {
+    const opts = [['', apps.length ? '–' : 'No apps found (Settings → Android lists them)']]
+      .concat(apps.map(a => [a.package, a.label + ' (' + a.package + ')']));
+    if (value && !apps.some(a => a.package === value)) opts.push([value, value + ' (not installed)']);
+    sel.innerHTML = '';
+    opts.forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.append(o); });
+    sel.value = value || '';
+  });
+  return sel;
+}
+/* How many relays this panel has (the Gen2 two, the first generation none: its info names none), null while its
+   info is not there yet; panelRelays: it has some (what switches one offered only then). */
+const relayCount = () => !info ? null
+  : info.panel && typeof info.panel.relays === 'number' ? info.panel.relays : Array.isArray(info.relays) ? info.relays.length : 0;
+const panelRelays = () => relayCount() > 0;
+/* The relays a tile or a shortcut may switch: not one whose button leaves it alone ("relay": false, "does nothing":
+   its load must not be switched at the wall); `keep`: the one set already, offered still. */
+const relayChoices = keep => [['1', 'the left relay (1)'], ['2', 'the right relay (2)']].filter(([v], i) =>
+  String(keep) === v || !(PV.cfg && PV.cfg.home && (PV.cfg.home.relays || [])[i] && PV.cfg.home.relays[i].relay === false));
+
 function pvSlotButtons(slot, count) {
   const unselect = () => { PV.target = null; PV.edKey = null; renderPreview(); };
   return pvButtons([
@@ -8383,16 +8429,39 @@ function pvEditor() {
       pvRow(field('Depending on the state (rules, the first that matches counts)',
                   rulesField(e.value_style, v => set('value_style', v), true))),
     ];
-    // it opens whenever it is shown (Engine::act_shortcut)
-    if (slot.kind === 'shortcut')
-      rows.push(pvRow(field('Tapping it opens', selectInput(pvPageOptions(), e.open, v => set('open', v)))));
+    // it acts whenever it is shown (Engine::act_shortcut): opens a page, or (the NSPanel Pro's) starts an app or
+    // switches a relay -- one of them, the fields of the chosen one beside it
+    if (slot.kind === 'shortcut') {
+      let kind = e.app ? 'app' : e.relay ? 'relay' : e.open ? 'open' : '';
+      const pageBox = field('Page', selectInput(pvPageOptions(), e.open, v => set('open', v)));
+      const appBox = field('Android app (no icon: the app\u2019s own)', appField(e.app, v => {
+        set('app', v);
+        if (v && e.icon === SLOTS.shortcut.fresh().icon) set('icon', '');   // a new one's icon: the app's own, once chosen
+      }));
+      const relays = relayChoices(e.relay);
+      const relayBox = field('Relay', selectInput(relays, String(e.relay || (relays[0] || ['1'])[0]), v => set('relay', +v)));
+      const draw = () => { pageBox.hidden = kind !== 'open'; appBox.hidden = kind !== 'app'; relayBox.hidden = kind !== 'relay'; };
+      draw();
+      const kinds = [['', 'nothing'], ['open', 'opens a page'], ['app', 'starts an Android app']]
+        .concat(panelRelays() && relays.length || kind === 'relay' ? [['relay', 'switches a relay']] : []);
+      rows.push(pvRow(field('Tapping it', selectInput(kinds, kind, v => {
+        kind = v;
+        if (v !== 'open') set('open', '');
+        if (v !== 'app') {
+          set('app', '');
+          if (!e.icon) set('icon', SLOTS.shortcut.fresh().icon);   // its app's icon gone with it: an icon again
+        }
+        if (v === 'relay') set('relay', +(e.relay || (relays[0] || ['1'])[0])); else set('relay', '');
+        draw();
+      })), pageBox, appBox, relayBox));
+    }
     box.append(...rows, pvSlotButtons(slot, slot.kind === 'status' ? 10 : SHORTCUTS));
   } else if (slot && slot.kind === 'relay') {
     const e = slot.entry || {}, set = pvLiveSet(e, (k, v, d) => pvSlotSet(slot, k, v, d));
     // the NSPanel Pro: buttons on the screen, the Gen2 with its relays, the first generation without -- there a button
     // acts on its item only (its "relay" is left out)
     // not known yet (info not answered): as with relays, so nothing of the relay's is dropped
-    const noRelays = !!(info && Array.isArray(info.relays) && !info.relays.length);
+    const noRelays = relayCount() === 0;
     head.textContent = (slot.i ? 'Right' : 'Left') + (noRelays ? ' button' : ' button and relay');
     /* What the button does and what the relay follows, as one choice, the fields of the chosen one under it: the
        items typed stay through a change of mind. */
@@ -8467,25 +8536,28 @@ function pvEditor() {
        told to an item as a command, as Tasmota names them */
     const gesture = (key, title) => {
       const a = e[key] && typeof e[key] === 'object' ? e[key] : {};
-      let kind = a.open ? 'open' : a.item ? 'item' : a.relay ? 'relay' : '', item = a.item || '', page = a.open || '';
+      let kind = a.app ? 'app' : a.open ? 'open' : a.item ? 'item' : a.relay ? 'relay' : '', item = a.item || '', page = a.open || '';
+      let app = a.app || '';
       const store = () => pvSlotEdit(slot, x => {
         x = x || {};
         if (kind === 'relay') x[key] = {relay: true};
         else if (kind === 'item' && item) x[key] = {item};
         else if (kind === 'open' && page) x[key] = {open: page};
+        else if (kind === 'app' && app) x[key] = {app};
         else delete x[key];
         return x;
       });
       const itemBox = field('Item', itemField(item, v => { item = v; store(); }, 'Switch'));
       const pageBox = field('Page it opens', selectInput(pvPageOptions().concat([{group: 'Through the swipe row', options: [
         ['next', 'The next page'], ['previous', 'The page before']]}]), page, v => { page = v; store(); }));
-      const draw = () => { itemBox.hidden = kind !== 'item'; pageBox.hidden = kind !== 'open'; };
+      const appBox = field('Android app it starts', appField(app, v => { app = v; store(); }));
+      const draw = () => { itemBox.hidden = kind !== 'item'; pageBox.hidden = kind !== 'open'; appBox.hidden = kind !== 'app'; };
       draw();
       const sel = selectInput([['', 'Nothing'], ...(noRelays ? [] : [['relay', 'Switches the relay']]), ['item', 'Switches an item'],
-                               ['open', 'Opens a page']], kind, v => { kind = v; draw(); store(); });
+                               ['open', 'Opens a page'], ['app', 'Starts an Android app']], kind, v => { kind = v; draw(); store(); });
       const relayOption = sel.querySelector('option[value="relay"]');
       if (relayOption) gestureRelays.push(relayOption);   // (not without relays)
-      return pvRow(field(title, sel), itemBox, pageBox);
+      return pvRow(field(title, sel), itemBox, pageBox, appBox);
     };
     const gestureRelays = [];   // not offered where the relay must not be switched at the wall (mode "none")
     let events = e.events || '';
@@ -8636,13 +8708,31 @@ function pvEditor() {
     const openSel = field('Opens page', selectInput(pvPageOptions(page.id), b.open, v => { set('open', v); autoNow(); }));
     const cmd = field('Command', textInput(b.command, v => set('command', v), {placeholder: 'e.g. ON, 50, dock'}));
     const ask = field('Ask first', confirmField(b.confirm, v => set('confirm', v)));
+    // the NSPanel Pro's own: an app started (its icon unless the tile has one), a relay switched (lit while on)
+    const appSel = field('Android app', appField(b.app, v => {
+      set('app', v);
+      if (v && b.icon === SLOTS.tile.fresh().icon) set('icon', '');   // a new tile's icon: the app's own, once chosen
+    }));
+    const relays = relayChoices(b.relay);
+    const relaySel = field('Relay', selectInput(relays, String(b.relay || (relays[0] || ['1'])[0]), v => set('relay', +v)));
     const showFor = a => {
       openSel.hidden = !(a === 'open' || a === ''); cmd.hidden = a !== 'command';
-      ask.hidden = a === 'open' || a === 'none' || (!a && auto !== 'toggle');   // only what switches asks
+      appSel.hidden = a !== 'app'; relaySel.hidden = a !== 'relay';
+      ask.hidden = a === 'open' || a === 'none' || a === 'app' || (!a && auto !== 'toggle');   // only what switches asks
     };
-    const actionSel = field('Action', selectInput([['', 'automatic (' + auto + ')'], ['toggle', 'toggle the item'],
-                                                   ['command', 'send a command'], ['open', 'open a page'],
-                                                   ['none', 'nothing']], b.action, v => { set('action', v); showFor(v); }));
+    const actions = [['', 'automatic (' + auto + ')'], ['toggle', 'toggle the item'], ['command', 'send a command'],
+                     ['open', 'open a page'], ['app', 'start an Android app']]
+      .concat(panelRelays() && relays.length || b.action === 'relay' ? [['relay', 'switch a relay']] : [], [['none', 'nothing']]);
+    const actionSel = field('Action', selectInput(actions, b.action, v => {
+      set('action', v);
+      if (v === 'relay' && !b.relay) set('relay', +(relays[0] || ['1'])[0]);
+      if (v !== 'relay') set('relay', '');
+      if (v !== 'app') {
+        set('app', '');
+        if (!b.icon) set('icon', SLOTS.tile.fresh().icon);   // its app's icon gone with it: an icon again
+      }
+      showFor(v);
+    }));
     const autoNow = () => {   // a page or an item chosen since: "automatic" says what it does now
       auto = autoOf();
       actionSel.querySelector('option[value=""]').textContent = 'automatic (' + auto + ')';
@@ -8665,10 +8755,10 @@ function pvEditor() {
                           () => ['buttons', 'tile1' + (center ? '_text' : '_name')]);
     // two fixed columns, so a field keeps its width whatever shows beside it
     const target = document.createElement('div');   // the action's page or command, or nothing
-    target.append(openSel, cmd);
+    target.append(openSel, cmd, appSel, relaySel);
     box.append(
       pvRow(field('Label', label)),
-      two(field('Icon', iconField(b.icon, v => set('icon', v), {openhab: () => b})),
+      two(field('Icon (none with an app: the app\u2019s own)', iconField(b.icon, v => set('icon', v), {openhab: () => b})),
           field('Icon place', selectInput([['', 'top left, the name at the bottom (state above it)'], ['center', 'in the middle, large, the name under it']],
                                           b.layout === 'center' ? 'center' : '', v => { set('layout', v); center = v === 'center'; label.update(); }))),
       pvRow(field('Color', colorField(b.color, v => set('color', v), 'theme accent', THEME.accent))),
@@ -11759,6 +11849,8 @@ function pvAction(component) {
     if (component === 'weather' && home.weather_page && (home.weather_icon || home.weather_feed)) return () => pvOpen(home.weather_page);
     if (component === 'clock' && home.clock_page) return () => pvOpen(home.clock_page);
     const s = n && (home.shortcuts || [])[n[1] - 1];
+    if (s && (s.app || s.relay))
+      return () => setMsg($('vMsg'), 'On the panel this ' + (s.app ? 'starts ' + s.app : 'switches relay ' + s.relay) + '; the preview does not.', 'ok');
     if (!s || !s.open) return null;
     // only while it is shown (Engine::act_shortcut)
     if (!shortcutShown(s))
@@ -11770,6 +11862,9 @@ function pvAction(component) {
   if (!b) return null;
   const action = b.action || (b.open ? 'open' : b.item ? 'toggle' : 'none');
   if (action === 'open') return () => pvOpen(b.open);
+  if (action === 'app' || action === 'relay')
+    return () => setMsg($('vMsg'), 'On the panel this ' + (action === 'app' ? 'starts ' + b.app : 'switches relay ' + b.relay)
+                         + '; the preview does not.', 'ok');
   if (action === 'toggle' || action === 'command')
     return () => setMsg($('vMsg'), 'On the panel this ' + (action === 'toggle' ? 'switches ' : 'sends "' + b.command + '" to ')
                          + b.item + '; the preview does not.', 'ok');

@@ -324,7 +324,7 @@ void Engine::draw_home() {
   for (int i = 0; i < 12 && !clock; i++) {
     const cJSON *s = slot(h, "shortcuts", i);
     const std::string obj = "short" + std::to_string(i + 1) + "_icon";
-    if (!s) {
+    if (!s || member(s, "app")) {   // one that starts an app: the NSPanel Pro's, nothing here (its place empty)
       txt(obj, "");
       continue;
     }

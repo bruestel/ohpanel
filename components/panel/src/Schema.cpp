@@ -591,6 +591,28 @@ class Validator {
 
   /* `animated`: a list of 2 to 8 icons shown in turn is allowed too, with an
      "interval" (ms). */
+  /* "app": an Android package to start (the NSPanel Pro's; the ESP32 leaves it alone), e.g. "com.spotify.music";
+     "relay": 1 or 2, the relay switched (the ESP32's, the NSPanel Pro Gen2's). Where one is given an "icon" may be left out (the app's
+     own). */
+  void app_or_relay(const cJSON *obj, const std::string &path) {
+    if (const cJSON *v = cJSON_GetObjectItem(obj, "app")) {
+      bool ok = cJSON_IsString(v) && std::strlen(v->valuestring) <= 128 && std::isalpha(static_cast<unsigned char>(v->valuestring[0]));
+      int dots = 0;
+      for (const char *c = ok ? v->valuestring : ""; *c && ok; c++) {
+        if (*c == '.') {
+          ok = c[1] && c[1] != '.';
+          dots++;
+        } else {
+          ok = std::isalnum(static_cast<unsigned char>(*c)) || *c == '_';
+        }
+      }
+      if (!ok || !dots)
+        fail(member(path, "app"), "must be an Android package such as \"com.spotify.music\"");
+    }
+    if (const cJSON *v = cJSON_GetObjectItem(obj, "relay"); v && !(cJSON_IsNumber(v) && (v->valueint == 1 || v->valueint == 2) && v->valuedouble == v->valueint))
+      fail(member(path, "relay"), "must be 1 or 2 (the relay)");
+  }
+
   void icon(const cJSON *obj, const std::string &path, bool required = false, bool animated = false) {
     const cJSON *v = cJSON_GetObjectItem(obj, "icon");
     if (!v) {
@@ -879,14 +901,18 @@ class Validator {
   void indicator(const cJSON *e, const std::string &p, bool may_open) {
     if (may_open)
       allowed(e, p, {"item", "icon", "interval", "color", "show", "on", "open", "open_when_off", "blink",
-                     "value_style", "visible"});
+                     "value_style", "visible", "app", "relay"});
     else
       allowed(e, p, {"item", "icon", "interval", "color", "show", "on", "blink", "value_style", "visible"});
     visibility(e, p);
     rules(e, p);
     optional_item(e, p);
     on_states(e, p);
-    icon(e, p, true, true);
+    // a shortcut taps to a page, an app or a relay: one of them
+    app_or_relay(e, p);
+    if (!!cJSON_GetObjectItem(e, "open") + !!cJSON_GetObjectItem(e, "app") + !!cJSON_GetObjectItem(e, "relay") > 1)
+      fail(p, "takes one of \"open\", \"app\" or \"relay\"");
+    icon(e, p, !cJSON_GetObjectItem(e, "app"), true);
     // "blink": the icon on and off, ms each -- one icon (several are shown in turn already)
     if (const cJSON *b = cJSON_GetObjectItem(e, "blink")) {
       if (!cJSON_IsNumber(b) || b->valuedouble != b->valueint || b->valueint < 200 || b->valueint > 2000)
@@ -948,11 +974,15 @@ class Validator {
         const std::string gp = member(p, g);
         if (!act || !object(act, gp))
           continue;
-        allowed(act, gp, {"relay", "item", "open"});
+        allowed(act, gp, {"relay", "item", "open", "app"});
         const int n = !!cJSON_GetObjectItem(act, "relay") + !!cJSON_GetObjectItem(act, "item") +
-                      !!cJSON_GetObjectItem(act, "open");
+                      !!cJSON_GetObjectItem(act, "open") + !!cJSON_GetObjectItem(act, "app");
         if (n != 1) {
-          fail(gp, "takes one of \"relay\": true, \"item\" or \"open\"");
+          fail(gp, "takes one of \"relay\": true, \"item\", \"open\" or \"app\"");
+          continue;
+        }
+        if (cJSON_GetObjectItem(act, "app")) {   // (an app started: the NSPanel Pro's)
+          app_or_relay(act, gp);
           continue;
         }
         if (const cJSON *v = cJSON_GetObjectItem(act, "relay"); v && !cJSON_IsTrue(v))
@@ -1002,7 +1032,7 @@ class Validator {
 
   void button(const cJSON *b, const std::string &p) {
     allowed(b, p, {"label", "icon", "color", "item", "action", "command", "open", "value", "always_active", "layout",
-                   "value_style", "confirm", "visible"});
+                   "value_style", "confirm", "visible", "app", "relay"});
     confirm_ref(b, p);   // asked before it switches
     visibility(b, p);
     rules(b, p, true);   // active (or not), a colour, blinking, another icon -- by the item's state
@@ -1010,10 +1040,17 @@ class Validator {
       fail(member(p, "value_style"), "needs an \"item\" (it follows the item's state), or one in each rule");
     one_of(b, "layout", p, {"corner", "center"});   // the icon top left with the small line, or in the middle alone
     string(b, "label", p, false, 32);
-    icon(b, p, true);
+    // without an icon only a tile that starts its app (action "app"): it shows the app's own
+    {
+      const cJSON *act = cJSON_GetObjectItem(b, "action");
+      const bool starts_app = cJSON_GetObjectItem(b, "app") && cJSON_IsString(act) && std::strcmp(act->valuestring, "app") == 0;
+      icon(b, p, !starts_app);
+    }
     color(b, p);
     optional_item(b, p);
-    one_of(b, "action", p, {"toggle", "command", "open", "none"});
+    // "app": the NSPanel Pro's (an app started; the ESP32 does nothing); "relay": the relay switched
+    one_of(b, "action", p, {"toggle", "command", "open", "none", "app", "relay"});
+    app_or_relay(b, p);
     string(b, "command", p, false, 64);
     open(b, p);
     one_of(b, "value", p, {"on_off", "percent", "none"});
@@ -1028,6 +1065,10 @@ class Validator {
       fail(member(p, "command"), "is required for action \"command\"");
     if (std::strcmp(a, "open") == 0 && !cJSON_GetObjectItem(b, "open"))
       fail(member(p, "open"), "is required for action \"open\"");
+    if (std::strcmp(a, "app") == 0 && !cJSON_GetObjectItem(b, "app"))
+      fail(member(p, "app"), "is required for action \"app\"");
+    if (std::strcmp(a, "relay") == 0 && !cJSON_GetObjectItem(b, "relay"))
+      fail(member(p, "relay"), "is required for action \"relay\"");
   }
 
   /* An entity page's "feed": the String item whose state is the list (JSON), whether the panel asks for it with

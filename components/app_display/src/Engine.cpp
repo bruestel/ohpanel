@@ -503,6 +503,7 @@ void Engine::set_relay(int index, bool on) {
   relays_[index] = on;
   if (home_shown())
     draw_relays();
+  relay_tiles();
 }
 
 void Engine::start() {
@@ -2027,10 +2028,41 @@ void Engine::act(const std::string &page, const std::string &component, const st
    to touch by chance. */
 void Engine::act_shortcut(int index) {
   const cJSON *s = slot(member(config_, "home"), "shortcuts", index);
-  if (!s || !member(s, "open"))
+  if (!s || !shown(s))
     return;
-  if (shown(s))
+  if (member(s, "open"))
     open(str(s, "open"));
+  else if (const int r = relay_to_switch(s); r >= 0)   // "relay": 1 or 2, switched as its front button's press does
+    button_relay(r);
+}
+
+/* A tile's or a shortcut's relay to switch: not one whose front button leaves it alone ("relay": false, the web
+   interface's "does nothing": its load must not be switched at the wall) -- its gestures may, as configured. */
+int Engine::relay_to_switch(const cJSON *e) const {
+  const int r = relay_of(e);
+  if (r < 0)
+    return -1;
+  return cJSON_IsFalse(member(slot(member(config_, "home"), "relays", r), "relay")) ? -1 : r;
+}
+
+int Engine::relay_of(const cJSON *e) {
+  const cJSON *v = member(e, "relay");
+  return cJSON_IsNumber(v) && (v->valueint == 1 || v->valueint == 2) ? v->valueint - 1 : -1;
+}
+
+/* A relay switched (by its button, a tile, a shortcut, openHAB): the tiles of the button page shown that switch one
+   drawn anew -- lit while it is on. */
+void Engine::relay_tiles() {
+  if (shown_ != "buttons" || confirm_ || current_ == "home")
+    return;
+  const cJSON *page = page_config(current_);
+  if (!page || type_of(page) != PageType::Buttons || member(page, "group"))
+    return;
+  for (int i = 0; i < 8; i++)
+    if (const cJSON *b = button_at(page, i); b && str(b, "action") == "relay") {
+      batch_refresh([this, page, i] { draw_button(page, i); });
+      button_rings(page, i);   // after the tile's picture is drawn, as a bound tile's (draw_buttons)
+    }
 }
 
 void Engine::act_button(const cJSON *page, int index) {
@@ -2048,6 +2080,10 @@ void Engine::act_button(const cJSON *page, int index) {
   } else if (action == "command" && cb_.command && !item.empty()) {
     if (!ask_confirm(page, b, item, str(b, "command")))
       cb_.command(item, str(b, "command"));
+  } else if (const int r = relay_to_switch(b); action == "relay" && r >= 0) {
+    // the relay switched as its front button's press does; asked first as a toggle ("Switch on?" while off)
+    if (!ask_confirm(page, b, "", relays_[r] ? "OFF" : "ON", r))
+      button_relay(r);
   }
 }
 
@@ -2121,6 +2157,7 @@ void Engine::button_relay(int index) {
   }
   if (home_shown())
     draw_relays();
+  relay_tiles();
 }
 
 namespace {
@@ -2514,6 +2551,7 @@ void Engine::follow_relays(const std::string *item) {
       relays_[i] = v;
       if (cb_.relay)
         cb_.relay(i, v);
+      relay_tiles();   // a relay's tile shows it (it has no item of its own to be bound to)
     }
   }
 }

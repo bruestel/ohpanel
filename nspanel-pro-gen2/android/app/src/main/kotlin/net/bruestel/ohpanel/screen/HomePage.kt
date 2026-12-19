@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.IntOffset
 import kotlinx.serialization.json.JsonObject
 import net.bruestel.ohpanel.screen.Format.flag
 import net.bruestel.ohpanel.screen.Format.has
+import net.bruestel.ohpanel.screen.Format.int
 import net.bruestel.ohpanel.screen.Format.obj
 import net.bruestel.ohpanel.screen.Format.slot
 import net.bruestel.ohpanel.screen.Format.str
@@ -320,9 +321,9 @@ private fun BoxScope.Shortcuts(c: Ctx, h: JsonObject?, x: (Float) -> Float, y: (
         Part("shortcut:$i", cx - g.px(17.5f), cy - g.px(17.5f), g.px(35f), g.px(35f))
         val s = slot(h, "shortcuts", i) ?: continue
         if (!c.shown(s) && !(edit && has(s, "item") && c.stateOf(s) == null)) continue
-        Indicator(c, s, cx, cy, Fonts.ICON32, c.color(s, "color", c.theme.text))
-        val page = str(s, "open")
-        if (page.isNotEmpty()) Hotspot(cx - g.px(23.5f), cy - g.px(22f), g.px(47f), g.px(44f)) { open(page) }
+        ShortcutIcon(c, s, cx, cy)
+        val target = shortcutTarget(s)
+        if (target.isNotEmpty()) Hotspot(cx - g.px(23.5f), cy - g.px(22f), g.px(47f), g.px(44f)) { open(target) }
     }
 }
 
@@ -362,6 +363,21 @@ private fun BoxScope.ClockStyle(c: Ctx, h: JsonObject?, x: (Float) -> Float, y: 
         val p = str(s, "open")
         if (p.isNotEmpty()) Hotspot(cx - g.px(26f), cy - g.px(24f), g.px(52f), g.px(48f)) { open(p) }
     }
+}
+
+/** A shortcut's icon; one that starts an app without an icon of its own: the app's. */
+@Composable
+private fun BoxScope.ShortcutIcon(c: Ctx, s: JsonObject, cx: Float, cy: Float) {
+    if (has(s, "app") && !has(s, "icon")) AppIconAt(str(s, "app"), cx, cy, Fonts.ICON32)
+    else Indicator(c, s, cx, cy, Fonts.ICON32, c.color(s, "color", c.theme.text))
+}
+
+/** What a shortcut's tap opens: its page, or (the NSPanel Pro's) its app or its relay (APP, RELAY); "" nothing. */
+private fun shortcutTarget(s: JsonObject) = when {
+    has(s, "open") -> str(s, "open")
+    has(s, "app") -> APP + str(s, "app")
+    has(s, "relay") -> RELAY + (int(s, "relay") ?: 0)
+    else -> ""
 }
 
 /** A Meteocons name as an MDI weather icon (Engine::weather_glyph): the clock style's small icon. */

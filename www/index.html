@@ -3776,7 +3776,7 @@ function fillHome(cfg, template = 'home') {
   }
   for (let i = 0; i < SHORTCUTS; i++) {
     const s = (h.shortcuts || [])[i], key = 'short' + (i + 1) + '_icon';
-    f[key] = s && shortcutShown(s) ? indicatorLook(s) : {text: ''};
+    f[key] = s && !s.app && shortcutShown(s) ? indicatorLook(s) : {text: ''};   // (an app's: the NSPanel Pro's)
   }
   /* Info lines: each field in the variant the firmware shows -- on the
      background, on a colour (a badge), the left one also as an icon. */
@@ -3838,19 +3838,22 @@ function fillButtons(page) {
       continue;
     }
     const st = stateOf(b);
+    // a relay's tile ("action": "relay", no item of its own): lit while the relay is on, as the panel reports it
+    const relayTile = b.action === 'relay' && !b.item && (b.relay === 1 || b.relay === 2);
     // the small line: its "value", else by the item -- a percentage (a dimmer, a cover) as such, a switch on / off
-    const value = b.value || (st && st.type === 'Percent' ? 'percent'
+    const value = b.value || (relayTile ? 'on_off' : st && st.type === 'Percent' ? 'percent'
                               : st && (st.type === 'OnOff' || st.type === 'OpenClosed') ? 'on_off'
                               : !st && (b.action || (b.open ? 'open' : b.item ? 'toggle' : 'none')) === 'toggle' ? 'on_off' : 'none');
     // active: always, else as its rules say ("active"), else by its state
     const style = b.value_style ? ruleStyle(b.value_style, b) : {};
-    const active = b.always_active || (style.active !== undefined ? style.active : isOn(b));
+    const active = b.always_active || (style.active !== undefined ? style.active
+                                       : relayTile ? !!(info && Array.isArray(info.relays) && info.relays[b.relay - 1]) : isOn(b));
     /* As the panel draws them (Engine::draw_button): the tile picture
        behind, the texts on a matching background. */
     const bg = active ? '#ffffff' : PALETTE['dark-grey'];
     // with a ring for "on" (a theme's "ring"), a button that only opens a page has none: it is not on -- one always
     // active or active by a rule has (Engine::draw_button)
-    f[n + '_pic'] = tilePic('tile', active, THEME.ring && !(b.item || b.always_active || style.active === true));
+    f[n + '_pic'] = tilePic('tile', active, THEME.ring && !(b.item || relayTile || b.always_active || style.active === true));
     const center = buttonCentred(b, style);
     const icon = {icon: style.icon || iconOf(b.icon, b), blink: style.blink, color: style.color || (active ? color(b.color, THEME.accent) : THEME.dim), bg};
     const ink = active ? PALETTE['dark-grey'] : INACTIVE, soft = active ? '#6b6b6b' : '#9a9a9a';
@@ -7223,7 +7226,26 @@ function pvButtons(list) {
   return actions;   // saving: the bar on top (unsaved changes)
 }
 
+/* Home's look (home.style, Engine::home_page), with home's parts: the clock style needs a display design that has
+   its page. */
+function pvHomeStyleRow(box) {
+  const h = (PV.cfg && PV.cfg.home) || {};
+  const style = selectInput([['', 'normal: the clock top right, values, info lines, shortcuts 4 × 3'],
+                             ['clock', 'large clock: across the width, the shortcuts in one row']], h.style === 'clock' ? 'clock' : '',
+                            v => { pvEdit(c => { c.home = c.home || {}; if (v) c.home.style = v; else delete c.home.style; }); PV.edKey = null; renderPreview(); });
+  box.append(pvRow(field('Home screen', style)));
+  if (h.style === 'clock' && !LAYOUT.pages.home_clock)
+    box.append(note('The display design in use has no large clock yet: update it (Settings > Firmware).'));
+}
+
 /* Move and remove for a slot. */
+/* Whether this panel has relays (its info names them); not known yet: not offered (the editor is drawn anew then). */
+const panelRelays = () => !!(info && Array.isArray(info.relays) && info.relays.length);
+/* The relays a tile or a shortcut may switch: not one whose button leaves it alone ("relay": false, "does nothing":
+   its load must not be switched at the wall); `keep`: the one set already, offered still. */
+const relayChoices = keep => [['1', 'the left relay (1)'], ['2', 'the right relay (2)']].filter(([v], i) =>
+  String(keep) === v || !(PV.cfg && PV.cfg.home && (PV.cfg.home.relays || [])[i] && PV.cfg.home.relays[i].relay === false));
+
 function pvSlotButtons(slot, count) {
   const unselect = () => { PV.target = null; PV.edKey = null; renderPreview(); };
   return pvButtons([
@@ -7892,8 +7914,26 @@ function pvEditor() {
                   rulesField(e.value_style, v => set('value_style', v), true))),
     ];
     // it opens whenever it is shown (Engine::act_shortcut)
-    if (slot.kind === 'shortcut')
-      rows.push(pvRow(field('Tapping it opens', selectInput(pvPageOptions(), e.open, v => set('open', v)))));
+    // or switches one of the panel's relays (Engine::act_shortcut): one of them, the chosen one's field beside it
+    if (slot.kind === 'shortcut') {
+      let kind = e.app ? 'app' : e.relay ? 'relay' : e.open ? 'open' : '';
+      const pageBox = field('Page', selectInput(pvPageOptions(), e.open, v => set('open', v)));
+      const relays = relayChoices(e.relay);
+      const relayBox = field('Relay', selectInput(relays, String(e.relay || (relays[0] || ['1'])[0]), v => set('relay', +v)));
+      const draw = () => { pageBox.hidden = kind !== 'open'; relayBox.hidden = kind !== 'relay'; };
+      draw();
+      // (one that starts an app, from a configuration shared with an NSPanel Pro: kept as it is, does nothing here)
+      const kinds = [['', 'nothing'], ['open', 'opens a page']]
+        .concat(panelRelays() && relays.length || kind === 'relay' ? [['relay', 'switches a relay']] : [],
+                kind === 'app' ? [['app', 'starts ' + e.app + ' (the NSPanel Pro\u2019s; nothing here)']] : []);
+      rows.push(pvRow(field('Tapping it', selectInput(kinds, kind, v => {
+        kind = v;
+        if (v !== 'open') set('open', '');
+        if (v !== 'app') set('app', '');
+        if (v === 'relay') set('relay', +(e.relay || (relays[0] || ['1'])[0])); else set('relay', '');
+        draw();
+      })), pageBox, relayBox));
+    }
     box.append(...rows, pvSlotButtons(slot, slot.kind === 'status' ? 10 : SHORTCUTS));
   } else if (slot && slot.kind === 'relay') {
     const e = slot.entry || {}, set = pvLiveSet(e, (k, v, d) => pvSlotSet(slot, k, v, d));
@@ -8110,13 +8150,27 @@ function pvEditor() {
     const openSel = field('Opens page', selectInput(pvPageOptions(page.id), b.open, v => { set('open', v); autoNow(); }));
     const cmd = field('Command', textInput(b.command, v => set('command', v), {placeholder: 'e.g. ON, 50, dock'}));
     const ask = field('Ask first', confirmField(b.confirm, v => set('confirm', v)));
+    // one of the panel's relays switched, as its front button's press does (lit while on)
+    const relays = relayChoices(b.relay);
+    const relaySel = field('Relay', selectInput(relays, String(b.relay || (relays[0] || ['1'])[0]), v => set('relay', +v)));
     const showFor = a => {
-      openSel.hidden = !(a === 'open' || a === ''); cmd.hidden = a !== 'command';
+      openSel.hidden = !(a === 'open' || a === ''); cmd.hidden = a !== 'command'; relaySel.hidden = a !== 'relay';
       ask.hidden = a === 'open' || a === 'none' || (!a && auto !== 'toggle');   // only what switches asks
     };
-    const actionSel = field('Action', selectInput([['', 'automatic (' + auto + ')'], ['toggle', 'toggle the item'],
-                                                   ['command', 'send a command'], ['open', 'open a page'],
-                                                   ['none', 'nothing']], b.action, v => { set('action', v); showFor(v); }));
+    const actions = [['', 'automatic (' + auto + ')'], ['toggle', 'toggle the item'], ['command', 'send a command'],
+                     ['open', 'open a page']]
+      .concat(panelRelays() && relays.length || b.action === 'relay' ? [['relay', 'switch a relay']] : [],
+              b.action === 'app' ? [['app', 'start ' + b.app + ' (the NSPanel Pro\u2019s; nothing here)']] : [], [['none', 'nothing']]);
+    const actionSel = field('Action', selectInput(actions, b.action, v => {
+      set('action', v);
+      if (v !== 'app') {   // (an app's tile without an icon: the fresh one again, else it would have none)
+        set('app', '');
+        if (!b.icon) set('icon', SLOTS.tile.fresh().icon);
+      }
+      if (v === 'relay' && !b.relay) set('relay', +(relays[0] || ['1'])[0]);
+      if (v !== 'relay') set('relay', '');
+      showFor(v);
+    }));
     const autoNow = () => {   // a page or an item chosen since: "automatic" says what it does now
       auto = autoOf();
       actionSel.querySelector('option[value=""]').textContent = 'automatic (' + auto + ')';
@@ -8139,7 +8193,7 @@ function pvEditor() {
                           () => ['buttons', 'tile1' + (center ? '_text' : '_name')]);
     // two fixed columns, so a field keeps its width whatever shows beside it
     const target = document.createElement('div');   // the action's page or command, or nothing
-    target.append(openSel, cmd);
+    target.append(openSel, cmd, relaySel);
     box.append(
       pvRow(field('Label', label)),
       two(field('Icon', iconField(b.icon, v => set('icon', v), {openhab: () => b})),
@@ -11237,6 +11291,8 @@ function pvAction(component) {
     if (component === 'weather' && home.weather_page && (home.weather_icon || home.weather_feed)) return () => pvOpen(home.weather_page);
     if (component === 'clock' && home.clock_page) return () => pvOpen(home.clock_page);
     const s = n && (home.shortcuts || [])[n[1] - 1];
+    if (s && s.relay && shortcutShown(s))
+      return () => setMsg($('vMsg'), 'On the panel this switches relay ' + s.relay + '; the preview does not.', 'ok');
     if (!s || !s.open) return null;
     // only while it is shown (Engine::act_shortcut)
     if (!shortcutShown(s))
@@ -11248,6 +11304,8 @@ function pvAction(component) {
   if (!b) return null;
   const action = b.action || (b.open ? 'open' : b.item ? 'toggle' : 'none');
   if (action === 'open') return () => pvOpen(b.open);
+  if (action === 'relay')
+    return () => setMsg($('vMsg'), 'On the panel this switches relay ' + b.relay + '; the preview does not.', 'ok');
   if (action === 'toggle' || action === 'command')
     return () => setMsg($('vMsg'), 'On the panel this ' + (action === 'toggle' ? 'switches ' : 'sends "' + b.command + '" to ')
                          + b.item + '; the preview does not.', 'ok');

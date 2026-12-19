@@ -199,10 +199,14 @@ private fun BoxScope.Pages(c: Ctx, config: JsonObject, display: JsonObject?) {
             if (stack.isNotEmpty() || Math.floorMod(pager.currentPage, row.size) != startAt) slideToStart()
         }
     }
-    val open: (String) -> Unit = { id ->
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val open: (String) -> Unit = open@{ id ->
         // a page opened (by a touch or by openHAB): home_after counts from here
         lastTouch[0] = System.currentTimeMillis()
         ScreenItems.touched()
+        // not a page: an app started, a relay switched (a tile's, a shortcut's, a home button's gesture)
+        if (id.startsWith(APP)) return@open startApp(context, id.removePrefix(APP))
+        if (id.startsWith(RELAY)) return@open id.removePrefix(RELAY).toIntOrNull()?.let { toggleRelay(cNow, it - 1, fromTile = true) } ?: Unit
         val inRow = row.indexOf(id)
         val shown = stack.lastOrNull() ?: row[Math.floorMod(pager.currentPage, row.size)]
         if (id != shown) history = history + Back(pager.currentPage, stack)
@@ -215,7 +219,7 @@ private fun BoxScope.Pages(c: Ctx, config: JsonObject, display: JsonObject?) {
         if (page != null) open(page)
         else if (a != null) {
             ScreenItems.touched()
-            if (asks(a)) ask = a else ScreenItems.command(a.item, a.command)
+            if (asks(a)) ask = a else if (a.relay > 0) open("$RELAY${a.relay}") else ScreenItems.command(a.item, a.command)
         }
     }
     // display.open_page: a page id set on the item opens it, then the item is NULL again (a state from before the
@@ -292,7 +296,14 @@ private fun BoxScope.Pages(c: Ctx, config: JsonObject, display: JsonObject?) {
             }
         }
         StickyButtons(c, relayPressed)
-        ask?.let { a -> ConfirmCard(c, a) { yes -> ask = null; ScreenItems.touched(); if (yes) ScreenItems.command(a.item, a.command) } }
+        ask?.let { a -> ConfirmCard(c, a) { yes ->
+            ask = null; ScreenItems.touched()
+            // a relay to what was asked ("Switch on?"): switched meanwhile (openHAB, its button), it stays
+            if (yes) {
+                if (a.relay > 0) { if (ScreenItems.relays.value.getOrElse(a.relay - 1) { false } != (a.command == "ON")) open("$RELAY${a.relay}") }
+                else ScreenItems.command(a.item, a.command)
+            }
+        } }
         Notification(c, display)
     }
 }
@@ -312,17 +323,13 @@ private fun relayPress(c: Ctx, i: Int, p: Press, open: (String) -> Unit, step: (
     val act = if (gesture.isEmpty()) null else obj(r, gesture)
     if (act == null) return press(c, i, r, open, step, when (p) { Press.DOUBLE -> 2; Press.TRIPLE -> 3; else -> 1 })
     when {
+        act.containsKey("app") -> open(APP + str(act, "app"))
         // no relay: the button's item switched (not its single press's page)
         act.containsKey("relay") && !ScreenItems.hasRelays -> str(r, "item").takeIf { it.isNotEmpty() }?.let { item ->
             ScreenItems.expected.getOrNull(i)?.value = !c.on(r)
             ScreenItems.command(item, c.toggleCommand(r))
         }
-        act.containsKey("relay") -> {
-            // the button's relay: an item of its own switches it (only that item does), else it is switched here
-            val own = r["relay"] as? JsonObject
-            if (own != null) str(own, "item").takeIf { it.isNotEmpty() }?.let { ScreenItems.command(it, c.toggleCommand(own)) }
-            else switchRelay(c, i, r, tellItem = (r["relay"] as? JsonPrimitive)?.content != "false")
-        }
+        act.containsKey("relay") -> toggleRelay(c, i)
         act.containsKey("item") -> str(act, "item").let { ScreenItems.command(it, c.toggleCommand(act)) }
         act.containsKey("open") -> openOrStep(str(act, "open"), open, step, 1)
     }
@@ -366,6 +373,31 @@ private fun homeButtons(c: Ctx, relays: List<Boolean>): List<Boolean> {
     val h = obj(c.config, "home")
     val n = (0 until 2).lastOrNull { slot(h, "relays", it) != null }?.plus(1) ?: 0
     return List(n) { false }
+}
+
+/** What open() takes besides a page: "app:<package>" starts the app, "relay:<1 or 2>" switches that relay. */
+internal const val APP = "app:"
+internal const val RELAY = "relay:"
+
+/**
+ * Relay [i] switched as its button's "relay": true does (a tile's or a shortcut's "relay" too): an item of its own
+ * switches it (only that item does), else it is switched here, its item told. Nothing on a panel without relays.
+ */
+private fun toggleRelay(c: Ctx, i: Int, fromTile: Boolean = false) {
+    if (!ScreenItems.hasRelays || i !in 0 until ScreenItems.relayCount) return
+    val r = slot(obj(c.config, "home"), "relays", i) ?: JsonObject(emptyMap())
+    // a tile or a shortcut leaves alone a relay its button leaves alone ("relay": false: its load must not be switched
+    // at the wall); the button's own gestures switch it as configured
+    if (fromTile && (r["relay"] as? JsonPrimitive)?.content == "false") return
+    val own = r["relay"] as? JsonObject
+    if (own != null) str(own, "item").takeIf { it.isNotEmpty() }?.let { ScreenItems.command(it, c.toggleCommand(own)) }
+    else switchRelay(c, i, r, tellItem = (r["relay"] as? JsonPrimitive)?.content != "false")
+}
+
+/** An app started (as root, Apps.launch: Android lets a service bring nothing to the front); logged where it cannot. */
+private fun startApp(context: android.content.Context, pkg: String) {
+    if (pkg.isEmpty()) return
+    Thread { net.bruestel.ohpanel.system.Apps(context.applicationContext).launch(pkg)?.let { android.util.Log.w("Screen", "app $pkg: $it") } }.start()
 }
 
 /** The relay switched at once; its item told where it is the relay's ([tellItem]). */

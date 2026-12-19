@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -199,6 +200,34 @@ fun Int.color() = Color(this)
 @Composable
 fun densityNow(): Pair<Float, Float> = LocalDensity.current.let { it.density to it.fontScale }
 
+
+/** Apps' icons as pictures, by package (one not there is not kept: installed later, its icon then). */
+private val APP_ICONS = java.util.concurrent.ConcurrentHashMap<String, androidx.compose.ui.graphics.ImageBitmap>()
+
+/**
+ * An app's own icon (its launcher icon, in colour) centred at [cx], [cy], as large as an icon of [em] -- for a tile or a
+ * shortcut that starts the app without an icon of its own. Nothing for an app that is not there.
+ */
+@Composable
+fun BoxScope.AppIconAt(pkg: String, cx: Float, cy: Float, em: Float) {
+    val g = LocalGeo.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val pic = remember(pkg) {
+        APP_ICONS[pkg] ?: runCatching {
+            val d = context.packageManager.getApplicationIcon(pkg)
+            val px = 144
+            val bmp = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
+            d.setBounds(0, 0, px, px)
+            d.draw(android.graphics.Canvas(bmp))
+            bmp.asImageBitmap()
+        }.getOrNull()?.also { APP_ICONS[pkg] = it }
+    } ?: return
+    // launcher icons leave a margin around their picture: a little larger than the glyph's em
+    val size = g.px(em) * 1.15f
+    androidx.compose.foundation.Image(pic, null, Modifier.offset {
+        androidx.compose.ui.unit.IntOffset((cx - size / 2).roundToInt(), (cy - size / 2).roundToInt())
+    }.size(g.dpOf(size), g.dpOf(size)), filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
+}
 
 /**
  * A weather picture as the ESP32's design places it (compose.py fit_icon): cut to what it draws, scaled to fill its

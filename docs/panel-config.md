@@ -414,7 +414,7 @@ weather, status icons and info lines do not show; the hardware buttons still swi
 | `weather_page` | page id | opened by tapping the weather icon |
 | `clock_page` | page id | opened by tapping the clock or the date |
 | `status_icons` | up to 10 indicators | the small icons in the top row |
-| `shortcuts` | up to 12 indicators | the large icons, three rows of four, numbered as read (the first four the top row, right-aligned); each may `open` a page, tapped while it is shown |
+| `shortcuts` | up to 12 indicators | the large icons, three rows of four, numbered as read (the first four the top row, right-aligned); each may `open` a page, tapped while it is shown; on the NSPanel Pro instead start an app (`"app": "com.spotify.music"`, without `icon` it shows the app's own) or switch a relay (`"relay": 1` or `2`, the Gen2's; the ESP32's too), one of the three |
 | `info` | up to 2 lines | two text lines below the value rows, see below |
 
 A **relay** is `{"label", "text"?, "item"?, "relay"?, "hidden"?, "open"?, "double"?, "triple"?, "hold"?, "events"?}` and describes one of the two
@@ -475,7 +475,8 @@ does:
   own, `"relay": {"item"}`: that item is sent `ON` or `OFF`, the relay follows it; the web interface does not offer
   it for a button that "does nothing", whose load must not be switched at the wall);
 - `{"item": "..."}` toggles an item, as a tile does;
-- `{"open": "..."}` opens a page, or `next` / `previous` in the swipe row.
+- `{"open": "..."}` opens a page, or `next` / `previous` in the swipe row;
+- `{"app": "..."}` starts an app (an Android package, the NSPanel Pro's).
 
 `events` names an item (a String) that is sent every press as a command, as Tasmota names them:
 `SINGLE`, `DOUBLE`, `TRIPLE`, `HOLD` and `CLEAR` (let go after a hold), for a rule on "received
@@ -570,9 +571,11 @@ they fit, else the ninth on a second sheet.
 | `label` | string | |
 | `icon`, `color` | | |
 | `item` | item | the item the button shows and acts on |
-| `action` | `toggle`, `command`, `open`, `none` | default: `open` if `open` is set, else `toggle` if there is an item, else `none` |
+| `action` | `toggle`, `command`, `open`, `app`, `relay`, `none` | default: `open` if `open` is set, else `toggle` if there is an item, else `none`; `app` is the NSPanel Pro's (the ESP32 does nothing) |
 | `command` | string | sent to the item for `action: command`, e.g. `dock`, `ON`, `50` |
 | `open` | page id | opened by the button (cover, light, media, entities, qr ...) |
+| `app` | Android package | **NSPanel Pro only**: the app `action: app` starts, e.g. `com.spotify.music` (the web interface lists the panel's apps); without `icon` the tile shows the app's own icon, in colour |
+| `relay` | `1`, `2` | the relay `action: relay` switches (the ESP32's and the NSPanel Pro Gen2's; the first generation has none), as its home button's `"relay": true` does (one following an item of its own: that item is sent `ON` / `OFF`); the tile is lit while the relay is on, its state line on / off; `confirm` asks first; not a relay whose home button leaves it alone (`"relay": false`): a tap does nothing then |
 | `value` | `on_off`, `percent`, `none` | what the state line above the name shows (`percent` with a bar); default by the item, whatever the button does: `percent` for one in % (a dimmer, a rollershutter), `on_off` for a switch or a contact, else `none` |
 | `always_active` | bool | draw the button active regardless of the item's state |
 | `value_style` | rules (see below) | by the item's state: `"active": true / false` draws the button active or not (else its state decides: `on`, else ON / OPEN / above 0), `"layout": "corner" / "center"` places its icon (else its own `layout`), `color` the icon's colour, `blink`, `icon` another icon, e.g. `[{"above": 65, "active": true, "color": "red"}]`; `always_active` still wins |

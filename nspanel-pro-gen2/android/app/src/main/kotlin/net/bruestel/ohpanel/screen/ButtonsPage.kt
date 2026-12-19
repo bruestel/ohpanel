@@ -131,16 +131,22 @@ private fun BoxScope.Tile(c: Ctx, page: JsonObject, b: JsonObject, x: Float, y: 
     val style = c.styleOf(b)
     val center = if (style.layout.isNotEmpty()) style.layout == "center" else str(b, "layout") == "center"
     val action = str(b, "action", if (has(b, "open")) "open" else if (has(b, "item")) "toggle" else "none")
+    // a relay's tile (the Gen2's): lit while the relay is on, its state line on / off; without the relay: off
+    val relay = if (action == "relay") (int(b, "relay") ?: 0) else 0
+    // (the preview's: as its home buttons show them, one on, one off)
+    val relayOn = relay > 0 && (LocalPreviewRelays.current ?: ScreenItems.relays.value).getOrElse(relay - 1) { false }
     val st = c.stateOf(b)
     val type = st?.type.orEmpty()
     val value = str(b, "value", when {
+        relay > 0 && !has(b, "item") -> "on_off"
         type == "Percent" -> "percent"
         type == "OnOff" || type == "OpenClosed" -> "on_off"
         type.isEmpty() && action == "toggle" -> "on_off"
         else -> "none"
     })
-    val active = flag(b, "always_active") || (if (style.active >= 0) style.active == 1 else c.on(b))
-    val ring = t.ring && active && (has(b, "item") || flag(b, "always_active") || style.active == 1)
+    val active = flag(b, "always_active") ||
+        (if (style.active >= 0) style.active == 1 else if (relay > 0 && !has(b, "item")) relayOn else c.on(b))
+    val ring = t.ring && active && (has(b, "item") || relay > 0 || flag(b, "always_active") || style.active == 1)
     val anim = tween<Color>(220)
     val bg by animateColorAsState((if (active) t.tileOn else t.tile).color(), anim, label = "tile")
     val fg by animateColorAsState((if (active) t.tileOnText else t.tileDim).color(), anim, label = "name")
@@ -156,6 +162,8 @@ private fun BoxScope.Tile(c: Ctx, page: JsonObject, b: JsonObject, x: Float, y: 
     }
     val blinkOff = style.blink > 0 && frameNow(2, style.blink.coerceIn(200, 2000)) == 1
     val icon = if (style.icon.isNotEmpty()) c.design.glyph(style.icon) else c.glyph(b)
+    // an app's tile without an icon of its own: the app's (in colour, not tinted by the state)
+    val appIcon = if (action == "app" && style.icon.isEmpty() && !has(b, "icon")) str(b, "app") else ""
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.94f else 1f, spring(dampingRatio = 0.55f, stiffness = 600f), label = "press")
@@ -167,6 +175,11 @@ private fun BoxScope.Tile(c: Ctx, page: JsonObject, b: JsonObject, x: Float, y: 
             .clickable(press, indication = null) {
                 when (action) {
                     "open" -> act(null, str(b, "open"))
+                    "app" -> str(b, "app").takeIf { it.isNotEmpty() }?.let { act(null, APP + it) }
+                    // asked first where it says so, as a toggle: "Switch on?" while off
+                    // not one this panel cannot switch (none on the first generation; its button leaves it alone:
+                    // "relay": false) -- as the ESP32's relay_to_switch: nothing asked then either
+                    "relay" -> if (relay > 0 && relaySwitchable(c, relay - 1)) act(Ask(page, b, "", if (relayOn) "OFF" else "ON", relay), null)
                     "toggle", "command" -> {
                         val item = str(b, "item")
                         if (item.isEmpty()) return@clickable
@@ -177,10 +190,12 @@ private fun BoxScope.Tile(c: Ctx, page: JsonObject, b: JsonObject, x: Float, y: 
             },
     ) {
         if (center) {
-            if (!blinkOff) IconAt(icon, w / 2, h * 0.40f, Fonts.ICON48, iconColour)
+            if (appIcon.isNotEmpty()) AppIconAt(appIcon, w / 2, h * 0.40f, Fonts.ICON48)
+            else if (!blinkOff) IconAt(icon, w / 2, h * 0.40f, Fonts.ICON48, iconColour)
             TextMid(str(b, "label"), w / 2, h - g.px(17f), Fonts.TEXT[0], fg, Align.CENTER, maxWidth = w - g.px(12f))
         } else {
-            if (!blinkOff) IconAt(icon, g.px(21.5f), g.px(23.5f), Fonts.ICON32, iconColour)
+            if (appIcon.isNotEmpty()) AppIconAt(appIcon, g.px(21.5f), g.px(23.5f), Fonts.ICON32)
+            else if (!blinkOff) IconAt(icon, g.px(21.5f), g.px(23.5f), Fonts.ICON32, iconColour)
             val pad = g.px(8f)
             if (text.isNotEmpty()) TextMid(text, pad, h - g.px(44f), Fonts.TEXT[0], stateColour, maxWidth = w - 2 * pad)
             TextMid(str(b, "label"), pad, h - g.px(26f), Fonts.TEXT[1], fg, maxWidth = w - 2 * pad)
