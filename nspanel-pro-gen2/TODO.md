@@ -21,3 +21,8 @@
   1. Texts cheaper: fewer text nodes (a block's texts in one Canvas, measured once), the clock's large digits.
   Tried without effect: the wake word's models paused while the row moves (they take about a tenth of a core; at
   rest the render thread a fifth, the main thread a seventh: the weather icon's frames).
+
+- **Portrait on the 120.** The NSPanel Pro 120 stands landscape so far: every page is the landscape design fitted
+  to the screen (Geo), so turned upright it would be a band in the middle. To try: the 120 upright, with the pages laid
+  out for portrait as the ESP32's US portrait design has them (home, buttons, entities, weather, favourites, cover),
+  and the editor's preview with it.
