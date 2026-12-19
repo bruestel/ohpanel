@@ -47,6 +47,8 @@ static QueueHandle_t g_queue = nullptr;
 static TaskHandle_t g_display_task_handle = nullptr;
 static appdisplay::DisplaySettings g_settings;
 static appdisplay::PanelStatus g_status;
+static appdisplay::Hooks g_hooks;
+static std::string g_design_version;
 
 enum class JobKind : uint8_t { Config, Status, State, Start, Button, Relay, Options, Message };
 struct Job {
@@ -145,25 +147,36 @@ static void display_task(void *) {
     cb.request = [](const std::string &item, const std::string &command) { appoh::send_request(item, command); };
     cb.secret_command = [](const std::string &item, const std::string &command) { appoh::send_command(item, command, true); };
     cb.update = [](const std::string &item, const std::string &state) { appoh::send_state(item, state); };
-    cb.relay = [](int, bool) {};
-    cb.restart = [] {};
-    cb.sound = [](const std::string &, int) {};
+    cb.relay = [](int index, bool on) {
+        if (g_hooks.relay) g_hooks.relay(index, on);
+    };
+    cb.restart = [] {
+        if (g_hooks.restart) g_hooks.restart();
+    };
+    cb.sound = [](const std::string &tone, int volume) {
+        if (g_hooks.sound) g_hooks.sound(tone, volume);
+    };
     cb.options = [](const std::string &item, std::vector<appoh::Option> &out, bool refresh) { return appoh::options(item, out, refresh); };
     cb.expect = [](const std::string &item, const std::string &state) { appoh::expect(item, state); };
     cb.limits = [](const std::string &item, appoh::Limits &out) { return appoh::limits(item, out); };
     cb.members = [](const std::string &group, std::vector<appoh::Member> &out, bool refresh) { return appoh::members(group, out, refresh); };
     cb.metadata = [](const std::string &item, std::map<std::string, appoh::Metadata> &out, bool refresh) { return appoh::metadata(item, out, refresh); };
-    cb.remember = [](const std::string &, int) {};
+    cb.remember = [](const std::string &key, int value) {
+        if (g_hooks.remember) g_hooks.remember(key, value);
+    };
     cb.label = [](const std::string &item, std::string &out, int max_age_s) { return appoh::label(item, out, max_age_s); };
     cb.category = [](const std::string &item, std::string &out) { return appoh::category(item, out); };
     cb.cover = [](const std::string &, int, int, int, appdisplay::Reveal, int, int) {};
     cb.system = [] {
-        appdisplay::SystemInfo i;
+        appdisplay::SystemInfo i = g_hooks.system ? g_hooks.system() : appdisplay::SystemInfo{};
         appdisplay::DeviceInfo d;
         if (appdisplay::display_info(d)) {
             i.display_model = d.model;
             i.display_firmware = d.firmware;
         }
+        const appdisplay::DesignCheck c = appdisplay::design_check();
+        i.display_outdated = c.known && !c.current();
+        i.display_design = c.known ? c.actual : "";
         return i;
     };
     g_engine = std::make_unique<appdisplay::Engine>(*g_sink, std::move(cb));
@@ -339,11 +352,9 @@ const char *appdisplay::variant() {
 #endif
 }
 appdisplay::DesignCheck appdisplay::design_check() {
-#ifdef OHPANEL_BOARD_S3
-    return {false, "s3-4848s040", "s3-4848s040"};
-#else
-    return {false, "", ""};
-#endif
+    if (g_design_version.empty())
+        return {false, "", ""};
+    return {true, g_design_version, g_design_version};
 }
 void appdisplay::state_changed(const std::string &item) {
     post(new Job{JobKind::State, item, {}});
@@ -354,7 +365,8 @@ void appdisplay::config_changed(const std::string &json) {
 }
 
 bool appdisplay::begin(const Config &config, Hooks hooks) {
-    (void)config; (void)hooks;
+    (void)config;
+    g_hooks = std::move(hooks);
     ESP_LOGI("s3_display", "Initializing S3 display backend...");
     g_assets = std::make_unique<appdisplay::s3::Package>();
     if (!g_assets->load()) {
@@ -369,6 +381,13 @@ bool appdisplay::begin(const Config &config, Hooks hooks) {
                        display_layout_json_size, layout_json)) {
         ESP_LOGE("s3_display", "Failed to inflate manifest or layout");
         return false;
+    }
+    g_design_version.clear();
+    if (cJSON *manifest = cJSON_Parse(manifest_json.c_str())) {
+        const cJSON *design = cJSON_GetObjectItem(manifest, "design");
+        if (cJSON_IsString(design))
+            g_design_version = design->valuestring;
+        cJSON_Delete(manifest);
     }
     if (!g_renderer->init(
             reinterpret_cast<const uint8_t *>(manifest_json.data()), manifest_json.size(),
