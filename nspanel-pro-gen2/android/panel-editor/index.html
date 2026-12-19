@@ -215,6 +215,8 @@ input:not([type=checkbox]):focus,select:focus,textarea:focus,
 input:not([type=checkbox]):focus-visible,select:focus-visible,textarea:focus-visible{outline:none;box-shadow:inset 0 0 0 1px var(--alt)}
 input[type=checkbox]:focus:not(:focus-visible){outline:none}  /* a click leaves no ring; the keyboard's stays */
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.75rem}
+/* side by side: the inputs on one line, a label that wraps over two growing upwards */
+.row>label:not(.check){align-content:end}
 .actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
 #uTestBox{margin:0 0 .85rem}
 #uTestBox .sub{color:var(--dim);font-size:13px}
@@ -8267,11 +8269,11 @@ function pvEditor() {
       facts.textContent = weatherFeedFacts(ref) + ' Today\'s icon, high and low (and the temperature now) come from it; ' +
         'an item set for one of them still counts.';
       rows.push(pvRow(field('Item', itemField(ref.item, v => setFeed('item', v), 'String')),
-                      field('Codes of "icon"', selectInput(codes, ref.codes || '', v => setFeed('codes', v)))), facts, weatherFeedHelp());
+                      field('Codes of "icon"', selectInput(codes, ref.codes === 'openweathermap' ? '' : ref.codes, v => setFeed('codes', v)))), facts, weatherFeedHelp());
     } else {
       const w = h.weather_icon || {};
       rows.push(pvRow(field('Item with the condition code', itemField(w.item, v => pvHomeRef('weather_icon', 'item', v), 'Number,String')),
-                      field('Codes (the openHAB channel the item is linked to)', selectInput(codes, w.codes, v => pvHomeRef('weather_icon', 'codes', v)))));
+                      field('Codes (the openHAB channel the item is linked to)', selectInput(codes, w.codes === 'openweathermap' ? '' : w.codes, v => pvHomeRef('weather_icon', 'codes', v)))));
     }
     box.append(...rows,
       pvRow(field('Tapping it opens', selectInput(pvPageOptions(), h.weather_page,
