@@ -70,7 +70,11 @@ object SelfCompile {
         val now = runCatching {
             if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) "" else filter(pkg)
         }.getOrDefault("")
-        val needed = now.isNotEmpty() && now != "speed" && now != "everything"
+        // while developing: left as Android installed it where the panel has the marker file (adb shell touch
+        // /data/local/tmp/ohpanel-no-compile), each install then up in seconds, not minutes -- slower to use
+        val dev = runCatching { Root.run("[ -e $NO_COMPILE ]").code == 0 }.getOrDefault(false)
+        if (dev) Log.i(TAG, "$NO_COMPILE there: not compiled (compiled as \"$now\")")
+        val needed = !dev && now.isNotEmpty() && now != "speed" && now != "everything"
         // compiling marked before it is known as checked: the start screen never goes in between
         if (needed) since.value = System.currentTimeMillis()
         checkedNow.value = true
@@ -97,6 +101,8 @@ object SelfCompile {
     }
 
     private const val PREFS = "compile"
+    /** Where it is, nothing is compiled after an install: for development (adb can write there, root reads it). */
+    private const val NO_COMPILE = "/data/local/tmp/ohpanel-no-compile"
     private const val RELAUNCH = "relaunch"
     private const val TOOK = "took_ms"
 
