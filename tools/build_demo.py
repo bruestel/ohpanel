@@ -55,7 +55,7 @@ def qr_codes(config):
         return {}
     with tempfile.TemporaryDirectory() as tmp:
         src, exe = pathlib.Path(tmp) / "qr.c", pathlib.Path(tmp) / "qr"
-        src.write_text(QR_C)
+        src.write_text(QR_C, encoding="utf-8")
         qrc = ROOT / "components" / "qrcodegen"
         subprocess.run(["cc", "-O1", "-o", str(exe), str(src), str(qrc / "src" / "qrcodegen.c"), "-I", str(qrc / "include")],
                        check=True)

@@ -59,10 +59,157 @@ def _image(em):
 def _svg(path):
     def draw(em):
         from PIL import Image
-        png = subprocess.run(["rsvg-convert", "-w", str(em), "-h", str(em), path],
-                             capture_output=True, check=True).stdout
-        return Image.open(io.BytesIO(png)).getchannel("A")
+        try:
+            png = subprocess.run(["rsvg-convert", "-w", str(em), "-h", str(em), path],
+                                 capture_output=True, check=True).stdout
+            return Image.open(io.BytesIO(png)).getchannel("A")
+        except (FileNotFoundError, subprocess.CalledProcessError, OSError):
+            return _svg_fallback(path, em)
     return draw
+
+
+def _svg_fallback(path, em):
+    """Rasterise the small SVG files in assets/icons without rsvg-convert.
+
+    Supports the subset used there: a viewBox, filled paths (M/L/H/V/C/Q/Z,
+    even-odd fill), circles with fill and/or stroke. Drawn at 4x and scaled."""
+    import re
+    import xml.etree.ElementTree as ET
+    from PIL import Image, ImageChops, ImageDraw
+    root = ET.parse(path).getroot()
+    vb = [float(v) for v in root.attrib.get("viewBox", "0 0 24 24").replace(",", " ").split()]
+    vx, vy, vw, vh = vb if len(vb) == 4 else (0, 0, 24, 24)
+    ss = 4
+    w = h = em * ss
+    sx, sy = w / vw, h / vh
+
+    def pt(x, y):
+        return ((x - vx) * sx, (y - vy) * sy)
+
+    def path_points(d):
+        toks = re.findall(r"[MmLlHhVvCcQqZz]|-?\d*\.?\d+(?:[eE][-+]?\d+)?", d)
+        subpaths, cur = [], []
+        x = y = 0.0
+        start = (0.0, 0.0)
+        cmd = ""
+        i = 0
+
+        def num():
+            nonlocal i
+            v = float(toks[i])
+            i += 1
+            return v
+
+        def cubic(p0, p1, p2, p3):
+            for k in range(1, 13):
+                t = k / 12.0
+                a, b, c, dd = (1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t * t, t ** 3
+                yield (a * p0[0] + b * p1[0] + c * p2[0] + dd * p3[0],
+                       a * p0[1] + b * p1[1] + c * p2[1] + dd * p3[1])
+
+        def quad(p0, p1, p2):
+            for k in range(1, 11):
+                t = k / 10.0
+                yield ((1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * p1[0] + t * t * p2[0],
+                       (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * p1[1] + t * t * p2[1])
+
+        while i < len(toks):
+            if re.match(r"[A-Za-z]", toks[i]):
+                cmd = toks[i]
+                i += 1
+            rel = cmd.islower()
+            c0 = cmd.upper()
+            if c0 == "Z":
+                if cur:
+                    subpaths.append((cur, True))
+                    cur = []
+                x, y = start
+                cmd = ""
+                continue
+            if c0 == "M":
+                nx, ny = num(), num()
+                if rel:
+                    nx, ny = x + nx, y + ny
+                if cur:
+                    subpaths.append((cur, False))
+                cur = [pt(nx, ny)]
+                x, y = nx, ny
+                start = (nx, ny)
+                cmd = "l" if rel else "L"
+            elif c0 == "L":
+                nx, ny = num(), num()
+                if rel:
+                    nx, ny = x + nx, y + ny
+                cur.append(pt(nx, ny))
+                x, y = nx, ny
+            elif c0 == "H":
+                nx = num()
+                if rel:
+                    nx = x + nx
+                x = nx
+                cur.append(pt(x, y))
+            elif c0 == "V":
+                ny = num()
+                if rel:
+                    ny = y + ny
+                y = ny
+                cur.append(pt(x, y))
+            elif c0 == "C":
+                x1, y1, x2, y2, x3, y3 = (num() for _ in range(6))
+                if rel:
+                    x1, y1, x2, y2, x3, y3 = x + x1, y + y1, x + x2, y + y2, x + x3, y + y3
+                p0 = pt(x, y)
+                cur.extend(pt(px, py) for px, py in cubic(p0, pt(x1, y1), pt(x2, y2), pt(x3, y3)))
+                x, y = x3, y3
+            elif c0 == "Q":
+                x1, y1, x2, y2 = (num() for _ in range(4))
+                if rel:
+                    x1, y1, x2, y2 = x + x1, y + y1, x + x2, y + y2
+                cur.extend(pt(px, py) for px, py in quad(pt(x, y), pt(x1, y1), pt(x2, y2)))
+                x, y = x2, y2
+        if cur:
+            subpaths.append((cur, False))
+        return subpaths
+
+    img = Image.new("L", (w, h), 0)
+    dr = ImageDraw.Draw(img)
+    for elem in root.iter():
+        tag = elem.tag.split("}")[-1]
+        fill = elem.attrib.get("fill", "black") != "none"
+        stroke = elem.attrib.get("stroke", "none") != "none"
+        sw = max(1, round(float(elem.attrib.get("stroke-width", "1")) * sx))
+        if tag == "circle":
+            cx = float(elem.attrib.get("cx", 0))
+            cy = float(elem.attrib.get("cy", 0))
+            r = float(elem.attrib.get("r", 0))
+            box = [pt(cx - r, cy - r)[0], pt(cx - r, cy - r)[1], pt(cx + r, cy + r)[0], pt(cx + r, cy + r)[1]]
+            if fill:
+                dr.ellipse(box, fill=255)
+            if stroke:
+                dr.ellipse(box, outline=255, width=sw)
+        elif tag == "path":
+            if fill:
+                acc = Image.new("L", (w, h), 0)
+                for points, _closed in path_points(elem.attrib.get("d", "")):
+                    if len(points) < 3:
+                        continue
+                    one = Image.new("L", (w, h), 0)
+                    ImageDraw.Draw(one).polygon(points, fill=255)
+                    if elem.attrib.get("fill-rule") == "evenodd":
+                        a1 = acc.point(lambda v: 255 if v >= 128 else 0).convert("1")
+                        o1 = one.convert("1")
+                        acc = ImageChops.logical_xor(a1, o1).convert("L")
+                    else:
+                        acc = ImageChops.lighter(acc, one)
+                img = ImageChops.lighter(img, acc)
+                dr = ImageDraw.Draw(img)
+            if stroke:
+                for points, closed in path_points(elem.attrib.get("d", "")):
+                    if closed:
+                        points = points + points[:1]
+                    if len(points) >= 2:
+                        dr.line(points, fill=255, width=sw, joint="curve")
+    return img.resize((em, em), Image.LANCZOS)
 
 
 def _bars(frame, em):

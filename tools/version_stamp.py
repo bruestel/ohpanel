@@ -34,9 +34,9 @@ def git(*args):
 git("update-index", "-q", "--refresh")
 version = git("describe", "--tags", "--always", "--dirty")
 if version:
-    previous = STAMP.read_text().strip() if STAMP.exists() else ""
+    previous = STAMP.read_text(encoding="utf-8").strip() if STAMP.exists() else ""
     if version != previous:
         BUILD.mkdir(parents=True, exist_ok=True)
-        STAMP.write_text(version + "\n")
+        STAMP.write_text(version + "\n", encoding="utf-8")
         (ROOT / "CMakeLists.txt").touch()   # also the first time: what was configured is unknown
         print(f"Firmware version {previous or '?'} -> {version}: configuring again")

@@ -67,7 +67,7 @@ def files(name):
     if version.endswith("-dirty"):
         sys.exit(f"make_release: the firmware is {version}: commit first, then build again")
     factory = one(variant.build_dir(name) / f"ohpanel-{board}-factory-{version}.bin")
-    design = json.loads(variant.manifest(name).read_text())["design"]
+    design = json.loads(variant.manifest(name).read_text(encoding="utf-8"))["design"]
     tft = ROOT / "boards" / "nspanel" / "nextion" / "display" / f"ohpanel-{board}-display-{design}.tft"
     if not tft.exists():
         sys.exit(f"make_release: {tft.relative_to(ROOT)} is missing: run boards/nspanel/nextion/build.sh {name} and "

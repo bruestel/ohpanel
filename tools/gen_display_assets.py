@@ -68,6 +68,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import variant  # noqa: E402
 
 VARIANT = variant.current(env)
+IS_S3 = not variant.is_nextion(VARIANT)
 
 SRC = ROOT / "boards" / "nspanel" / "nextion" / "icons.json"
 FONT = ROOT / "boards" / "nspanel" / "nextion" / "assets" / "fonts" / "materialdesignicons-webfont.ttf"
@@ -91,7 +92,7 @@ def c_json_z(name, path):
     the ROM's inflater): `name`_z, its length `name`_z_size and the text's
     length `name`_size. A display manifest without what only the tools read."""
     import json
-    doc = json.loads(path.read_text())
+    doc = json.loads(path.read_text(encoding="utf-8"))
     if isinstance(doc, dict) and "design" in doc:   # a display manifest
         # of the objects only what the firmware counts: the clock style's shortcut places (Engine::load_design)
         clock = (doc.get("objects") or {}).get("home_clock") or []
@@ -116,7 +117,7 @@ def own():
 def icons():
     """(name, glyph bytes) sorted by name: the MDI table and OHpanel's own icons."""
     out = []
-    table = json.loads(SRC.read_text())
+    table = json.loads(SRC.read_text(encoding="utf-8"))
     for name, code in own().code_points().items():
         if name in table:
             raise SystemExit(f"gen_display_assets: own icon {name} is in the MDI table too")
@@ -166,7 +167,7 @@ def pictures():
 
 def meta():
     """Categories and aliases per glyph, as JSON."""
-    src = json.loads(META.read_text())
+    src = json.loads(META.read_text(encoding="utf-8"))
     n = glyph_count()
     of, aliases = [[] for _ in range(n)], [[] for _ in range(n)]
     table = dict(icons())
@@ -229,10 +230,12 @@ def generate(blob):
         + c_json_z("display_manifest_json", MANIFEST)
         + c_json_z("weather_icons_json", WEATHER)
     )
-    if OUT.is_file() and OUT.read_text() == text:
+    if IS_S3:
+        text += c_json_z("display_layout_json", variant.layout(VARIANT))
+    if OUT.is_file() and OUT.read_text(encoding="utf-8") == text:
         return
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(text)
+    OUT.write_text(text, encoding="utf-8")
 
 
 def main():
@@ -246,6 +249,9 @@ def main():
             else:
                 sys.exit(__doc__)
         return
+    if IS_S3:
+        import gen_s3
+        gen_s3.ensure(ROOT)
     blob = image()
     generate(blob)
     if not ICON_SET.exists() or ICON_SET.read_bytes() != blob:  # unchanged: no rebuild

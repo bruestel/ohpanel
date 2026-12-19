@@ -63,7 +63,7 @@ def main():
 
     table = dict(OWN)
     table.update(glyph)
-    before = json.loads(TABLE.read_text()) if TABLE.exists() else {}
+    before = json.loads(TABLE.read_text(encoding="utf-8")) if TABLE.exists() else {}
     kept, gone = [], []
     for name in before:
         if name in table:
@@ -84,7 +84,7 @@ def main():
 
     (FONTS / "materialdesignicons-webfont.ttf").write_bytes(font["fonts/materialdesignicons-webfont.ttf"])
     (FONTS / "MDI-LICENSE.txt").write_bytes(font["LICENSE"])
-    TABLE.write_text(json.dumps({n: table[n].encode().hex().upper() for n in sorted(table)}, indent=4,
+    TABLE.write_text(json.dumps({n: table[n].encode().hex().upper() for n in sorted(table)}, indent=4, encoding="utf-8",
                                 ensure_ascii=False) + "\n")
     META.write_text(json.dumps(meta, separators=(",", ":"), ensure_ascii=False) + "\n")
     print(f"Material Design Icons {version}: {len(icons)} icons, {len(categories)} categories")
