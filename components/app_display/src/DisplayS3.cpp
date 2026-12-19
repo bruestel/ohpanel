@@ -368,6 +368,8 @@ bool appdisplay::begin(const Config &config, Hooks hooks) {
     (void)config;
     g_hooks = std::move(hooks);
     ESP_LOGI("s3_display", "Initializing S3 display backend...");
+    if (!icons_begin())
+        ESP_LOGE("s3_display", "Failed to load the embedded icon set");
     g_assets = std::make_unique<appdisplay::s3::Package>();
     if (!g_assets->load()) {
         ESP_LOGE("s3_display", "Failed to load s3_assets.bin");
