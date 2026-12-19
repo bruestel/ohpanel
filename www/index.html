@@ -7551,7 +7551,7 @@ function colorField(value, onChange, dflt, dfltColor, custom = true, none = 'def
 }
 
 /* The docs' part on the page in the editor (its type's; home: the home screen's), beside its heading. */
-const PAGE_DOCS = {buttons: 'buttons-up-to-8-buttons', entities: 'entities-a-list-of-states',
+const PAGE_DOCS = {buttons: 'buttons-up-to-12-buttons', entities: 'entities-a-list-of-states',
                    media_favorites: 'media_favorites-stations-to-choose-from', settings: 'the-settings-page'};
 function pvDocLink(page) {
   const a = document.createElement('a');
@@ -9615,6 +9615,11 @@ function pvEntityFeedForm(box, page, set, two) {
 /* A button page's tiles: its own, or a group's members (Engine::button_at) -- with the group's form of an entity
    page, and only those that are on as the page opens. */
 function pvButtonsGroupForm(box, page) {
+  // buttons 9 to 12 (a configuration shared with an NSPanel Pro, which shows them): not on this panel
+  const beyond = (page.buttons || []).slice(8).filter(Boolean).length;
+  if (!page.group && beyond)
+    box.append(note('This page has ' + (8 + beyond > 9 ? 'buttons 9 to ' + (8 + beyond) : 'a ninth button')
+                    + ': this panel shows the first 8 (the NSPanel Pro all 12). They stay in the configuration.'));
   const set = (k, v) => pvEdit((c, p) => { if (v === '' || v === undefined || v === false) delete p[k]; else p[k] = v; });
   const grouped = !!page.group || !!ENT_GROUP_MODE[page.id];
   const mode = selectInput([['tiles', 'Fixed tiles'], ['group', 'The members of a group']], grouped ? 'group' : 'tiles', v => {

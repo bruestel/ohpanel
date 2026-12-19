@@ -32,8 +32,6 @@ import net.bruestel.ohpanel.screen.Format.obj
 import net.bruestel.ohpanel.screen.Format.str
 import kotlin.math.roundToInt
 
-private const val PER_SHEET = 8
-
 /** A station of a catalogue (Engine::Station): its stream, its key, the names on its tile and its player, icon, logo. */
 private data class Station(val uri: String, val key: String, val short: String, val name: String, val icon: String, val logo: String)
 
@@ -70,8 +68,10 @@ fun FavoritesPage(c: Ctx, page: JsonObject, titleOf: (String) -> Unit, sheetDots
     titleOf(str(page, "title"))
     val list = stationsOf(ScreenItems.options[item])
     // the button page's grid (ButtonsPage)
-    val (margin, gap, tw, th, rowGap, top) = tileGrid(g)
-    val sheets = ((list.size + PER_SHEET - 1) / PER_SHEET).coerceAtLeast(1)
+    val grid = tileGrid(g)
+    val (margin, gap, tw, th, rowGap, top) = grid
+    val per = grid.per   // stations to a sheet
+    val sheets = ((list.size + per - 1) / per).coerceAtLeast(1)
     val pager = rememberPagerState(LocalPreviewSheet.current.coerceIn(0, (sheets - 1).coerceAtLeast(0))) { sheets }
     LocalParts.current?.put("sheets", floatArrayOf(sheets.coerceAtLeast(1).toFloat()))
     sheetDots(if (sheets > 1) pager.currentPage to sheets else null)
@@ -94,8 +94,8 @@ fun FavoritesPage(c: Ctx, page: JsonObject, titleOf: (String) -> Unit, sheetDots
     }
     HorizontalPager(pager, Modifier.fillMaxSize()) { sheet ->
         Box(Modifier.fillMaxSize()) {
-            for (i in 0 until PER_SHEET) {
-                val s = list.getOrNull(sheet * PER_SHEET + i) ?: continue
+            for (i in 0 until per) {
+                val s = list.getOrNull(sheet * per + i) ?: continue
                 StationTile(c, s, margin + (i % 4) * (tw + gap), top + (i / 4) * (th + rowGap), tw, th) { play(s) }
             }
         }

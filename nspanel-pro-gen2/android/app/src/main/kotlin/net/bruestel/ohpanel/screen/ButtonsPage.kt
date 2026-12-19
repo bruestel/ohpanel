@@ -37,13 +37,19 @@ import net.bruestel.ohpanel.screen.Format.slot
 import net.bruestel.ohpanel.screen.Format.str
 import kotlin.math.roundToInt
 
-/** The button page's grid of 2 x 4: its left margin, the gap across, a tile's size, the gap down, the first row's top. */
-data class TileGrid(val margin: Float, val gap: Float, val tw: Float, val th: Float, val rowGap: Float, val top: Float)
+/**
+ * The button page's grid of [rows] x 4: its left margin, the gap across, a tile's size, the gap down, the first row's
+ * top, how many rows; [per] tiles to a sheet.
+ */
+data class TileGrid(val margin: Float, val gap: Float, val tw: Float, val th: Float, val rowGap: Float, val top: Float, val rows: Int) {
+    val per get() = 4 * rows
+}
 
 /**
  * The grid between the title and the dots, its rows a gap apart, the tiles square (the ESP32's are 1.2 times as tall
- * as wide). On a screen wider than the design (the first generation's 16:9) the height decides: the tiles keep their
- * shape, the gaps across grow.
+ * as wide): three rows where they fit as wide as four across allow (the Gen2's square screen without home's buttons
+ * on every page), else two. On a screen wider than the design (the first generation's 16:9) the height decides: the
+ * tiles keep their shape, the gaps across grow.
  */
 fun tileGrid(g: Geo): TileGrid {
     val margin = g.px(12f)
@@ -51,43 +57,64 @@ fun tileGrid(g: Geo): TileGrid {
     // below the close cross (to 36) with a gap: on the first generation's 16:9 the height decides the tiles' size
     val top0 = g.px(46f)
     val bottom0 = g.h - g.px(34f)
-    val th = minOf((g.w - 2 * margin - 3 * gap) / 4, (bottom0 - top0 - gap) / 2)
+    val wide = (g.w - 2 * margin - 3 * gap) / 4
+    val rows = if (3 * wide + 2 * gap <= bottom0 - top0) 3 else 2
+    val th = minOf(wide, (bottom0 - top0 - (rows - 1) * gap) / rows)
     val tw = th
     val across = (g.w - 2 * margin - 4 * tw) / 3
-    return TileGrid(margin, across, tw, th, gap, top0 + ((bottom0 - top0) - (2 * th + gap)) / 2)
+    return TileGrid(margin, across, tw, th, gap, top0 + ((bottom0 - top0) - (rows * th + (rows - 1) * gap)) / 2, rows)
 }
 
-/** What a tile wants done, asked first where it has "confirm". */
-data class Ask(val page: JsonObject, val button: JsonObject, val item: String, val command: String)
+/** Whether a tile or a shortcut may switch relay [i]: the panel has it, and its home button does not leave it alone. */
+fun relaySwitchable(c: Ctx, i: Int): Boolean = ScreenItems.hasRelays && i in 0 until ScreenItems.relayCount &&
+    (slot(obj(c.config, "home"), "relays", i)?.get("relay") as? JsonPrimitive)?.content != "false"
+
+/** A button page's own buttons at most (docs/panel-config.schema.json; the ESP32 shows the first 8). */
+const val MAX_BUTTONS = 12
+
+/** What a tile wants done, asked first where it has "confirm": a command to its item, or ([relay] 1 or 2) the relay switched. */
+data class Ask(val page: JsonObject, val button: JsonObject, val item: String, val command: String, val relay: Int = 0)
 
 /**
- * A button page (Engine::draw_buttons, EngineLists.cpp): its title, up to 8 tiles in two rows of four -- each an icon,
+ * A button page (Engine::draw_buttons, EngineLists.cpp): its title, up to 12 tiles in rows of four (three where they
+ * fit, else two to a sheet, the rest on the next; the ESP32 shows the first 8) -- each an icon,
  * its state and its name, a bar for a value in % (layout "corner"), or its icon large in the middle (layout
  * "center") -- the page dots under them. A tile's colours follow its state, softly; a touch presses it in.
  */
 @Composable
 fun ButtonsPage(c: Ctx, page: JsonObject, act: (Ask?, String?) -> Unit, sheetDots: (Pair<Int, Int>?) -> Unit) {
     val g = LocalGeo.current
-    val (margin, gap, tw, th, rowGap, top) = tileGrid(g)
-    // its own buttons, or a group's members eight to a sheet (EngineLists.cpp button_raw)
+    val grid = tileGrid(g)
+    val (margin, gap, tw, th, rowGap, top) = grid
+    val per = grid.per
+    // its own buttons, or a group's members a sheet's worth to a sheet (EngineLists.cpp button_raw)
     val group = str(page, "group")
     androidx.compose.runtime.LaunchedEffect(str(page, "id")) {
         ScreenItems.askInfo(60)
         if (group.isNotEmpty()) ScreenItems.askGroup(group, str(page, "metadata"))
     }
-    val tiles: List<JsonObject?> = if (group.isEmpty()) (0 until 8).map { slot(page, "buttons", it) }
+    val tiles: List<JsonObject?> = if (group.isEmpty()) (0 until MAX_BUTTONS).map { slot(page, "buttons", it) }
         else groupRows(c, page, ScreenItems.groups["$group|${str(page, "metadata")}"])
-    val sheets = ((tiles.size + 7) / 8).coerceAtLeast(1)
+    // its own: as many sheets as its last button needs (two rows: the ninth on to a second)
+    val count = if (group.isEmpty()) tiles.indexOfLast { it != null } + 1 else tiles.size
+    // the preview's edit mode: a sheet more where the last is full and there is room for more (the ninth added there)
+    val more = LocalPreviewEdit.current && group.isEmpty() && count > 0 && count % per == 0 && count < MAX_BUTTONS
+    val sheets = ((count + per - 1) / per + if (more) 1 else 0).coerceAtLeast(1)
     val pager = androidx.compose.foundation.pager.rememberPagerState(LocalPreviewSheet.current.coerceIn(0, sheets - 1)) { sheets }
     sheetDots(if (sheets > 1) pager.currentPage to sheets else null)
-    // the preview's places: every tile of the grid (an empty one adds), its own buttons only (a group's are its members)
-    if (group.isEmpty()) for (i in 0 until 8)
-        Part("tile:$i", margin + (i % 4) * (tw + gap), top + (i / 4) * (th + rowGap), tw, th)
+    TellPager(pager)
+    // the preview's places: every tile of the sheet shown (an empty one adds), its own buttons only (a group's are its
+    // members)
+    val shownSheet = LocalPreviewSheet.current.coerceIn(0, sheets - 1)
+    if (group.isEmpty()) for (k in 0 until per) {
+        val i = shownSheet * per + k
+        if (i < MAX_BUTTONS) Part("tile:$i", margin + (k % 4) * (tw + gap), top + (k / 4) * (th + rowGap), tw, th)
+    }
     LocalParts.current?.put("sheets", floatArrayOf(sheets.toFloat()))
     androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize()) { sheet ->
         Box(Modifier.fillMaxSize()) {
-            for (i in 0 until 8) {
-                val b = tiles.getOrNull(sheet * 8 + i) ?: continue
+            for (i in 0 until per) {
+                val b = tiles.getOrNull(sheet * per + i) ?: continue
                 if (!c.visible(b)) continue
                 val x = margin + (i % 4) * (tw + gap)
                 val y = top + (i / 4) * (th + rowGap)

@@ -156,7 +156,6 @@
   {"name": "buttons: toggle without item", "config": {"version": 1, "pages": [{"id": "a", "type": "buttons", "title": "x", "buttons": [{"icon": "home", "action": "toggle"}]}]}, "issue": "pages[0].buttons[0]"},
   {"name": "buttons: command without command", "config": {"version": 1, "pages": [{"id": "a", "type": "buttons", "title": "x", "buttons": [{"icon": "home", "item": "V", "action": "command"}]}]}, "issue": "pages[0].buttons[0]"},
   {"name": "buttons: opens no page", "config": {"version": 1, "pages": [{"id": "a", "type": "buttons", "title": "x", "buttons": [{"icon": "home", "open": "b"}]}]}, "issue": "pages[0].buttons[0].open"},
-  {"name": "buttons: nine", "config": {"version": 1, "pages": [{"id": "a", "type": "buttons", "title": "x", "buttons": [null, null, null, null, null, null, null, null, null]}]}, "issue": "pages[0].buttons"},
   {"name": "buttons: group", "config": {"version": 1, "pages": [{"id": "a", "type": "buttons", "title": "x", "group": "Lights", "only_on": true}]}, "valid": true},
   {"name": "buttons: group and buttons", "config": {"version": 1, "pages": [{"id": "a", "type": "buttons", "title": "x", "group": "Lights", "buttons": []}]}, "issue": "pages[0]"},
   {"name": "buttons: only_on without group", "config": {"version": 1, "pages": [{"id": "a", "type": "buttons", "title": "x", "only_on": true}]}, "issue": "pages[0]"},

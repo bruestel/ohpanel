@@ -84,9 +84,13 @@ takes them and ignores them.
   design (the backgrounds made anew at its size, the same fonts and icons, the openHAB icons, the weather pictures),
   rendered smoothly and with animations. Where it does otherwise:
   - The screen is square (480 x 480): each part of a page stays as the design has it, the room a taller screen has
-    goes between them; lists, cards and sheets hold as many rows as fit.
+    goes between them; lists, cards and sheets hold as many rows as fit; a button page and the media favourites three
+    rows of four where they fit (not with home's buttons on every page).
   - It has no front buttons: the relays' buttons on home (`relay_style`) take their place -- a tap, two or three taps
     and a hold do what the ESP32's presses do (`double`, `triple`, `hold`, `events`, `open: next` / `previous`).
+  - Tiles, shortcuts and the home buttons' `double`, `triple` and `hold` may start an app (`app`) installed on the
+    panel; tiles and shortcuts may switch a relay (`relay`, the Gen2's). Back to OHpanel: OHpanel's handle at the
+    screen's left edge (a tap is Back, a long press brings OHpanel up).
   - The first generation has no relays: home shows the buttons configured in `home.relays` (up to two, as the
     Gen2's, `relay_style` the same), each switching its `item` only, lit while the item is on; `relay` does nothing.
     `page_fade` does nothing (the pages slide).
@@ -555,10 +559,11 @@ still accepted and does nothing.
 
 Every page has `id`, `type` and `title` (optional for `system`). The types:
 
-### `buttons`: up to 8 buttons
+### `buttons`: up to 12 buttons
 
-`buttons` is an array of up to 8 entries; `null` leaves a slot empty, so the
-others keep their place.
+`buttons` is an array of up to 12 entries; `null` leaves a slot empty, so the
+others keep their place. The ESP32 shows the first 8 (two rows of four); the NSPanel Pro all 12, in three rows where
+they fit, else the ninth on a second sheet.
 
 | Member | | |
 |---|---|---|

@@ -8040,7 +8040,7 @@ function colorField(value, onChange, dflt, dfltColor, custom = true, none = 'def
 }
 
 /* The docs' part on the page in the editor (its type's; home: the home screen's), beside its heading. */
-const PAGE_DOCS = {buttons: 'buttons-up-to-8-buttons', entities: 'entities-a-list-of-states',
+const PAGE_DOCS = {buttons: 'buttons-up-to-12-buttons', entities: 'entities-a-list-of-states',
                    media_favorites: 'media_favorites-stations-to-choose-from', settings: 'the-settings-page'};
 function pvDocLink(page) {
   const a = document.createElement('a');
@@ -8681,7 +8681,7 @@ function pvEditor() {
       visibleField(b.visible, v => set('visible', v)),
       always,
       rules,
-      pvSlotButtons(slot, 8));
+      pvSlotButtons(slot, 12));
   }
 }
 

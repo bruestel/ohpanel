@@ -32,7 +32,7 @@ bool clock_time(const char *t) {
 }
 
 /* What the display offers per page type; more would have nowhere to go. */
-constexpr int kMaxButtons = 8;
+constexpr int kMaxButtons = 12;   // the ESP32 shows the first 8, the NSPanel Pro up to 12 (three rows)
 constexpr int kMaxStatusIcons = 10;
 constexpr int kMaxValueRows = 2;
 constexpr int kMaxShortcuts = 12;   // three rows of four
