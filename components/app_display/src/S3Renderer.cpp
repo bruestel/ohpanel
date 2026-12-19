@@ -54,6 +54,121 @@ static uint32_t next_codepoint(const std::string &s, size_t &i) {
   return cp;
 }
 
+struct TextMetrics {
+  int advance = 0;
+  int min_x = 0, max_x = 0;
+  int min_y = 0, max_y = 0;
+  bool has_ink = false;
+};
+
+static void include_glyph_ink(TextMetrics &metrics, const Glyph &glyph, int pen_x, int text_h) {
+  const int bitmap_w = glyph.left + glyph.width + glyph.right;
+  for (int row = 0; row < text_h; ++row) {
+    const size_t row_at = static_cast<size_t>(row) * bitmap_w;
+    if (row_at + bitmap_w > glyph.pixels.size())
+      break;
+    for (int col = 0; col < bitmap_w; ++col) {
+      if (glyph.pixels[row_at + col] == 0)
+        continue;
+      const int x = pen_x + col - glyph.left;
+      if (!metrics.has_ink) {
+        metrics.min_x = x;
+        metrics.max_x = x + 1;
+        metrics.min_y = row;
+        metrics.max_y = row + 1;
+        metrics.has_ink = true;
+      } else {
+        metrics.min_x = std::min(metrics.min_x, x);
+        metrics.max_x = std::max(metrics.max_x, x + 1);
+        metrics.min_y = std::min(metrics.min_y, row);
+        metrics.max_y = std::max(metrics.max_y, row + 1);
+      }
+    }
+  }
+}
+
+static TextMetrics measure_text(Font &font, const std::string &text) {
+  TextMetrics metrics;
+  int pen_x = 0;
+  for (size_t i = 0; i < text.size();) {
+    const uint32_t cp = next_codepoint(text, i);
+    uint16_t code = static_cast<uint16_t>(cp);
+    if (!font.has_glyph(code)) {
+      code = 63;
+      if (!font.has_glyph(code))
+        continue;
+    }
+    const Glyph *glyph = font.ensure_glyph(code);
+    if (!glyph)
+      continue;
+    include_glyph_ink(metrics, *glyph, pen_x, font.height);
+    pen_x += glyph->width;
+  }
+  metrics.advance = pen_x;
+  return metrics;
+}
+
+static TextMetrics append_metrics(const TextMetrics &first, const TextMetrics &second, int offset) {
+  TextMetrics combined = first;
+  combined.advance = first.advance + second.advance;
+  if (!second.has_ink)
+    return combined;
+  const int min_x = offset + second.min_x;
+  const int max_x = offset + second.max_x;
+  if (!combined.has_ink) {
+    combined.min_x = min_x;
+    combined.max_x = max_x;
+    combined.min_y = second.min_y;
+    combined.max_y = second.max_y;
+    combined.has_ink = true;
+  } else {
+    combined.min_x = std::min(combined.min_x, min_x);
+    combined.max_x = std::max(combined.max_x, max_x);
+    combined.min_y = std::min(combined.min_y, second.min_y);
+    combined.max_y = std::max(combined.max_y, second.max_y);
+  }
+  return combined;
+}
+
+static std::string fit_text_to_box(Font &font, const std::string &text, int box_w, TextMetrics &metrics) {
+  metrics = measure_text(font, text);
+  if (!metrics.has_ink || metrics.max_x - metrics.min_x <= box_w)
+    return text;
+
+  static const std::string ellipsis = "...";
+  const TextMetrics dots = measure_text(font, ellipsis);
+  if (!dots.has_ink || dots.max_x - dots.min_x > box_w)
+    return "";
+
+  TextMetrics prefix;
+  int pen_x = 0;
+  size_t keep = 0;
+  for (size_t i = 0; i < text.size();) {
+    const uint32_t cp = next_codepoint(text, i);
+    uint16_t code = static_cast<uint16_t>(cp);
+    if (!font.has_glyph(code)) {
+      code = 63;
+      if (!font.has_glyph(code))
+        continue;
+    }
+    const Glyph *glyph = font.ensure_glyph(code);
+    if (!glyph)
+      continue;
+    include_glyph_ink(prefix, *glyph, pen_x, font.height);
+    pen_x += glyph->width;
+    prefix.advance = pen_x;
+
+    const TextMetrics candidate = append_metrics(prefix, dots, pen_x);
+    if (candidate.max_x - candidate.min_x > box_w)
+      break;
+    keep = i;
+  }
+
+  const std::string fitted = text.substr(0, keep) + ellipsis;
+  metrics = measure_text(font, fitted);
+  return fitted;
+}
+
 static uint16_t blend565(uint16_t dst, uint16_t src, uint8_t alpha) {
   if (alpha == 0)
     return dst;
@@ -1015,102 +1130,22 @@ void S3Renderer::render_object(const LayoutObject &obj) {
 }
 
 int16_t S3Renderer::render_text_object(const LayoutObject &obj) {
-  // Render .zi text for this object.
   if (!assets_)
     return 0;
 
-  const std::string &text = obj.txt;
-  if (text.empty())
+  if (obj.txt.empty())
     return 0;
 
   Font *font = ensure_font(obj.f);
   if (!font || font->height <= 0)
     return 0;
 
-  // Resolve UTF-8 code points to glyphs (falling back to '?' when present).
-  // Keep only one glyph pointer alive at a time: the font's glyph cache is
-  // bounded and may be cleared while decoding another character.
-  int total_w = 0;
-  int glyph_count = 0;
-  for (size_t i = 0; i < text.size();) {
-    const uint32_t cp = next_codepoint(text, i);
-    uint16_t code = static_cast<uint16_t>(cp);
-    if (!font->has_glyph(code)) {
-      code = 63;
-      if (!font->has_glyph(code))
-        continue;
-    }
-    const Glyph *g = font->ensure_glyph(code);
-    if (!g)
-      continue;
-    total_w += g->width;
-    ++glyph_count;
-  }
-  if (glyph_count == 0)
-    return 0;
-
-  // Text object background (sta=1 is a solid field in bco; sta=0 is transparent
-  // over the page background / cropped picture).
   if (obj.sta == 1) {
     fb_fill_rect(obj.x, obj.y, obj.w, obj.h, clip_colour(obj.bco));
   }
 
-  const int text_h = font->height;
-  int pen_x = obj.x;
-  if (obj.xc == 1)
-    pen_x = obj.x + (static_cast<int>(obj.w) - total_w) / 2;
-  else if (obj.xc == 2)
-    pen_x = obj.x + static_cast<int>(obj.w) - total_w;
-
-  int top_y = obj.y;
-  if (obj.yc == 1)
-    top_y = obj.y + (static_cast<int>(obj.h) - text_h) / 2;
-  else if (obj.yc == 2)
-    top_y = obj.y + static_cast<int>(obj.h) - text_h;
-
-  const uint16_t text_colour = clip_colour(obj.pco);
-  const int clip_x0 = obj.x;
-  const int clip_y0 = obj.y;
-  const int clip_x1 = obj.x + obj.w;
-  const int clip_y1 = obj.y + obj.h;
-  int drawn = 0;
-
-  for (size_t i = 0; i < text.size();) {
-    const uint32_t cp = next_codepoint(text, i);
-    uint16_t code = static_cast<uint16_t>(cp);
-    if (!font->has_glyph(code)) {
-      code = 63;
-      if (!font->has_glyph(code))
-        continue;
-    }
-    const Glyph *g = font->ensure_glyph(code);
-    if (!g)
-      continue;
-    // The bitmap spans (left + width + right) columns; its left overhang starts
-    // `left` pixels left of the pen (zifont.py).
-    const int bw = g->left + g->width + g->right;
-    for (int row = 0; row < text_h; ++row) {
-      const size_t row_at = static_cast<size_t>(row) * bw;
-      if (row_at + bw > g->pixels.size())
-        break;
-      const int sy = top_y + row;
-      if (sy < clip_y0 || sy >= clip_y1 || sy < 0 || sy >= fh_)
-        continue;
-      for (int col = 0; col < bw; ++col) {
-        const uint8_t alpha = g->pixels[row_at + col];
-        if (alpha == 0)
-          continue;
-        const int sx = pen_x + col - g->left;
-        if (sx < clip_x0 || sx >= clip_x1 || sx < 0 || sx >= fw_)
-          continue;
-        fb_blend_pixel(static_cast<int16_t>(sx), static_cast<int16_t>(sy),
-                       text_colour, static_cast<uint8_t>(alpha * 255 / 7));
-        ++drawn;
-      }
-    }
-    pen_x += g->width;
-  }
-  return drawn;
+  return static_cast<int16_t>(draw_text_box(*font, obj.x, obj.y, obj.w, obj.h,
+                                             obj.xc, obj.yc, clip_colour(obj.pco), obj.txt));
 }
 
 void S3Renderer::render_progress(const LayoutObject &obj) {
@@ -1284,39 +1319,32 @@ int S3Renderer::draw_text_box(Font &font, int16_t box_x, int16_t box_y, int16_t 
   if (text.empty() || font.height <= 0)
     return 0;
 
-  int total_w = 0;
-  for (size_t i = 0; i < text.size();) {
-    const uint32_t cp = next_codepoint(text, i);
-    uint16_t code = static_cast<uint16_t>(cp);
-    if (!font.has_glyph(code)) {
-      code = 63;
-      if (!font.has_glyph(code))
-        continue;
-    }
-    const Glyph *g = font.ensure_glyph(code);
-    if (!g)
-      continue;
-    total_w += g->width;
-  }
+  TextMetrics metrics;
+  const std::string fitted = fit_text_to_box(font, text, box_w, metrics);
+  if (fitted.empty() || !metrics.has_ink)
+    return 0;
 
-  int pen_x = box_x;
+  const int text_w = metrics.max_x - metrics.min_x;
+  int pen_x = box_x - metrics.min_x;
   if (xcen == 1)
-    pen_x = box_x + (static_cast<int>(box_w) - total_w) / 2;
+    pen_x = box_x + (static_cast<int>(box_w) - text_w) / 2 - metrics.min_x;
   else if (xcen == 2)
-    pen_x = box_x + static_cast<int>(box_w) - total_w;
+    pen_x = box_x + static_cast<int>(box_w) - metrics.max_x;
 
+  const int text_h = metrics.max_y - metrics.min_y;
   int top_y = box_y;
   if (ycen == 1)
-    top_y = box_y + (static_cast<int>(box_h) - font.height) / 2;
+    top_y = box_y + (static_cast<int>(box_h) - text_h) / 2 - metrics.min_y;
   else if (ycen == 2)
-    top_y = box_y + static_cast<int>(box_h) - font.height;
+    top_y = box_y + static_cast<int>(box_h) - metrics.max_y;
 
   const int clip_x0 = box_x, clip_y0 = box_y;
   const int clip_x1 = box_x + box_w, clip_y1 = box_y + box_h;
   int drawn = 0;
 
-  for (size_t i = 0; i < text.size();) {
-    const uint32_t cp = next_codepoint(text, i);
+  int text_pen_x = pen_x;
+  for (size_t i = 0; i < fitted.size();) {
+    const uint32_t cp = next_codepoint(fitted, i);
     uint16_t code = static_cast<uint16_t>(cp);
     if (!font.has_glyph(code)) {
       code = 63;
@@ -1338,7 +1366,7 @@ int S3Renderer::draw_text_box(Font &font, int16_t box_x, int16_t box_y, int16_t 
         const uint8_t alpha = g->pixels[row_at + col];
         if (alpha == 0)
           continue;
-        const int sx = pen_x + col - g->left;
+        const int sx = text_pen_x + col - g->left;
         if (sx < clip_x0 || sx >= clip_x1 || sx < 0 || sx >= fw_)
           continue;
         fb_blend_pixel(static_cast<int16_t>(sx), static_cast<int16_t>(sy),
@@ -1346,7 +1374,7 @@ int S3Renderer::draw_text_box(Font &font, int16_t box_x, int16_t box_y, int16_t 
         ++drawn;
       }
     }
-    pen_x += g->width;
+    text_pen_x += g->width;
   }
   return drawn;
 }

@@ -54,6 +54,15 @@ def _shift(v):
     return v + 15, round(v * 1.5)
 
 
+def _component_group(name):
+    for prefix in ("tile", "card", "chip", "row", "side", "relay"):
+        suffix = name[len(prefix):] if name.startswith(prefix) else ""
+        digits = len(suffix) - len(suffix.lstrip("0123456789"))
+        if digits and suffix[digits:digits + 1] == "_":
+            return prefix + suffix[:digits]
+    return None
+
+
 def _transform_geometry(node, boxes=False):
     """x += 15, y = round(y * 1.5); widths and heights stay as they are."""
     if isinstance(node, dict):
@@ -81,8 +90,36 @@ def _transform_box_list(node):
                 out[k] = [x + 15, round(y * 1.5), w, h]
             else:
                 out[k] = _transform_box_list(v)
+        anchors = {}
+        for name, box in node.items():
+            group = _component_group(name)
+            if group and name.endswith("_pic") and isinstance(box, list) and len(box) == 4:
+                anchors[group] = (box[1], out[name][1])
+        for name, box in node.items():
+            group = _component_group(name)
+            if group in anchors and isinstance(box, list) and len(box) == 4:
+                source_y, target_y = anchors[group]
+                out[name][1] = target_y + box[1] - source_y
         return out
     return node
+
+
+def _preserve_page_group_offsets(source_page, transformed_page):
+    anchors = {}
+    for obj in source_page.get("objects", []):
+        name, y = obj.get("n"), obj.get("y")
+        group = _component_group(name) if isinstance(name, str) else None
+        if group and name.endswith("_pic") and isinstance(y, (int, float)):
+            anchors[group] = (y, round(y * 1.5))
+    for collection in ("objects", "touch"):
+        source_objects = source_page.get(collection, [])
+        transformed_objects = transformed_page.get(collection, [])
+        for source, transformed in zip(source_objects, transformed_objects):
+            name, y = source.get("n"), source.get("y")
+            group = _component_group(name) if isinstance(name, str) else None
+            if group in anchors and isinstance(y, (int, float)):
+                source_y, target_y = anchors[group]
+                transformed["y"] = target_y + y - source_y
 
 
 def _move_obj(obj, x, y, w=None, h=None):
@@ -184,6 +221,9 @@ def derive():
     eu_layout = json.loads((ROOT / "www" / "layout-eu.json").read_text(encoding="utf-8"))
     eu_manifest = json.loads((NEXTION / "display-manifest-eu.json").read_text(encoding="utf-8"))
     layout = _transform_geometry(copy.deepcopy(eu_layout))
+    for name, page in eu_layout.get("pages", {}).items():
+        if name in layout.get("pages", {}):
+            _preserve_page_group_offsets(page, layout["pages"][name])
     manifest = _transform_geometry(copy.deepcopy(eu_manifest), boxes=True)
 
     layout["variant"] = VARIANT
@@ -374,22 +414,35 @@ def build_binary():
     sbin_path = pathlib.Path(str(BIN) + ".S")
     bin_data = bytes(out)
     s_lines = [
-        "/* /* Data converted from components/app_display/src/s3_assets.bin */ */",
+        "/* Data converted from components/app_display/src/s3_assets.bin */",
         ".data",
         "#if !defined (__APPLE__) && !defined (__linux__)",
         ".section .rodata.embedded",
         "#endif",
         ".global s3_assets_bin",
         "s3_assets_bin:",
+        ".global _binary_s3_assets_bin_start",
+        "_binary_s3_assets_bin_start: /* for objcopy compatibility */",
     ]
     # Write the binary as .byte directives, 16 bytes per line.
     for i in range(0, len(bin_data), 16):
         chunk = bin_data[i:i+16]
-        hex_bytes = " ".join(f"0{b:02x}" for b in chunk)
-        s_lines.append(f".byte {hex_bytes}")
+        hex_bytes = ", ".join(f"0x{b:02x}" for b in chunk)
+        s_lines.append(f"    .byte {hex_bytes}")
     # End labels.
-    s_lines.append("_binary_s3_assets_bin_end:")
-    s_lines.append(f"_binary_s3_assets_bin_size: .{len(bin_data)}")
+    s_lines.extend([
+        "",
+        ".global _binary_s3_assets_bin_end",
+        "_binary_s3_assets_bin_end: /* for objcopy compatibility */",
+        "",
+        ".global s3_assets_bin_length",
+        "s3_assets_bin_length:",
+        f"    .long {len(bin_data)}",
+        "",
+        "#if defined (__linux__)",
+        '.section .note.GNU-stack,"",@progbits',
+        "#endif",
+    ])
     _write_if_changed(sbin_path, "\n".join(s_lines).encode("utf-8"))
 
     return len(fonts), len(records), len(id_map), len(out)
