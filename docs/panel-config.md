@@ -42,6 +42,9 @@ written can be set as well, see [Formatting values](#formatting-values).
   `swipe` refer to. `next` and `previous` are taken: a hardware button steps
   through the swipe row with them.
 - Strings shown on the display are cut to what the display field holds.
+- **ESP32 only** marks a member only the ESP32 NSPanel reads, **NSPanel Pro only** one only the NSPanel Pro reads
+  (see [NSPanel Pro](#nspanel-pro)). The other panel takes a configuration with it all the same and keeps it: one
+  configuration for both.
 
 ## Schema
 
@@ -65,12 +68,14 @@ The NSPanel Pro takes the same configuration. Where it can do more or does it ot
 |---|---|
 | `display.screen.control` | `"ohpanel"` or `"ewelink"`: who drives the screen, OHpanel or the eWeLink app; by default OHpanel when it is the panel's interface |
 | `display.screen.auto_brightness` | the brightness in use by the light sensor, between `brightness_dark` (1 to 100, default 20) and `brightness_bright` (1 to 100, default 100) instead of `brightness` |
-| `display.screen.wake_on_approach` | someone coming close counts as a touch (the proximity sensor; default `true`) |
-| `home.relay_style` | how home shows the relays (the Gen2 has two and no buttons for them): `label` (default) the ESP32's label with a bar under it, a touch on it switching; `pills`, `tiles` (icon, state and name), `switches` (a row with a switch): buttons to touch, lit while on; `none`: nothing, no label, no bar. A relay without an entry in `relays` shows as a button too, named by its number. The web interface's Panel page chooses it |
+| `display.screen.wake_on_approach` | someone coming close counts as a touch (the proximity sensor; default `true`): a dimmed or dark screen wakes and its time to dim starts anew; `false` keeps it dark until touched, for a panel that would light up at everyone passing by |
+| `home.relay_style` | how home shows the relays (the Gen2 has two and no buttons for them): `label` the ESP32's label with a bar under it, a touch on it switching; `pills`, `tiles` (icon, state and name), `switches` (a row with a switch), `framed` (a key in a dark frame with a bar lit in the accent, after the eWeLink app's), `stacked` (a key without a frame, its icon above the name, a bar across), `gradient` (a card filled with a gradient from the accent while on, its icon large and faint), `gradient_info` (the same, its icon in a disc, under the name on or off and the value of the relay's `info` item), `glass` (default: a frosted card, tinted in the accent while on), `fill` (a tile filled from the accent while on, fading to the right), `outline` (an edge only, filled while on), `round` (a disc with the icon at the screen's edge, the name and on or off beside it), `neon` (a thin edge, glowing in the accent while on), `app_icon` (the icon in a rounded square, filled in the accent while on, the name and on or off beside it), `dock` (both buttons one translucent bar, a mark at the top of each lit while on), `ring` (the icon in a ring, filled in the accent while on): buttons to touch, lit while on; `home.relay_height` `low` draws each of them lower; `none`: nothing, no label, no bar. A relay without an entry in `relays` shows as a button too, named by its number. The web interface's Panel page chooses it |
 | `home.relays[].icon` | the relay's icon on its pill, tile or row (default `power`) |
 | `display.weather_animation` | the weather icons moving, home's and the weather page's (Meteocons' animations, drawn as vectors): how fast, in % of Meteocons' own pace (1 to 100, default 15: calm); `0`: still. The web interface's Panel page has a slider for it. The White background keeps the design's still pictures |
 
-These are marked `"x-nspanel-pro"` in the schema; the ESP32 takes them and ignores them.
+These are marked `"x-nspanel-pro"` in the schema; the ESP32 takes them and ignores them. Those only the ESP32 reads
+are marked `"x-esp32"`: `display.page_fade`, `display.texts`, `display.screen.wake`, `home.weather_feed`; the NSPanel Pro
+takes them and ignores them.
 
 - **Sound:** the speaker instead of the buzzer. The tones and melodies are the same, as sine tones; the volume
   is the panel's own, played as media, whose volume is at its top.
@@ -82,11 +87,19 @@ These are marked `"x-nspanel-pro"` in the schema; the ESP32 takes them and ignor
     goes between them; lists, cards and sheets hold as many rows as fit.
   - It has no front buttons: the relays' buttons on home (`relay_style`) take their place -- a tap, two or three taps
     and a hold do what the ESP32's presses do (`double`, `triple`, `hold`, `events`, `open: next` / `previous`).
+  - The first generation has no relays: home shows the buttons configured in `home.relays` (up to two, as the
+    Gen2's, `relay_style` the same), each switching its `item` only, lit while the item is on; `relay` does nothing.
     `page_fade` does nothing (the pages slide).
   - The info page shows the panel's model and its processor (load, temperature) where the ESP32 shows its display
     design and its PSRAM; the IP card opens the network page as there.
   - The media page's volume opens as a card over the player; `cover_reveal` animates the cover's appearing.
   - A QR code takes the room the page has.
+- Its web interface's Panel page is the ESP32's editor (a copy of the ESP32 page's panel tab,
+  nspanel-pro-gen2/android/panel-editor, kept in step with it by hand: its sync.sh shows what changed since), with
+  what the NSPanel Pro has otherwise: the preview drawn by the panel itself (its own screen's code, at its size, with
+  the configuration not yet saved), its screen (the eWeLink app's or OHpanel's, the light and proximity sensors), the
+  buttons on home (`relay_style`, an icon and a value per button; the first generation's switch items only), the
+  weather pictures moving; what it does not have is left out (`page_fade`, a screen's `wake` item).
 - Its web interface reads `display.screen` with `proximity` and `light` (which sensors the panel has) and
   `ewelink` (the eWeLink app's own screen settings, which live there): they are not part of the configuration
   and are not kept.
@@ -146,7 +159,8 @@ with a `format` it shows the whole text instead.
 | `date_format` | string | how dates are written; default: the language's own, short enough for the home screen (`%a, %e %b` "Mon, 5 Oct", `%a, %e. %b` "Mo, 5. Okt.", `%a %e %b` "lun 5 oct", `%a %-d.%-m.` "ma 5.10." ...); e.g. `%a, %e. %b %y` ("Mo, 5. Okt. 26") or `%d/%m/%Y` |
 | `time_format` | string | e.g. `%H:%M` (default, "09:35"), `%-H:%M` ("9:35"), `%I:%M %p` ("01:35 PM") or `%-I:%M %p` ("1:35 PM"); with `%p` the display shows AM/PM small above the minutes |
 | `home_after` | number | seconds without a touch (on the screen or a button) after which another page goes back to the start page (the swipe row's first, home unless the row begins with another one); not a media page while its player plays (paused, it counts from then), nor a keypad with `stay`; default 60, 0: never; at most 3600 |
-| `page_fade` | number | a swipe to another page fades the screen out and in again, that many ms each way (in 4 steps), hiding how the display draws the new page; default 0 (not), at most 1000 |
+| `page_fade` | number | **ESP32 only:** a swipe to another page fades the screen out and in again, that many ms each way (in 4 steps), hiding how the display draws the new page; default 0 (not), at most 1000 |
+| `weather_animation` | number | **NSPanel Pro only** (see [NSPanel Pro](#nspanel-pro)): the weather icons moving, in % of Meteocons' own pace (default 15; 0: still) |
 | `cover_reveal` | string | how the media page's cover appears: `dissolve` (in a random order, the default), `center` (from the middle outwards), `sharpen` (blurred first, 8 x 8 and then 4 x 4 points averaged, then sharp; a third more to draw), `wipe` (row by row from the top) |
 | `screen` | object | the screen's brightness, see below |
 | `sound` | object | the buzzer: a tone for touches and notifications, their volumes, an item that plays one, see below |
@@ -156,7 +170,7 @@ with a `format` it shows the whole text instead.
 | `current_page` | `{"item"}` | a String item the id of each page that opens is sent to, see below |
 | `background` | background id | the picture behind every page: `aurora` (default), `dunes`, `forest`, `black`, `white`: the backgrounds of the display design, listed in `boards/nspanel/nextion/display-manifest-<variant>.json`. **White** is a light one: black on white, a tile that is on marked by a ring in the accent -- see [White](#the-white-background). One the design does not have (`candy`, before 0.25.0) shows as the default |
 | `theme` | `{"accent", "text", "dim"}`, each a colour (see above) | the colours the panel draws with; each one left out is the background's own (Aurora: a light blue accent, white text, light grey dim). `accent` marks what is active or chosen: lit buttons and icons, sliders, the chosen pill, the thermostat's ring, the QR code; `text` is the texts' colour; `dim` the quieter ones: the date, small labels, inactive icons. The web interface's *Display* card picks them, and resets one to the background's |
-| `texts` | object | overrides single texts of the language: `on`, `off`, `undefined` (shown for NULL/UNDEF states), the name lists `weekdays`, `weekdays_short` (7, starting with Sunday), `months`, `months_short` (12), and the settings page's `settings_title`, `settings` (its 3 slider labels), `never`, `restart`, `restart_confirm` |
+| `texts` | object | **ESP32 only:** overrides single texts of the language: `on`, `off`, `undefined` (shown for NULL/UNDEF states), the name lists `weekdays`, `weekdays_short` (7, starting with Sunday), `months`, `months_short` (12), and the settings page's `settings_title`, `settings` (its 3 slider labels), `never`, `restart`, `restart_confirm` |
 
 `display.screen` sets how bright the screen is and when it is off:
 
@@ -166,7 +180,10 @@ with a `format` it shows the whole text instead.
 | `idle_brightness` | number or `{"value", "item"}` | % once nothing touched the panel for `idle_after` seconds, 0 to 100 (default 60); 0: off |
 | `idle_after` | number or `{"value", "item"}` | seconds, 0 to 3600 (default 60); 0: never idle |
 | `night` | `{"from", "to"}` or `{"item"}` | off at night, once idle: by the clock (`"23:00"` .. `"06:00"`, across midnight too) or while a Switch item is ON |
-| `wake` | `{"item"}` | while this item is ON (a Switch: a motion sensor, a doorbell; a Contact: OPEN), the screen is on as if touched all the while, at night too; `idle_after` counts from when it goes off |
+| `wake` | `{"item"}` | **ESP32 only:** while this item is ON (a Switch: a motion sensor, a doorbell; a Contact: OPEN), the screen is on as if touched all the while, at night too; `idle_after` counts from when it goes off |
+| `control` | `"ohpanel"`, `"ewelink"` | **NSPanel Pro only** (see [NSPanel Pro](#nspanel-pro)): who drives the screen, OHpanel or the eWeLink app |
+| `auto_brightness`, `brightness_dark`, `brightness_bright` | boolean, number, number | **NSPanel Pro only** (see [NSPanel Pro](#nspanel-pro)): the brightness in use by the light sensor, between the two |
+| `wake_on_approach` | boolean | **NSPanel Pro only** (see [NSPanel Pro](#nspanel-pro)): someone coming close counts as a touch (the proximity sensor): a dimmed or dark screen wakes and its time to dim starts anew. `false`: it stays dark until touched, for a panel that would light up at everyone passing by (in a hallway, say) |
 
 Off (at night, or idle at 0 %), the display shows a black page; a touch on
 it only wakes the screen (it presses nothing) and opens home. The two front
@@ -382,10 +399,13 @@ weather, status icons and info lines do not show; the hardware buttons still swi
 |---|---|---|
 | `style` | `normal`, `clock` | `normal` (default): the clock top right, the weather, value rows, info lines, the shortcuts in three rows of four. `clock`: the clock large across the width (to read from across the room), the date and the weather (an icon and the temperature) in one line under it, the shortcuts in one row (up to 7, upright 5: the first configured ones, centred); the status icons and the relays as before, no value rows and no info lines. Needs the display design of 0.27.0 |
 | `relays` | up to 2 relays | what the two hardware buttons do, see below |
+| `relay_style` | `label`, `pills`, `tiles`, `switches`, `framed`, `stacked`, `gradient`, `gradient_info`, `glass`, `fill`, `outline`, `round`, `neon`, `app_icon`, `dock`, `ring`, `none` | **NSPanel Pro only** (see [NSPanel Pro](#nspanel-pro)): how the relays' buttons show on its screen (default `glass`; `glass` a frosted card tinted in the accent while on, `fill` filled from the accent while on, `outline` an edge only, filled while on, `round` a disc at the screen's edge, the name beside it); a label that does not fit is drawn up to a fifth smaller, only then cut |
+| `relay_height` | `high`, `low` | **NSPanel Pro only** (see [NSPanel Pro](#nspanel-pro)): the buttons' height: every look alike: `high` (default) 84 px, `low` 60 px, the page above it that much more room; `label` and `none` ignore it |
+| `relays_on` | `home`, `all` | **NSPanel Pro only** (see [NSPanel Pro](#nspanel-pro)): where the relays' buttons show: `home` (default) on home only, `all` on every page too, at the bottom (the page above them that much smaller) |
 | `values` | up to 2 value rows | below the weather: an icon and a value each, `{"item", "icon"?, "color"?, "format"?, "factor"?, "decimals"?, "value_style"?}` (`indoor_temperature: {item}` is the older name of the first, with a house as its icon) |
 | `outdoor_temperature` | `{item, decimals?}` | beside the weather icon, large, on the clock's line; a temperature as weather apps show it (`17°`) |
 | `outdoor_high`, `outdoor_low` | `{item, decimals?}` | today's high and low under it, on the date's line, each after an arrow (`↑22° ↓9°`, the high first as on the weather page; up to `-12°` each), e.g. items linked to a weather add-on's daily forecast for today (OpenWeatherMap: `forecastToday#max-temperature` / `#min-temperature`); not in the style `clock` (its items are not subscribed then) |
-| `weather_feed` | `{item, codes}` | today's icon, high and low (and the temperature now) from the days a rule writes to one item, as a weather page's `feed` (see [`weather`](#weather)); a value set with its own item above still counts |
+| `weather_feed` | `{item, codes}` | **ESP32 only:** today's icon, high and low (and the temperature now) from the days a rule writes to one item, as a weather page's `feed` (see [`weather`](#weather)); a value set with its own item above still counts |
 | `weather_icon` | `{item, codes}` | an item holding a weather condition code; `codes` names the code set of the openHAB channel the item is linked to (`boards/nspanel/nextion/weather-icons.json`): `openweathermap` (default; OpenWeatherMap and Open-Meteo `icon-id`: `01d`, `10n`, ...), `openweathermap-condition` (OpenWeatherMap `condition-id`, 200 ... 804), `weathercompany` (`iconCode` 0 ... 47), `meteoblue` (`condition`, pictocode 1 ... 17), `smhi` (`symbol_code`), `fmi` (FMI `weather-id`), `wmo` (Open-Meteo `weather-code`), `darksky` (Pirate Weather `icon-id`, Visual Crossing `icon`), `bom` (Australia's Bureau of Meteorology `icon_descriptor`: `sunny`, `partly_cloudy`, `shower`, ...). The icons are [Meteocons](https://github.com/basmilius/weather-icons) (fill). |
 | `weather_page` | page id | opened by tapping the weather icon |
 | `clock_page` | page id | opened by tapping the clock or the date |
@@ -397,6 +417,9 @@ A **relay** is `{"label", "text"?, "item"?, "relay"?, "hidden"?, "open"?, "doubl
 hardware buttons with the relay next to it. `text` (`{item, format?, factor?}`, in the web interface under
 *Advanced*) takes the label from an item's state, e.g. a String item a rule writes; while that item is NULL, UNDEF
 or empty, `label` shows.
+On the NSPanel Pro (**NSPanel Pro only**) a relay has an `icon` too (its button's, default `power`) and `info`
+(`{item}`: a value beside on or off, `relay_style` `gradient_info`); on its first generation, without relays, a
+button acts on its `item` only and `relay` does nothing.
 
 - without `item`, the button switches the relay directly;
 - with `item` (a Switch), the relay is exposed to openHAB through that item:

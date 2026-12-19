@@ -4,6 +4,8 @@ import android.content.Context
 import android.util.Log
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.buildJsonObject
@@ -46,6 +48,8 @@ class PanelConfig(
     private val sound: SoundConfig,
 ) {
     companion object {
+        /** setIfUnchanged's answer when the configuration changed meanwhile */
+        const val CHANGED = "changed elsewhere"
         private const val TAG = "OHpanel.Panel"
         /** the configuration's version, the ESP32's (docs/panel-config.schema.json) */
         const val VERSION = 1
@@ -140,6 +144,23 @@ class PanelConfig(
     /** The config as saved, for a backup. */
     fun saved(): JsonObject = stored()
 
+    /**
+     * The config as [get] gives it, and what its version (the web page's ETag) is made of, read together: what is
+     * stored, and the eWeLink app's own screen settings and who drives the screen -- changed there, a save from a page
+     * that loaded the old ones is refused (412) and merged instead of putting them back. The eWeLink app's as last
+     * read where reading them fails for a moment (it alone would change the version otherwise).
+     */
+    fun versioned(): Pair<JsonObject, JsonObject> = synchronized(lock) {
+        val s = stored()
+        withScreen(s) to versionOf(s)
+    }
+
+    /** the eWeLink app's screen settings as last read (withScreen) */
+    @Volatile private var lastEwelink: JsonElement = JsonNull
+
+    private fun versionOf(stored: JsonObject) = JsonObject(mapOf(
+        "stored" to stored, "ewelink" to lastEwelink, "control" to JsonPrimitive(keeper.control())))
+
     /** The wipe: the config gone (the first start's comes back), the screen let go as without one. */
     fun reset(): Boolean = synchronized(lock) {
         val ok = !file.exists() || file.delete()
@@ -166,6 +187,7 @@ class PanelConfig(
         val sc = runCatching { (config["display"] as? JsonObject)?.get("screen") as? JsonObject }.getOrNull()
         val driven = driven(sc)
         val ewelink = runCatching { keeper.settings.read() }.getOrNull()
+        if (ewelink != null) lastEwelink = json.encodeToJsonElement(ScreenSettings.Screen.serializer(), ewelink)
         val screen = fold(json.encodeToJsonElement(ScreenKeeper.Driven.serializer(), driven) as JsonObject) +
             ("control" to JsonPrimitive(keeper.control())) +
             ("proximity" to JsonPrimitive(keeper.hasProximity)) +
@@ -273,6 +295,18 @@ class PanelConfig(
         problem(given)?.let { return it }
         // under the lock to the end: an item's number coming meanwhile is not overwritten by the one read before
         return synchronized(lock) { save(given) }
+    }
+
+    /**
+     * [set], only while the configuration is still the one [unchanged] accepts (its version, as the editor loaded it):
+     * checked and saved under the same lock, so two saves of the same version cannot both pass. [CHANGED] when it was
+     * changed meanwhile.
+     */
+    fun setIfUnchanged(given: JsonObject, unchanged: (JsonObject) -> Boolean): String? {
+        problem(given)?.let { return it }
+        // (its version as the web page was given it: versioned; the eWeLink app's settings read anew first)
+        runCatching { keeper.settings.read() }.getOrNull()?.let { lastEwelink = json.encodeToJsonElement(ScreenSettings.Screen.serializer(), it) }
+        return synchronized(lock) { if (!unchanged(versionOf(stored()))) CHANGED else save(given) }
     }
 
     private fun save(given: JsonObject): String? {

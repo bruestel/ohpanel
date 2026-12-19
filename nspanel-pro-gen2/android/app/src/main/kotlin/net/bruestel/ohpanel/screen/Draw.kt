@@ -13,6 +13,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
@@ -35,8 +37,9 @@ import kotlin.math.roundToInt
  * the design's, as the first generation's 16:9: the blocks would not fit one above the other); [sy]: where a block
  * sits, down the screen -- a taller screen spreads the blocks apart and keeps each as it is.
  */
-class Geo(val w: Int, val h: Int, val density: Float, val fontScale: Float) {
-    val s: Float = minOf(w / 450f, h / 320f)
+class Geo(val w: Int, val h: Int, val density: Float, val fontScale: Float, scale: Float? = null) {
+    /** the design's scale: as large as it fits, or as given (home made smaller to leave room for its buttons) */
+    val s: Float = scale ?: minOf(w / 450f, h / 320f)
     val sy: Float = h / 320f
 
     /** design px (a size) -> screen px */
@@ -50,6 +53,32 @@ class Geo(val w: Int, val h: Int, val density: Float, val fontScale: Float) {
 }
 
 val LocalGeo = staticCompositionLocalOf { Geo(480, 480, 1f, 1f) }
+/**
+ * The web interface's preview (Preview.kt): where a page draws its editable parts, by the names the ESP32 page's
+ * editor gives them ("weather", "clock", "value:0", "shortcut:3", "relay:1", "tile:2", "row:4", "title" ...), in
+ * screen px -- null on the panel's own screen. And which sheet of a page with several to draw.
+ */
+val LocalParts = staticCompositionLocalOf<MutableMap<String, FloatArray>?> { null }
+val LocalPreviewSheet = staticCompositionLocalOf { 0 }
+/** The preview in the editor's edit mode: what is hidden now keeps its place (the ESP32 preview's). */
+val LocalPreviewEdit = staticCompositionLocalOf { false }
+/** The preview's relay buttons on or off as asked (the editor's pictures of the looks: one off, one on), not as they are. */
+val LocalPreviewRelays = staticCompositionLocalOf<List<Boolean>?> { null }
+
+/** A part of the page where it is drawn: told to the preview (LocalParts), nothing on the screen. */
+@Composable
+fun Part(name: String, x: Float, y: Float, w: Float, h: Float) {
+    LocalParts.current?.put(name, floatArrayOf(x, y, w, h))
+}
+/**
+ * The preview's animations (Preview.kt, asked for them): where each moves and how, by name -- an icon's frames
+ * ("icon:<cx>,<cy>": [frames] of [interval] ms, each drawn by the panel as LocalPreviewTick says) or the weather's
+ * Lottie ([lottie] at [speed], played by the browser; the panel leaves its place empty). null on the screen.
+ */
+class Anim(val rect: FloatArray, val frames: Int = 0, val interval: Int = 0, val lottie: String = "", val speed: Float = 0f)
+val LocalAnims = staticCompositionLocalOf<MutableMap<String, Anim>?> { null }
+/** The preview drawing its animations frame by frame: which (an animation of n frames its tick modulo n). */
+val LocalPreviewTick = staticCompositionLocalOf<androidx.compose.runtime.State<Int>?> { null }
 val LocalDesign = staticCompositionLocalOf<Design?> { null }
 /** Whether the swipe row moves (a swipe, its page settling): what moves by itself waits meanwhile. */
 val LocalSwiping = staticCompositionLocalOf<androidx.compose.runtime.State<Boolean>> { androidx.compose.runtime.mutableStateOf(false) }
@@ -168,16 +197,21 @@ private const val WEATHER_FPS = 15
  * A weather icon (a Meteocons name) in its place as the ESP32 places its picture (FittedPicture): drawn as a vector
  * from Meteocons' Lottie animation (assets design/weather-lottie, @meteocons/lottie), still or -- display.
  * weather_animation, the NSPanel Pro's own -- moving; on the White background, and for an icon without a Lottie,
- * the ESP32's picture. The vector is scaled so that what it draws fills the place as the picture's ink does.
+ * the ESP32's picture. Cut to what it draws as the picture is to its ink: moving, to what it draws in any of its
+ * frames (the cloud and the rain's lowest drop both inside the place), still, to its first frame.
  */
 @Composable
 fun BoxScope.WeatherIcon(c: Ctx, name: String, left: Float, top: Float, w: Float, h: Float, margin: Float, bottom: Boolean) {
     val design = LocalDesign.current ?: return
     val g = LocalGeo.current
-    val pic = design.weatherPicture(name, c.theme)
     val lottie = name.isNotEmpty() && c.theme.weather != "line-strong" && design.hasLottie(name)
-    if (!lottie) { pic?.let { FittedPicture(it, left, top, w, h, margin, bottom) }; return }
-    val comp by com.airbnb.lottie.compose.rememberLottieComposition(com.airbnb.lottie.compose.LottieCompositionSpec.Asset("design/weather-lottie/$name.json"))
+    if (!lottie) { design.weatherPicture(name, c.theme)?.let { FittedPicture(it, left, top, w, h, margin, bottom) }; return }
+    // the preview (Preview.kt) takes one picture a moment after it is asked for: there read at once, not a frame later
+    val previewing = LocalParts.current != null
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val comp = if (previewing) remember(name) {
+        com.airbnb.lottie.LottieCompositionFactory.fromAssetSync(context, "design/weather-lottie/$name.json").value
+    } else com.airbnb.lottie.compose.rememberLottieComposition(com.airbnb.lottie.compose.LottieCompositionSpec.Asset("design/weather-lottie/$name.json")).value
     // display.weather_animation: how fast, in % of Meteocons' own pace (default 15: calm, for a panel on the wall); 0: still
     val speed = ((Format.int(Format.obj(c.config, "display"), "weather_animation") ?: 15).coerceIn(0, 100)) / 100f
     val moving = speed > 0f
@@ -197,14 +231,76 @@ fun BoxScope.WeatherIcon(c: Ctx, name: String, left: Float, top: Float, w: Float
             progress = (progress + share) % 1f
         }
     }
-    // the picture's ink as a share of it: the vector's box that much larger, so its icon fills the place alike
-    val ink = pic?.let { design.inkOf(it) }
-    val fw = ink?.let { it.width().toFloat() / pic.width } ?: 0.75f
-    val fh = ink?.let { it.height().toFloat() / pic.height } ?: 0.75f
-    val fBottom = ink?.let { (pic.height - it.bottom).toFloat() / pic.height } ?: 0.12f
-    val k = minOf((w - 2 * margin) / fw, (h - 2 * margin) / fh)
-    val x = left + (w - k) / 2
-    val y = if (bottom) top + h - margin - k * (1 - fBottom) else top + (h - k) / 2
+    // what it draws, as shares of its box (lottieInk): worked out once per icon, in the background (the preview: at once,
+    // as its picture is taken a moment later); nothing drawn until then rather than placed otherwise for a moment
+    val key = if (moving) name else "$name/still"
+    var ink by remember(key) { androidx.compose.runtime.mutableStateOf(LOTTIE_INK[key]
+        ?: if (previewing && comp != null) (lottieInk(comp, moving) ?: USUAL_INK).also { LOTTIE_INK[key] = it } else null) }
+    LaunchedEffect(comp, moving) {
+        val c = comp ?: return@LaunchedEffect
+        if (ink != null) return@LaunchedEffect
+        ink = (kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { lottieInk(c, moving) } ?: USUAL_INK)
+            .also { LOTTIE_INK[key] = it }
+    }
+    val (l, t, r, b) = ink ?: return
+    // the vector's box, so its ink fills the place -- but no higher than 6/7 of it: the tall ones (the sun, rain from a
+    // cloud) a little smaller, the flat clouds as large as before
+    val k = minOf((w - 2 * margin) / (r - l), (h - 2 * margin) * TALLEST / (b - t))
+    val x = left + (w - (r - l) * k) / 2 - l * k
+    val y = if (bottom) top + h - margin - b * k else top + (h - (b - t) * k) / 2 - t * k
+    // the preview's animations asked for: played by the browser where it would be (Anim), not drawn here
+    // (where on the screen, not in the box it is drawn in: the weather page's is offset)
+    LocalAnims.current?.let { anims ->
+        if (!moving) return@let
+        Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(x.roundToInt(), y.roundToInt()) }.size(g.dpOf(k), g.dpOf(k))
+            .onGloballyPositioned { at ->
+                val p = at.positionInRoot()
+                anims["weather:${p.x.roundToInt()},${p.y.roundToInt()}"] = Anim(floatArrayOf(p.x, p.y, k, k), lottie = name, speed = speed)
+            })
+        return
+    }
     com.airbnb.lottie.compose.LottieAnimation(comp, { if (moving) progress else 0f },
         Modifier.offset { androidx.compose.ui.unit.IntOffset(x.roundToInt(), y.roundToInt()) }.size(g.dpOf(k), g.dpOf(k)))
 }
+
+/** How high a weather icon's ink at most, of its place (WeatherIcon). */
+private const val TALLEST = 6f / 7f
+
+/** By weather icon (and "<name>/still"): what it draws (lottieInk), once worked out. */
+private val LOTTIE_INK = java.util.concurrent.ConcurrentHashMap<String, Ink>()
+
+/** What a weather icon draws, as shares of its box: left, top, right, bottom. */
+private data class Ink(val l: Float, val t: Float, val r: Float, val b: Float)
+/** Where nothing it draws is found (blank where looked at, or an error): the usual icon's, three quarters of its box. */
+private val USUAL_INK = Ink(0.125f, 0.13f, 0.875f, 0.88f)
+
+/**
+ * What a Lottie animation draws, as shares of its box: in any of its frames (drawn small at 32 points of it), or
+ * [moving] false in its first. null where it draws nothing.
+ */
+private fun lottieInk(comp: com.airbnb.lottie.LottieComposition, moving: Boolean): Ink? = runCatching {
+    val size = 128
+    val d = com.airbnb.lottie.LottieDrawable()
+    d.composition = comp
+    d.setBounds(0, 0, comp.bounds.width(), comp.bounds.height())
+    val bmp = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(bmp)
+    canvas.scale(size / comp.bounds.width().toFloat().coerceAtLeast(1f), size / comp.bounds.height().toFloat().coerceAtLeast(1f))
+    val px = IntArray(size * size)
+    var l = size; var t = size; var r = -1; var b = -1
+    for (i in 0 until if (moving) 32 else 1) {
+        bmp.eraseColor(0)
+        d.progress = i / 32f
+        d.draw(canvas)
+        bmp.getPixels(px, 0, size, 0, 0, size, size)
+        for (y in 0 until size) for (x in 0 until size) {
+            if ((px[y * size + x] ushr 24) <= 24) continue
+            if (x < l) l = x
+            if (x > r) r = x
+            if (y < t) t = y
+            if (y > b) b = y
+        }
+    }
+    bmp.recycle()
+    if (r < 0) null else Ink(l.toFloat() / size, t.toFloat() / size, (r + 1f) / size, (b + 1f) / size)
+}.getOrNull()

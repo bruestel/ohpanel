@@ -76,8 +76,12 @@ fun ButtonsPage(c: Ctx, page: JsonObject, act: (Ask?, String?) -> Unit, sheetDot
     val tiles: List<JsonObject?> = if (group.isEmpty()) (0 until 8).map { slot(page, "buttons", it) }
         else groupRows(c, page, ScreenItems.groups["$group|${str(page, "metadata")}"])
     val sheets = ((tiles.size + 7) / 8).coerceAtLeast(1)
-    val pager = androidx.compose.foundation.pager.rememberPagerState { sheets }
+    val pager = androidx.compose.foundation.pager.rememberPagerState(LocalPreviewSheet.current.coerceIn(0, sheets - 1)) { sheets }
     sheetDots(if (sheets > 1) pager.currentPage to sheets else null)
+    // the preview's places: every tile of the grid (an empty one adds), its own buttons only (a group's are its members)
+    if (group.isEmpty()) for (i in 0 until 8)
+        Part("tile:$i", margin + (i % 4) * (tw + gap), top + (i / 4) * (th + rowGap), tw, th)
+    LocalParts.current?.put("sheets", floatArrayOf(sheets.toFloat()))
     androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize()) { sheet ->
         Box(Modifier.fillMaxSize()) {
             for (i in 0 until 8) {

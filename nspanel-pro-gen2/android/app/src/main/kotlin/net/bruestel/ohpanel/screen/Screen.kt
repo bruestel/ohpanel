@@ -41,6 +41,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.height
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -290,6 +291,7 @@ private fun BoxScope.Pages(c: Ctx, config: JsonObject, display: JsonObject?) {
                 Page(c, id.value, start = false, dots = null, open = open, act = act, relayPressed = relayPressed, close = back, openMade = openMade)
             }
         }
+        StickyButtons(c, relayPressed)
         ask?.let { a -> ConfirmCard(c, a) { yes -> ask = null; ScreenItems.touched(); if (yes) ScreenItems.command(a.item, a.command) } }
         Notification(c, display)
     }
@@ -310,6 +312,11 @@ private fun relayPress(c: Ctx, i: Int, p: Press, open: (String) -> Unit, step: (
     val act = if (gesture.isEmpty()) null else obj(r, gesture)
     if (act == null) return press(c, i, r, open, step, when (p) { Press.DOUBLE -> 2; Press.TRIPLE -> 3; else -> 1 })
     when {
+        // no relay: the button's item switched (not its single press's page)
+        act.containsKey("relay") && !ScreenItems.hasRelays -> str(r, "item").takeIf { it.isNotEmpty() }?.let { item ->
+            ScreenItems.expected.getOrNull(i)?.value = !c.on(r)
+            ScreenItems.command(item, c.toggleCommand(r))
+        }
         act.containsKey("relay") -> {
             // the button's relay: an item of its own switches it (only that item does), else it is switched here
             val own = r["relay"] as? JsonObject
@@ -338,7 +345,8 @@ private fun press(c: Ctx, i: Int, r: JsonObject, open: (String) -> Unit, step: (
     if (times % 2 == 0) return
     val relay = r["relay"]
     val item = str(r, "item")
-    val own = relay is JsonObject || (relay as? JsonPrimitive)?.content == "false"
+    // a panel without relays: its buttons act on their items only
+    val own = !ScreenItems.hasRelays || relay is JsonObject || (relay as? JsonPrimitive)?.content == "false"
     if (own) {   // the relay alone (an item of its own, or left alone): the button acts on its item only
         if (item.isNotEmpty()) {
             ScreenItems.expected.getOrNull(i)?.value = !c.on(r)
@@ -347,6 +355,17 @@ private fun press(c: Ctx, i: Int, r: JsonObject, open: (String) -> Unit, step: (
         return
     }
     switchRelay(c, i, r)
+}
+
+/**
+ * What home's buttons show for: the relays where the panel has them; on one without (the first generation) the
+ * buttons configured in home.relays (up to two), each on its item only -- off here, its item's state shows.
+ */
+private fun homeButtons(c: Ctx, relays: List<Boolean>): List<Boolean> {
+    if (ScreenItems.hasRelays) return relays.ifEmpty { List(ScreenItems.relayCount.coerceAtMost(2)) { false } }
+    val h = obj(c.config, "home")
+    val n = (0 until 2).lastOrNull { slot(h, "relays", it) != null }?.plus(1) ?: 0
+    return List(n) { false }
 }
 
 /** The relay switched at once; its item told where it is the relay's ([tellItem]). */
@@ -358,16 +377,37 @@ private fun switchRelay(c: Ctx, i: Int, r: JsonObject, tellItem: Boolean = true)
 }
 
 @Composable
-private fun Page(
+internal fun Page(
     c: Ctx, id: String, start: Boolean, dots: Pair<Int, Int>?, open: (String) -> Unit, act: (Ask?, String?) -> Unit,
     relayPressed: (Int, Press) -> Unit, close: () -> Unit, openMade: (JsonObject) -> Unit,
 ) {
     val g = LocalGeo.current
-    Box(Modifier.fillMaxSize()) {
-        if (id == HOME) {
-            HomePage(c, ScreenItems.relays.value, open, relayPressed)
-            return@Box
+    val relays = homeButtons(c, ScreenItems.relays.value)
+    if (id == HOME) return Box(Modifier.fillMaxSize()) { HomePage(c, relays, open, relayPressed) }
+    // home's buttons on every page too (home.relays_on "all"): the page above them that much smaller (the buttons
+    // drawn over the row by who shows it: PanelScreen, Preview -- PageButtons)
+    val room = buttonsRoom(c, relays, g)
+    if (room <= 0f) return Box(Modifier.fillMaxSize()) { PageBody(c, id, start, dots, open, act, close, openMade) }
+    Box(Modifier.fillMaxWidth().height(g.dpOf(g.h - room))) {
+        CompositionLocalProvider(LocalGeo provides Geo(g.w, (g.h - room).roundToInt(), g.density, g.fontScale)) {
+            PageBody(c, id, start, dots, open, act, close, openMade)
         }
+    }
+}
+
+/** Home's buttons over the pages, where they show on every page (home.relays_on "all"): standing while they move. */
+@Composable
+internal fun StickyButtons(c: Ctx, relayPressed: (Int, Press) -> Unit) {
+    val relays = homeButtons(c, ScreenItems.relays.value)
+    if (buttonsRoom(c, relays, LocalGeo.current) > 0f) Box(Modifier.fillMaxSize()) { PageButtons(c, relays, relayPressed) }
+}
+
+/** A page but home, as large as [LocalGeo] says: the page, its title, its dots, the cross. */
+@Composable
+private fun PageBody(c: Ctx, id: String, start: Boolean, dots: Pair<Int, Int>?, open: (String) -> Unit,
+                     act: (Ask?, String?) -> Unit, close: () -> Unit, openMade: (JsonObject) -> Unit) {
+    val g = LocalGeo.current
+    Box(Modifier.fillMaxSize()) {
         val page = c.page(id) ?: return@Box
         // a page may name itself otherwise (a feed's own title), and have sheets of its own (their dots then)
         var title by remember(id) { mutableStateOf(str(page, "title")) }
@@ -391,6 +431,7 @@ private fun Page(
                 c.theme.dim.color(), Align.CENTER, maxWidth = g.w - g.px(40f))
         }
         TextAt(title, g.px(12f), g.px(24f), Fonts.TEXT[3], c.theme.text.color(), maxWidth = g.w - g.px(70f))
+        Part("title", g.px(8f), g.px(4f), g.w - g.px(66f), g.px(30f))
         val s = sheets
         if (s != null) SheetDots(s.first, s.second) else if (dots != null) Dots(c, dots.first, dots.second)
         if (!start) CloseCross(c, close)
@@ -418,6 +459,7 @@ private fun BoxScope.CloseCross(c: Ctx, close: () -> Unit) {
     val d = g.px(30f)
     val x = g.w - g.px(12f) - d
     val y = g.px(6f)
+    Part("close", x - g.px(6f), 0f, d + g.px(12f), d + g.px(12f))
     Box(Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }.size(g.dpOf(d), g.dpOf(d))
         .background(Color(0x99303030), CircleShape)) {
         IconAt(c.design.glyph("close"), d / 2, d / 2, Fonts.ICON24, Color(0xFFE0E0E0))

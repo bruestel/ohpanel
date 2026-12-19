@@ -232,10 +232,52 @@ val designFiles = mapOf(
     "boards/nspanel/nextion/assets/weather-line-strong" to "weather-line-strong",
     "components/app_display/texts.json" to "texts.json",
     "components/app_display/openhab-icons.json" to "openhab-icons.json",
+    // the ESP32's web page, whose panel editor and preview the NSPanel Pro's Panel page shows (one editor for both):
+    // the page and the preview's layout (the EU design: the one the panel's screen draws); its icon set: IconSet
+    "nspanel-pro-gen2/android/panel-editor/index.html" to "esp32/index.html",
+    "www/layout-eu.json" to "esp32/layout.json",
+    // lottie-web 5.13.0 (MIT, its light player): the preview's moving weather icon played by the browser
+    "nspanel-pro-gen2/android/panel-editor/vendor/lottie_light.min.js" to "esp32/lottie.js",
     // their licences, in the APK beside them
     "boards/nspanel/nextion/assets/fonts/MDI-LICENSE.txt" to "licenses/MDI-LICENSE.txt",
     "boards/nspanel/nextion/assets/meteocons/LICENSE" to "licenses/METEOCONS-LICENSE.txt",
+    "nspanel-pro-gen2/android/panel-editor/vendor/LOTTIE-WEB-LICENSE.txt" to "licenses/LOTTIE-WEB-LICENSE.txt",
 )
+/* The icon set the ESP32 page's preview and icon chooser draw with (GET /api/v1/assets): made as the firmware's build
+   makes it (tools/gen_display_assets.py, Python with Pillow and NumPy), into design/esp32/icon_set.bin. */
+abstract class IconSet : DefaultTask() {
+    @get:InputFiles
+    abstract val sources: ConfigurableFileCollection
+
+    @get:Internal
+    abstract val repo: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @get:Inject
+    abstract val exec: ExecOperations
+
+    @TaskAction
+    fun make() {
+        val out = outputDir.get().asFile.resolve("design/esp32/icon_set.bin")
+        out.parentFile.mkdirs()
+        exec.exec {
+            workingDir = repo.get().asFile
+            commandLine("python3", "tools/gen_display_assets.py", "--image", out.absolutePath)
+        }
+    }
+}
+val iconSet = tasks.register<IconSet>("iconSet") {
+    val root = rootProject.layout.projectDirectory.dir("../..")
+    repo.set(root)
+    sources.from(root.file("tools/gen_display_assets.py"), root.file("boards/nspanel/nextion/icons.json"),
+        root.file("boards/nspanel/nextion/icon-meta.json"), root.file("boards/nspanel/nextion/assets/fonts/materialdesignicons-webfont.ttf"),
+        root.file("boards/nspanel/nextion/own_icons.py"))
+    // the own icons' pictures too (own_icons.files(): what they are made from)
+    sources.from(fileTree(root.dir("boards/nspanel/nextion/assets/icons")))
+    outputDir.set(layout.buildDirectory.dir("generated/iconset"))
+}
 val copyDesign = tasks.register<CopyDesign>("copyDesign") {
     val root = rootProject.layout.projectDirectory.dir("../..")
     repo.set(root)
@@ -248,4 +290,5 @@ extensions.getByType<ApplicationAndroidComponentsExtension>().onVariants { varia
     variant.sources.assets?.addGeneratedSourceDirectory(buildWeb, BuildWeb::outputDir)
     variant.sources.assets?.addGeneratedSourceDirectory(copySchema, CopySchema::outputDir)
     variant.sources.assets?.addGeneratedSourceDirectory(copyDesign, CopyDesign::outputDir)
+    variant.sources.assets?.addGeneratedSourceDirectory(iconSet, IconSet::outputDir)
 }

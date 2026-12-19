@@ -436,7 +436,8 @@ private fun CoverGroup(c: Ctx, page: JsonObject, ns: String, titleOf: (String) -
         val first = if (presets.isNotEmpty()) 1 else 0
         val perSheet = (((g.h - g.px(30f)) - rowsY) / step).toInt().coerceAtLeast(1) - first
         val sheets = ((members.size + perSheet - 1) / perSheet).coerceAtLeast(1)
-        val pager = rememberPagerState { sheets }
+        val pager = rememberPagerState(LocalPreviewSheet.current.coerceIn(0, (sheets - 1).coerceAtLeast(0))) { sheets }
+        LocalParts.current?.put("sheets", floatArrayOf(sheets.coerceAtLeast(1).toFloat()))
         sheetDots(if (sheets > 1) pager.currentPage to sheets else null)
         if (presets.isNotEmpty()) {
             val pw = (right - margin - 2 * g.px(8f)) / 3

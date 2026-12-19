@@ -113,6 +113,7 @@ button{font:inherit}
                   cursor:pointer;border-radius:6px}
 .navbar .menu-btn svg{width:1.5rem;height:1.5rem;fill:var(--theme)}
 main{max-width:56rem;margin:0 auto;padding:1rem;display:grid;gap:1rem}
+body.widepage main{max-width:96rem}
 section[data-page]{display:grid;gap:1rem}
 @media(max-width:960px){
   .sidebar{transform:translateX(-100%);transition:transform .25s cubic-bezier(.4,0,.2,1);box-shadow:none}
@@ -451,7 +452,7 @@ dialog.mgallery{width:min(92vw,34rem)}
    showing (80 % large, faint); a click on one goes there. Without the room
    for them (narrow screens) the page alone. */
 .pvstage{position:relative;display:flex;justify-content:center;padding:.3rem 0;overflow:hidden}
-.pvstage .pvwrap{flex:none;width:min(100%,calc(var(--pv-vw) + 2px));z-index:2;box-shadow:0 6px 24px rgba(0,0,0,.3)}
+.pvstage .pvwrap{flex:none;width:min(100%,calc(var(--pv-vw) + 2px));z-index:2}
 .pvpeek{position:absolute;top:50%;width:calc(var(--pv-vw) + 2px);height:calc(var(--pv-vh) + 2px);
   margin-top:calc(-.5 * (var(--pv-vh) + 2px));border-radius:.6rem;overflow:hidden;
   transform:scale(.8);filter:brightness(.45) saturate(.7);cursor:pointer;z-index:1;transition:filter .2s}
@@ -468,7 +469,7 @@ dialog.mgallery{width:min(92vw,34rem)}
          color:inherit;display:grid;place-items:center;cursor:pointer;padding:0}
 .pvarrow svg{width:1.4rem;height:1.4rem;fill:currentColor}
 .pvarrow:hover:not(:disabled){background:rgba(127,127,127,.15)}
-.pvarrow:disabled{opacity:.3;cursor:default}
+.pvarrow:disabled{visibility:hidden}
 .pvarrow[hidden]{visibility:hidden;display:grid}
 /* the outlines in the theme's text colour (--ed, drawPage): white on the dark backgrounds, black on White */
 .pv .ed{position:absolute;border:2px dashed color-mix(in srgb,var(--ed,#fff) 22%,transparent);border-radius:.6rem;
@@ -480,8 +481,50 @@ dialog.mgallery{width:min(92vw,34rem)}
 .pv .ed.drag{border:2px solid var(--theme);background:color-mix(in srgb,var(--theme) 18%,transparent)}
 .pv .ed.drop{border:2px solid #fff;background:rgba(255,255,255,.18)}
 .pvwrap.editing{cursor:default}
-.pved{margin-top:.9rem;border-top:1px solid var(--line);padding-top:.9rem}
 .pved h3{margin:0 0 .6rem;font-size:15px}
+/* the preview and what is selected in it side by side, the preview standing while the settings scroll; narrow: one
+   under the other, the preview small and standing at the top */
+.pvcols{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem 1.5rem}
+.pvleft,.pvright{min-width:0}
+.pvtop{display:flex;align-items:flex-end;gap:.75rem;margin-bottom:.5rem}
+.pvtop label{flex:1;min-width:0}
+.modes{display:inline-flex;flex:none;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.modes button{appearance:none;border:0;background:transparent;color:var(--dim);font:inherit;font-size:14px;height:2.3rem;
+  padding:0 .8rem;display:inline-flex;align-items:center;gap:.35rem;cursor:pointer}
+.modes button+button{border-left:1px solid var(--line)}
+.modes button svg{width:1rem;height:1rem;fill:currentColor}
+.modes button:hover{background:rgba(127,127,127,.12)}
+.modes button[aria-pressed=true]{background:var(--theme);color:#fff;font-weight:600}
+.edtop{display:flex;align-items:center;gap:.5rem;margin:0 0 .6rem}
+.edtop h3{margin:0;flex:1;min-width:0}
+.edtop .doclink{float:none;margin:0;flex:none}
+.edtop .crumb{font-size:13px;color:var(--dim);white-space:nowrap}
+.edtop .unsel{appearance:none;border:0;background:transparent;color:var(--dim);border-radius:6px;width:2rem;height:2rem;
+  display:grid;place-items:center;cursor:pointer;flex:none}
+.edtop .unsel:hover{background:rgba(127,127,127,.15);color:var(--fg)}
+.edtop .unsel svg{width:1.2rem;height:1.2rem;fill:currentColor}
+.parts{display:grid;gap:.9rem 1.2rem;margin:.4rem 0 .8rem}
+.parts h4{margin:0 0 .15rem;padding:0 .6rem;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+.parts button{display:flex;align-items:center;gap:.6rem;width:100%;padding:.42rem .6rem;border:0;border-radius:6px;
+  background:transparent;font:inherit;font-size:14px;color:inherit;text-align:left;cursor:pointer}
+.parts button:hover{background:rgba(127,127,127,.12)}
+.parts button .pn{flex:none}
+.parts button .pi{margin-left:auto;min-width:0;color:var(--dim);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.parts button.add{color:var(--theme);font-weight:600}
+.parts button.off .pn{color:var(--dim)}
+@media(min-width:880px){
+  .pvcols{grid-template-columns:minmax(0,1fr) minmax(20rem,1fr);align-items:start}
+  .pvleft{position:sticky;top:calc(2.75rem + .75rem);z-index:4}
+  .pvright{border-left:1px solid var(--line);padding-left:1.5rem;min-height:24rem}
+}
+@media(min-width:1240px){.parts{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
+@media(max-width:879px){
+  .pvleft{position:sticky;top:2.75rem;z-index:6;background:var(--surface);margin:0 -1rem;padding:.4rem 1rem .5rem;
+    box-shadow:0 8px 10px -8px rgba(0,0,0,.3)}
+  .pvleft .pvstage .pvwrap{width:min(100%,calc(var(--pv-vw) + 2px),calc(34vh * var(--pv-ar)))}
+  .pvleft .pvpeek,.pvleft .pvhint{display:none!important}
+  .pvright{border-top:1px solid var(--line);padding-top:.9rem}
+}
 .pved .row{margin-bottom:.6rem}
 /* fields side by side start at the top: a colour field of two lines beside an icon field of one */
 .pved .row>label,.pved .row>.field{align-content:start}
@@ -835,8 +878,6 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
       </div>
     </div>
   </div>
-  <button class="b sec editbtn" id="vEdit" type="button" aria-pressed="false" hidden
-    title="Edit the panel by clicking its parts in the preview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z"/></svg><span id="vEditLabel">Edit preview</span></button>
   <div class="savebar" id="saveBar" hidden role="status" aria-live="polite">
     <span class="dot warn" aria-hidden="true"></span><span id="sbText">Unsaved panel changes</span>
     <button class="b sec" id="sbDiscard" type="button">Discard</button>
@@ -1044,13 +1085,20 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
   <!-- Panel -->
   <section data-page="panel" hidden>
     <div class="card">
-      <h2 data-doc="docs/install.md#your-first-pages">Preview</h2>
+      <h2>Preview</h2>
       <p class="sub">Layout, fonts and pictures come from the display design; values are live from openHAB where
         the panel already receives them.</p>
-      <div class="row" style="margin-bottom:.75rem">
+      <div class="pvcols">
+      <div class="pvleft">
+      <div class="pvtop">
         <label>Page<select id="vPage"></select></label>
-        <span class="msg" id="vMsg"></span>
+        <!-- what a click in the preview does: tap as on the panel, or select a part to set it up -->
+        <div class="modes" role="group" aria-label="What a click in the preview does">
+          <button id="vUse" type="button" aria-pressed="true" title="Tap as on the panel: buttons open their pages, swipe to the next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11.2V5.5a2 2 0 0 1 4 0v4.2l4.6.8a2.5 2.5 0 0 1 2 2.9l-.9 5.1A3 3 0 0 1 15.8 21h-4.6a3 3 0 0 1-2.4-1.2l-4.1-5.5a1.6 1.6 0 0 1 2.4-2.1z"/></svg>Use</button>
+          <button id="vEdit" type="button" aria-pressed="false" title="Click a part to set it up, a + to add one"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z"/></svg>Edit</button>
+        </div>
       </div>
+      <span class="msg" id="vMsg"></span>
       <div class="pvstage" id="vStage">
         <div class="pvpeek left" id="vPeekL" hidden><div class="pv" id="vBoxL"></div></div>
         <div class="pvpeek right" id="vPeekR" hidden><div class="pv" id="vBoxR"></div></div>
@@ -1059,13 +1107,15 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
         <button class="pvarrow next" id="vNext" type="button" title="Next page (swipe left)" aria-label="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 16.6 13.2 12 8.6 7.4 10 6l6 6-6 6z"/></svg></button>
       </div>
       <div class="pvnav">
-        <button class="pvarrow" id="vUp" type="button" title="Previous sheet (swipe down)" aria-label="Previous sheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.4 15.4 12 10.8l4.6 4.6L18 14l-6-6-6 6z"/></svg></button>
-        <button class="pvarrow" id="vDown" type="button" title="Next sheet (swipe up)" aria-label="Next sheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z"/></svg></button>
+        <button class="pvarrow" id="vUp" type="button" hidden title="Previous sheet (swipe down)" aria-label="Previous sheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.4 15.4 12 10.8l4.6 4.6L18 14l-6-6-6 6z"/></svg></button>
+        <button class="pvarrow" id="vDown" type="button" hidden title="Next sheet (swipe up)" aria-label="Next sheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z"/></svg></button>
         <button class="b sec" id="vBack" type="button">Back</button>
         <button class="b sec" id="vStart" type="button">Start</button>
-        <span class="sub">Use it like the panel: swipe (or the arrows, or the arrow keys), tap buttons to open pages, the cross goes back.</span>
+        <span class="sub pvhint" id="vHint">Use: as the panel, swipe (or the arrows, or the arrow keys), tap buttons to open pages, the cross goes back.</span>
       </div>
-      <div class="pved" id="vEd" hidden></div>
+      </div>
+      <div class="pvright"><div class="pved" id="vEd"></div></div>
+      </div>
       <div id="vStash" hidden>
         <label>Date format<select id="vDate"></select>
           <input id="vDateOwn" type="text" maxlength="48" spellcheck="false" placeholder="%A, %e %B" hidden
@@ -1975,14 +2025,17 @@ function showTab(name) {
   document.querySelectorAll('#tabs button[data-tab]').forEach(b => {
     const on = b.dataset.tab === name;
     b.setAttribute('aria-selected', on ? 'true' : 'false');
-    if (on) $('pageTitle').textContent = b.textContent.trim();
+    if (on) {
+      $('pageTitle').textContent = b.textContent.trim();
+      document.title = b.textContent.trim() + ' · OHpanel';   // the browser's tab: the page, as the NSPanel Pro's interface names it
+    }
   });
   document.body.classList.remove('menu-open');
   // a page under Settings opens its group
   if (SETTINGS.includes(name)) setGroup(true);
   markGroup(name);
   if (name === 'openhab') loadOpenhab();
-  $('vEdit').hidden = name !== 'panel';
+  document.body.classList.toggle('widepage', name === 'panel');   // the preview and its settings side by side
   // back on the panel page: its unsaved changes stay (the bar on top says so)
   if (name === 'panel' && !panelDirty()) loadPanel();
   if (name === 'firmware') loadOtaInfo();
@@ -4590,11 +4643,12 @@ function renderPreview() {
   syncBackgroundSelect(cfg);
   const template = drawPage(box, cfg, sel.value);
   const missing = pageMissing(pvPage(PV.page));
-  if (missing) setMsg($('vMsg'), 'Unfinished: still to choose ' + missing + (PV.edit ? ', below' : ' (Edit preview)') + '.', 'warn');
+  if (missing) setMsg($('vMsg'), 'Unfinished: still to choose ' + missing + (PV.edit ? ', at the right' : ' (Edit)') + '.', 'warn');
   drawPeeks(cfg);
   if (PV.note) drawNote(box, PV.note);
   pvOverlays(box, template);
   pvEditor();
+  pvPartsFill();
   if ($('vTodo')) {
     $('vTodo').hidden = !missing;
     $('vTodo').textContent = missing ? 'Unfinished: still to choose ' + missing + '.' : '';
@@ -6060,7 +6114,10 @@ Object.assign(PV, {edit: !!PV.edit, target: null, edKey: null});   // edit as th
 /* The edit button as PV.edit says. */
 function pvShowEditing() {
   $('vEdit').setAttribute('aria-pressed', !!PV.edit);
-  $('vEditLabel').textContent = PV.edit ? 'Done' : 'Edit preview';
+  $('vUse').setAttribute('aria-pressed', !PV.edit);
+  $('vHint').textContent = PV.edit ? 'Edit: click a part to set it up, a + to add one; drag one onto another place of its kind to move it.'
+    : 'Use: as the panel, swipe (or the arrows, or the arrow keys), tap buttons to open pages, the cross goes back.';
+
   $('vWrap').classList.toggle('editing', !!PV.edit);
 }
 
@@ -7500,21 +7557,140 @@ function pvDocLink(page) {
   a.href = docUrl('docs/panel-config.md#' + (page ? PAGE_DOCS[page.type] || page.type : 'home-screen'));
   return a;
 }
+/* Unselected: back to the page's parts (the cross at a part's settings, Escape). */
+function pvUnselect() {
+  PV.target = null;
+  PV.edKey = null;
+  renderPreview();
+}
+
+/* The parts of the page shown, as a list beside the preview (nothing selected): grouped as on the screen, each with
+   what it holds; an empty place of a kind once, to add one; home's hidden buttons too (not drawn, so not in the
+   preview). From the panel's picture of it (its parts), filled in again as that comes (pvPartsFill). */
+const PART_GROUPS = [['title', 'This page'], ['status', 'Status icons'], ['weather', 'Weather and clock'],
+  ['outdoor', 'Weather and clock'], ['clock', 'Weather and clock'], ['value', 'Value rows'], ['info', 'Info lines'],
+  ['shortcut', 'Shortcuts'], ['relay', 'Buttons at the bottom'], ['tile', 'Tiles'], ['row', 'Rows']];
+function pvPartsBox() {
+  const list = document.createElement('div');
+  list.className = 'parts';
+  list.id = 'vParts';
+  pvPartsFill(list);
+  return list;
+}
+function pvPartName(t) {
+  const [kind, n] = String(t).split(':'), i = +n;
+  const whole = {title: 'Page title', weather: 'Weather', outdoor: 'Outdoor temperature', clock: 'Clock'}[kind];
+  const numbered = {status: 'Status icon ', shortcut: 'Shortcut ', value: 'Value row ', info: 'Info line ', tile: 'Tile ', row: 'Row '}[kind];
+  return whole || (numbered ? numbered + (i + 1) : t);
+}
+function pvPartInfo(t, e) {
+  const str = v => typeof v === 'string' ? v : v && typeof v === 'object' ? str(v.item || v.text || '') : '';
+  if (t === 'title') { const p = pvPage(PV.page); return p ? pageTitle(p) : ''; }
+  if (!e) return '';
+  return str(e.label) || str(e.text) || str(e.item) || (e.main && str(e.main)) || str(e.page) || str(e.open) || str(e.icon) || '';
+}
+function pvPartsFill(list) {
+  list = list || $('vParts');
+  if (!list) return;
+  // the places as Edit has them (the design's), in Use too
+  const was = PV.edit;
+  PV.edit = true;
+  let ts = pvTargets(templateOf(pvPage(PV.page))).map(a => a.t);
+  PV.edit = was;
+  // home's buttons hidden (not drawn): listed too, to show them again
+  const h = (PV.cfg && PV.cfg.home) || {};
+  if (!pvPage(PV.page)) (h.relays || []).forEach((r, i) => { if (r && r.hidden && !ts.includes('relay:' + i)) ts.push('relay:' + i); });
+  const order = k => PART_GROUPS.findIndex(([g]) => g === k);
+  ts = [...new Set(ts)].sort((a, b) => {
+    const [ka, na] = a.split(':'), [kb, nb] = b.split(':');
+    return order(ka) - order(kb) || (+na || 0) - (+nb || 0);
+  });
+  const items = [], emptyKinds = new Set();
+  for (const t of ts) {
+    const kind = t.split(':')[0], slot = pvSlot(t), group = (PART_GROUPS.find(([g]) => g === kind) || [, ''])[1];
+    if (slot && !slot.entry) {   // an empty place: offered once a kind
+      if (emptyKinds.has(kind)) continue;
+      emptyKinds.add(kind);
+      items.push({t, group, name: '+ Add a ' + slot.def.name, add: true});
+      continue;
+    }
+    const e = slot && slot.entry;
+    items.push({t, group, name: kind === 'relay' ? (+t.split(':')[1] ? 'Right button' : 'Left button') : pvPartName(t),
+                info: e && e.hidden ? 'hidden' : pvPartInfo(t, e), off: !!(e && e.hidden)});
+  }
+  const sig = PV.page + JSON.stringify(items);
+  if (list.dataset.sig === sig) return;
+  list.dataset.sig = sig;
+  list.innerHTML = '';
+  if (!items.length) {
+    const p = document.createElement('p');
+    p.className = 'sub';
+    p.textContent = 'Nothing here to pick one by one.';
+    list.append(p);
+    return;
+  }
+  let box = null, at = '';
+  for (const it of items) {
+    if (it.group !== at || !box) {
+      at = it.group;
+      box = document.createElement('div');
+      const g = document.createElement('h4');
+      g.textContent = it.group;
+      box.append(g);
+      list.append(box);
+    }
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = it.add ? 'add' : it.off ? 'off' : '';
+    const n = document.createElement('span');
+    n.className = 'pn';
+    n.textContent = it.name;
+    b.append(n);
+    if (it.info) { const i = document.createElement('span'); i.className = 'pi'; i.textContent = it.info; b.append(i); }
+    b.addEventListener('click', () => {
+      if (!PV.edit) { PV.edit = true; pvShowEditing(); }
+      PV.target = it.t;
+      PV.edKey = null;
+      renderPreview();
+      $('vEd').scrollIntoView({block: 'nearest'});
+    });
+    box.append(b);
+  }
+}
+
 function pvEditor() {
   const box = $('vEd'), page = pvPage(PV.page);
   const key = [PV.edit, PV.page, PV.target, PV.sheet].join('/');   // (a weather page's tabs follow its sheet)
   if (key === PV.edKey) return;
   PV.edKey = key;
-  box.hidden = !PV.edit;
   PV.entNow = null;
   // the clock's fields live in the stash while the form does not show them
   $('vStash').append($('vDate').closest('label'), $('vTime').closest('label'));
   box.innerHTML = '';
-  if (!PV.edit) return;
   const head = document.createElement('h3');
   const hint = document.createElement('p');
   hint.className = 'sub';
-  box.append(pvDocLink(page), head, hint);
+  // the head: a part selected says where it is (the page) and has a cross to unselect it (as Escape)
+  const top = document.createElement('div');
+  top.className = 'edtop';
+  if (PV.target !== null && PV.target !== undefined) {
+    const crumb = document.createElement('span');
+    crumb.className = 'crumb';
+    crumb.textContent = (page ? pageTitle(page) : 'Home') + ' ›';
+    const x = document.createElement('button');
+    x.type = 'button'; x.className = 'unsel'; x.title = 'Done (Esc)'; x.setAttribute('aria-label', 'Done, unselect');
+    x.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>';
+    x.addEventListener('click', pvUnselect);
+    top.append(crumb, head, pvDocLink(page), x);
+  } else top.append(head, pvDocLink(page));
+  box.append(top, hint);
+  if (!PV.edit) {   // Use: what the page has, a click on one to set it up
+    head.textContent = page ? pageTitle(page) : 'Home';
+    hint.textContent = 'The preview works as the panel. To change something, pick it here or switch to Edit and click it in the preview.';
+    if (!page || page.type === 'buttons' || page.type === 'entities') box.append(pvPartsBox());
+    else box.append(pvButtons([['Edit this page', '', () => $('vEdit').click()]]));
+    return;
+  }
   const kind = page && PAGE_KINDS[page.type];
   if (kind && kind.editor) {   // a page with a form of its own (a button page: its tiles, below)
     kind.editor(box, head, hint, page);
@@ -7535,11 +7711,12 @@ function pvEditor() {
     hint.textContent = page && page.group ? 'The tiles are the members of an openHAB group. Changes show at once; Save stores them on the panel.'
                      : page ? 'Click a tile to edit it, a + to add one, or the title. Drag a tile onto another place to move it.'
                             : 'Click what you want to change: the clock, the weather, the outdoor temperature, a value row, an icon, an info line, a relay button, or a + to add one. Drag one onto another place of its kind to move it.';
+    box.append(pvPartsBox());
     if (page) pvButtonsGroupForm(box, page);
     pvDeletePage(box, page);
     return;
   }
-  hint.textContent = 'Changes show at once and go into the JSON above; Save stores them on the panel.';
+  hint.textContent = 'Changes show at once; Save (at the top) stores them on the panel.';
   const h = (PV.cfg && PV.cfg.home) || {};
   const t = PV.target, slot = pvSlot(t);
 
@@ -11161,12 +11338,21 @@ $('vNoteShow').addEventListener('click', () => {
   $('vStart').addEventListener('click', () => pvOpen(startPage(PV.cfg), false));   // the swipe row's first
   const showEditing = pvShowEditing;
   showEditing();   // as the address says (pvFromHash)
-  $('vEdit').addEventListener('click', () => {
-    PV.edit = !PV.edit;
+  const setEditing = on => {
+    if (!!PV.edit === on) return;
+    PV.edit = on;
     PV.target = null;
     showEditing();
     PV.edKey = null;
     renderPreview();
+  };
+  $('vEdit').addEventListener('click', () => setEditing(true));
+  $('vUse').addEventListener('click', () => setEditing(false));
+  // Escape (not in a field, the preview or a dialog): what is selected unselected
+  document.addEventListener('keydown', ev => {
+    if (ev.key !== 'Escape' || PV.target === null || PV.target === undefined || document.querySelector('dialog[open]')) return;
+    if (ev.target.closest && ev.target.closest('input, select, textarea, #vWrap')) return;
+    pvUnselect();
   });
 })();
 

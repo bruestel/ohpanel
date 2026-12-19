@@ -1083,6 +1083,11 @@
           "$ref": "#/$defs/itemRef",
           "description": "the label from an item's state (the fixed label while it has none)"
         },
+        "info": {
+          "$ref": "#/$defs/itemRef",
+          "x-nspanel-pro": true,
+          "description": "a value shown after on or off on a gradient_info button (its item's state, formatted as everywhere)"
+        },
         "events": {
           "$ref": "#/$defs/itemName",
           "description": "every press, double, triple press, hold and its end sent to this item as a command: SINGLE, DOUBLE, TRIPLE, HOLD, CLEAR"
@@ -1240,6 +1245,7 @@
           "description": "off at night: from .. to, or while a Switch item is ON"
         },
         "wake": {
+          "x-esp32": true,
           "type": "object",
           "properties": {
             "item": {
@@ -1282,7 +1288,7 @@
         "wake_on_approach": {
           "type": "boolean",
           "x-nspanel-pro": true,
-          "description": "NSPanel Pro only: someone coming close counts as a touch (the proximity sensor). The ESP32 ignores it."
+          "description": "NSPanel Pro only: someone coming close counts as a touch (the proximity sensor): a dimmed or dark screen wakes and its time to dim starts anew. false: it stays dark until touched, for a panel that would light up at everyone passing by. The ESP32 ignores it."
         }
       },
       "additionalProperties": false
@@ -1542,6 +1548,7 @@
           "additionalProperties": false
         },
         "texts": {
+          "x-esp32": true,
           "type": "object",
           "properties": {
             "on": {
@@ -1689,6 +1696,7 @@
           "description": "a String item: while its state is the id of a page in the swipe row, that page is the start page"
         },
         "page_fade": {
+          "x-esp32": true,
           "type": "number",
           "minimum": 0,
           "maximum": 1000
@@ -1820,6 +1828,7 @@
           ]
         },
         "weather_feed": {
+          "x-esp32": true,
           "anyOf": [
             {
               "type": "null"
@@ -1923,10 +1932,38 @@
             "pills",
             "tiles",
             "switches",
+            "framed",
+            "stacked",
+            "gradient",
+            "gradient_info",
+            "glass",
+            "fill",
+            "outline",
+            "round",
+            "neon",
+            "app_icon",
+            "dock",
+            "ring",
             "none"
           ],
           "x-nspanel-pro": true,
-          "description": "how the relays show on home, on a panel without buttons of its own to switch them: label (default) a label with a bar under it, as the ESP32's; pills, tiles, switches: buttons to touch; none: nothing"
+          "description": "how the relays show on home, on a panel without buttons of its own to switch them: label a label with a bar under it, as the ESP32's; pills, tiles, switches, framed, stacked, gradient, gradient_info, glass (default), fill, outline, round, neon, app_icon, dock, ring: buttons to touch; none: nothing"
+        },
+        "relay_height": {
+          "enum": [
+            "high",
+            "low"
+          ],
+          "x-nspanel-pro": true,
+          "description": "NSPanel Pro only: the relays' buttons high (default, 84 px) or low (60 px), every look alike; label and none ignore it. The ESP32 ignores it."
+        },
+        "relays_on": {
+          "enum": [
+            "home",
+            "all"
+          ],
+          "x-nspanel-pro": true,
+          "description": "NSPanel Pro only: where the relays' buttons show -- home (default) only, or all: on every page too, at the bottom, the page above them smaller. The ESP32 ignores it."
         }
       },
       "additionalProperties": false

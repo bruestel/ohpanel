@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import DocLink from '@/components/DocLink.vue'
 import { computed, ref, watch } from 'vue'
-import { postJson, useAndroid, withHost, type AdbState, type BackButton, type SetupState } from '@/api'
+import { postJson, useAndroid, useInfo, withHost, type AdbState, type BackButton, type SetupState } from '@/api'
 import DotText from '@/components/DotText.vue'
 import SetupDialog from '@/components/SetupDialog.vue'
 import RelayModesCard from '@/components/RelayModesCard.vue'
@@ -155,6 +155,9 @@ async function saveCustom() {
     reload()
   }
 }
+// the relays named only where the panel has them (not the first generation)
+const { info: panelInfo } = useInfo(60000)
+const relays = computed(() => (panelInfo.value?.panel?.relays ?? 0) > 0)
 </script>
 
 <template>
@@ -232,7 +235,7 @@ async function saveCustom() {
             <span class="msg" :class="cMsg.cls">{{ cMsg.text }}</span>
           </div>
           <p class="sub note">Save sets all three at once. The eWeLink app restarts where something of its changes:
-            Zigbee, Matter and the relay rules pause for a few seconds.</p>
+            Zigbee, Matter{{ relays ? ' and the relay rules' : '' }} pause for a few seconds.</p>
         </form>
       </div>
     </div>

@@ -72,7 +72,8 @@ fun FavoritesPage(c: Ctx, page: JsonObject, titleOf: (String) -> Unit, sheetDots
     // the button page's grid (ButtonsPage)
     val (margin, gap, tw, th, rowGap, top) = tileGrid(g)
     val sheets = ((list.size + PER_SHEET - 1) / PER_SHEET).coerceAtLeast(1)
-    val pager = rememberPagerState { sheets }
+    val pager = rememberPagerState(LocalPreviewSheet.current.coerceIn(0, (sheets - 1).coerceAtLeast(0))) { sheets }
+    LocalParts.current?.put("sheets", floatArrayOf(sheets.coerceAtLeast(1).toFloat()))
     sheetDots(if (sheets > 1) pager.currentPage to sheets else null)
     fun play(s: Station) {
         val player = playerOf(c, page, opener) ?: return

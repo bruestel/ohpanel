@@ -5,6 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,9 +23,12 @@ import androidx.compose.animation.core.tween
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -42,23 +48,52 @@ import kotlin.math.roundToInt
  * two info lines; on the right the clock, the date, the shortcuts in three rows of four; the relays' labels at the
  * bottom (a panel with relays). Each block as the design has it, the blocks spread down a taller screen.
  */
+/** Whether any of home's buttons shows (one not set "hidden"): else no room kept for them -- the preview's edit mode
+ *  too (the editor offers the hidden ones under it, not in their place). */
+private fun anyShown(c: Ctx, relays: List<Boolean>): Boolean {
+    val h = obj(c.config, "home")
+    // a button without an entry: drawn only on a panel with relays, as a button (Relays)
+    val bare = ScreenItems.hasRelays && str(h, "relay_style", "glass") != "label"
+    return relays.indices.any { slot(h, "relays", it)?.let { r -> !flag(r, "hidden") } ?: bare }
+}
+
 @Composable
 fun HomePage(c: Ctx, relays: List<Boolean>, open: (String) -> Unit, relayPressed: (Int, Press) -> Unit) {
+    // a screen too low for the design and the buttons under it (the first generation's 16:9, 320 design px high, the
+    // design 280 and a button's band up to 108): all of home drawn smaller, as much as leaves them room
+    val g = LocalGeo.current
+    val style = str(obj(c.config, "home"), "relay_style", "glass")
+    // on every page (home.relays_on "all"): the screen draws them, standing while the row moves, at its own scale;
+    // home keeps their room
+    val sticky = buttonsRoom(c, relays, g)
+    val fit = when {
+        sticky > 0f -> minOf(g.s, (g.h - sticky) / 280f)
+        !anyShown(c, relays) || style == "none" || style == "label" -> g.s
+        else -> g.h / (280f + relayBand(obj(c.config, "home"), g) / g.s)
+    }
+    if (fit < g.s) {
+        CompositionLocalProvider(LocalGeo provides Geo(g.w, g.h, g.density, g.fontScale, fit)) { HomeLayout(c, relays, sticky, open, relayPressed) }
+    } else HomeLayout(c, relays, sticky, open, relayPressed)
+}
+
+@Composable
+private fun HomeLayout(c: Ctx, relays: List<Boolean>, sticky: Float, open: (String) -> Unit, relayPressed: (Int, Press) -> Unit) {
     val g = LocalGeo.current
     val h = obj(c.config, "home")
     val t = c.theme
-    // x and y as the ESP32's design has them, scaled; the room a taller screen has besides goes, in three equal
-    // parts, between the status row and the weather and clock, between those and the values, info lines and
-    // shortcuts, and between those and the relays at the bottom -- each group stays as the design draws it
+    // x and y as the ESP32's design has them, scaled; the room a taller screen has besides goes in the middle: the
+    // status row, the clock, the weather and the values under it stay at the top, the info lines (departures) and
+    // the shortcuts go down to the relays at the bottom -- each group as the design draws it
     // the room the relays take at the bottom by how they show (home.relay_style): the ESP32's label and bar keep
     // its design's (the whole 320 px); buttons their height and a margin; none (or no relays) nothing -- what is above
     // ends that much higher, the rest spread between the parts above as before
-    val style = str(h, "relay_style", "label")
-    val shownRelays = relays.isNotEmpty() && style != "none"
+    val style = str(h, "relay_style", "glass")
+    val shownRelays = anyShown(c, relays) && style != "none"
     val extra = when {
-        !shownRelays && style == "none" || relays.isEmpty() -> g.h - g.px(12f) - g.px(280f)
+        sticky > 0f -> g.h - sticky - g.px(280f)   // drawn by the screen, at its scale
+        !shownRelays -> g.h - g.px(12f) - g.px(280f)
         style == "label" -> g.h - 320f * g.s
-        else -> g.h - relayBand(style, g) - g.px(280f)
+        else -> g.h - relayBand(h, g) - g.px(280f)
     }.coerceAtLeast(0f)
     // a screen wider than the design (the first generation's 16:9): the left column stays left, the right one goes to
     // the right edge, the middle to the middle -- as y() spreads the blocks down a taller one
@@ -68,24 +103,30 @@ fun HomePage(c: Ctx, relays: List<Boolean>, open: (String) -> Unit, relayPressed
         v <= 300f -> extraX / 2
         else -> extraX
     }
+    // anchor: the group's place in the design -- up to 150 px the top (it stays; the values under the weather, from
+    // 100, a little apart from it where there is room), below it the bottom (down by all the room there is)
+    val valuesDown = minOf(extra, g.px(14f))
+    // without that room (the first generation across) the weather a little higher instead: the picture's tallest
+    // leave its place's top seventh free (WeatherIcon), clear of the status row
+    val lift = (g.px(10f) - extra).coerceIn(0f, g.px(10f))
     fun y(anchor: Float, inside: Float = anchor) = inside * g.s + when {
-        anchor < 30f -> 0f
-        anchor < 155f -> extra / 3
-        else -> extra * 2 / 3
+        anchor < 100f -> 0f
+        anchor < 150f -> valuesDown
+        else -> extra
     }
     if (str(h, "style") == "clock") return Box(Modifier.fillMaxSize()) {
         StatusRow(c, h)
         ClockStyle(c, h, ::x, ::y, open)
-        if (relays.isNotEmpty()) Relays(c, h, relays, relayPressed)
+        if (relays.isNotEmpty() && sticky == 0f) Relays(c, h, relays, relayPressed)
     }
     Box(Modifier.fillMaxSize()) {
         StatusRow(c, h)
-        Weather(c, h, ::x, ::y, open)
+        Weather(c, h, ::x, { an, i -> y(an, i) - lift }, open)
         Clock(c, h, ::x, ::y, open)
         ValueRows(c, h, ::x, ::y)
         InfoLines(c, h, ::x, ::y)
         Shortcuts(c, h, ::x, ::y, open)
-        if (relays.isNotEmpty()) Relays(c, h, relays, relayPressed)
+        if (relays.isNotEmpty() && sticky == 0f) Relays(c, h, relays, relayPressed)
     }
 }
 
@@ -101,6 +142,7 @@ fun BoxScope.Hotspot(left: Float, top: Float, w: Float, h: Float, onClick: () ->
 private fun BoxScope.StatusRow(c: Ctx, h: JsonObject?) {
     val g = LocalGeo.current
     for (i in 0 until 10) {
+        Part("status:$i", g.px(13f + 29 * i), g.px(5f), g.px(25f), g.px(25f))
         val s = slot(h, "status_icons", i) ?: continue
         if (!c.shown(s)) continue
         Indicator(c, s, g.px(13f + 29 * i + 12.5f), g.px(17.5f), Fonts.ICON24, c.color(s, "color", c.theme.text))
@@ -112,7 +154,16 @@ private fun BoxScope.StatusRow(c: Ctx, h: JsonObject?) {
 fun BoxScope.Indicator(c: Ctx, ref: JsonObject, cx: Float, cy: Float, em: Float, colour: Int) {
     val style = c.styleOf(ref)
     val (frames, interval) = c.frames(ref, style)
-    val frame = if (frames.size < 2) 0 else frameNow(frames.size, interval)
+    val tick = LocalPreviewTick.current
+    val frame = when {
+        frames.size < 2 -> 0
+        tick != null -> tick.value % frames.size   // the preview's animation drawn frame by frame
+        else -> frameNow(frames.size, interval)
+    }
+    if (frames.size >= 2) LocalAnims.current?.let {
+        val half = LocalGeo.current.px(em) * 0.6f
+        it["icon:${cx.roundToInt()},${cy.roundToInt()}"] = Anim(floatArrayOf(cx - half, cy - half, 2 * half, 2 * half), frames.size, interval)
+    }
     IconAt(frames.getOrElse(frame) { "" }, cx, cy, em, (style.color ?: colour).color())
 }
 
@@ -120,16 +171,24 @@ fun BoxScope.Indicator(c: Ctx, ref: JsonObject, cx: Float, cy: Float, em: Float,
 private fun BoxScope.Weather(c: Ctx, h: JsonObject?, x: (Float) -> Float, y: (Float, Float) -> Float, open: (String) -> Unit) {
     val g = LocalGeo.current
     val a = 36f   // the block from the weather picture down to today's low and high
+    // the picture and the temperatures placed to each other as the ESP32 places them: the high and low on the line
+    // the picture stands on (a moving one: what it draws in all its frames, the rain's drops too)
     val weather = obj(h, "weather_icon")
+    val temp = obj(h, "outdoor_temperature")?.takeIf { has(it, "item") }
+    val lo = obj(h, "outdoor_low")?.takeIf { has(it, "item") }
+    val hi = obj(h, "outdoor_high")?.takeIf { has(it, "item") }
+    Part("weather", x(12f), y(a, a), g.px(116f), g.px(116f))
+    Part("outdoor", x(136f), y(a, 70f), g.px(122f), y(a, 160f) - y(a, 70f))
     if (weather != null && has(weather, "item")) {
         val name = c.design.weatherIcon(str(weather, "codes"), c.stateOf(weather)?.takeIf { !it.undefined }?.state)
-        // as the ESP32's: cut to what it draws, filling the 116 px place, standing on its bottom 2 px above the edge
+        // as the ESP32's: cut to what it draws (moving: in any of its frames, the rain's lowest drop too), filling the
+        // 116 px place, standing on its bottom 2 px above the edge
         WeatherIcon(c, name, x(12f), y(a, a), g.px(116f), g.px(116f), g.px(2f), bottom = true)
         val page = str(h, "weather_page")
         if (page.isNotEmpty()) Hotspot(x(12f), y(a, a), g.px(116f), g.px(116f)) { open(page) }
     }
     // the temperature outside, large beside the picture: "17°" as weather apps write it, another unit small after it
-    obj(h, "outdoor_temperature")?.takeIf { has(it, "item") }?.let { ref ->
+    temp?.let { ref ->
         val (number, unit) = c.numberAndUnit(ref)
         val text = if (unit.startsWith("°")) "$number°" else number
         TextAt(text, x(142f), y(a, 121f), Fonts.TEXT[5], c.theme.text.color())
@@ -140,8 +199,6 @@ private fun BoxScope.Weather(c: Ctx, h: JsonObject?, x: (Float) -> Float, y: (Fl
     }
     // today's high and low under it, the high first as on the weather page (ESP32 0.28.0, forum #182): "↑22° ↓9°",
     // the thin arrows; a low alone in front
-    val lo = obj(h, "outdoor_low")?.takeIf { has(it, "item") }
-    val hi = obj(h, "outdoor_high")?.takeIf { has(it, "item") }
     fun deg(ref: JsonObject): String { val (n, u) = c.numberAndUnit(ref); return n + if (u.startsWith("°")) "°" else if (u.isEmpty()) "" else " $u" }
     var at = x(138f)
     val base = y(a, 150f)
@@ -170,14 +227,16 @@ private fun BoxScope.Clock(c: Ctx, h: JsonObject?, x: (Float) -> Float, y: (Floa
     val em = listOf(Fonts.TEXT[3], Fonts.TEXT[2], Fonts.TEXT[1]).firstOrNull { measure(date, it) <= g.px(165f) } ?: Fonts.TEXT[1]
     TextAt(date, right, y(a, 128f), em, c.theme.dim.color(), Align.END, maxWidth = g.px(165f))
     val page = str(h, "clock_page")
+    Part("clock", right - g.px(190f), y(a, a), g.px(192f), y(a, 136f) - y(a, a))
     if (page.isNotEmpty()) Hotspot(right - g.px(165f), y(a, a), g.px(165f), y(a, 134f) - y(a, a)) { open(page) }
 }
 
 @Composable
 private fun BoxScope.ValueRows(c: Ctx, h: JsonObject?, x: (Float) -> Float, y: (Float, Float) -> Float) {
     val g = LocalGeo.current
-    val a = 160f
+    val a = 100f   // with the weather above them, at the top
     for (i in 0 until 2) {
+        Part("value:$i", x(10f), y(a, if (i == 0) 174f else 203f) - g.px(14f), g.px(128f), g.px(28f))
         var v = slot(h, "values", i)
         val legacy = v == null && i == 0 && has(h, "indoor_temperature")
         if (legacy) v = obj(h, "indoor_temperature")
@@ -204,6 +263,7 @@ private fun BoxScope.InfoLines(c: Ctx, h: JsonObject?, x: (Float) -> Float, y: (
     val g = LocalGeo.current
     val a = 230f
     for (line in 0 until 2) {
+        Part("info:$line", x(10f), y(a, if (line == 0) 240.5f else 264.5f) - g.px(12f), x(256f) - x(10f), g.px(24f))
         val l = slot(h, "info", line) ?: continue
         val cy = y(a, if (line == 0) 240.5f else 264.5f)
         val left = obj(l, "left"); val main = obj(l, "main"); val right = obj(l, "right")
@@ -235,16 +295,43 @@ private fun BoxScope.InfoLines(c: Ctx, h: JsonObject?, x: (Float) -> Float, y: (
 @Composable
 private fun BoxScope.Shortcuts(c: Ctx, h: JsonObject?, x: (Float) -> Float, y: (Float, Float) -> Float, open: (String) -> Unit) {
     val g = LocalGeo.current
-    val a = 152f
-    for (i in 0 until 12) {
-        val s = slot(h, "shortcuts", i) ?: continue
-        if (!c.shown(s)) continue
-        val row = i / 4; val col = i % 4
-        val left = 439f - 35f - (3 - col) * 47f
-        val top = y(160f, 152f + 44f * row)
-        Indicator(c, s, x(left + 17.5f), top + g.px(17.5f), Fonts.ICON32, c.color(s, "color", c.theme.text))
-        val page = str(s, "open")
-        if (page.isNotEmpty()) Hotspot(x(left) - g.px(6f), top - g.px(4f), g.px(47f), g.px(44f)) { open(page) }
+    val a = 160f   // at the bottom
+    // the rows configured end at the bottom one: one row of shortcuts sits where the design's third is, beside the
+    // second info line (rows by what is configured, not by what shows now: nothing jumps as an item changes)
+    val lastRow = (0 until 12).lastOrNull { slot(h, "shortcuts", it) != null }?.div(4) ?: 2
+    // each row a block at the right edge, 47 px apart always: what shows of it side by side, in its order, the last
+    // at the right (a gap neither for an empty slot nor for one hidden now); on a wider screen at its right edge
+    // the last icon's right edge where the clock ends, the bottom row's middle on the second info line's (as the
+    // departures end): the block at the right and at the bottom
+    val right = x(438f) - g.px(Fonts.ICON32 / 2)
+    // the preview's edit mode (as the ESP32's): every shortcut configured keeps its place, drawn where it shows or
+    // its item has no state yet (to see it); its place and the row's next one told (Part)
+    val edit = LocalPreviewEdit.current
+    for (r in 0 until 3) {
+        val configured = (r * 4 until r * 4 + 4).filter { slot(h, "shortcuts", it) != null }
+        val placed = if (edit) configured else configured.filter { c.shown(slot(h, "shortcuts", it)!!) }
+        val cy = y(a, 264.5f - 44f * (lastRow - r))
+        val cxOf = { k: Int -> right - (placed.size - 1 - k) * g.px(47f) }
+        if (r <= lastRow) {
+            // (each 35 px square, as the ESP32's touch areas: apart as the icons are)
+            placed.forEachIndexed { k, i -> Part("shortcut:$i", cxOf(k) - g.px(17.5f), cy - g.px(17.5f), g.px(35f), g.px(35f)) }
+            (r * 4 until r * 4 + 4).firstOrNull { slot(h, "shortcuts", it) == null }?.let { free ->
+                Part("shortcut:$free", right - placed.size * g.px(47f) - g.px(17.5f), cy - g.px(17.5f), g.px(35f), g.px(35f))
+            }
+        } else if (r == lastRow + 1 && slot(h, "shortcuts", r * 4) == null) {
+            // the configured rows full: the next row's first, its place above them (added, it is the bottom row and
+            // they move up)
+            val above = y(a, 264.5f - 44f * (lastRow + 1))
+            Part("shortcut:${r * 4}", right - g.px(17.5f), above - g.px(17.5f), g.px(35f), g.px(35f))
+        }
+        placed.forEachIndexed { k, i ->
+            val s = slot(h, "shortcuts", i)!!
+            if (!c.shown(s) && !(edit && has(s, "item") && c.stateOf(s) == null)) return@forEachIndexed
+            val cx = cxOf(k)
+            Indicator(c, s, cx, cy, Fonts.ICON32, c.color(s, "color", c.theme.text))
+            val page = str(s, "open")
+            if (page.isNotEmpty()) Hotspot(cx - g.px(23.5f), cy - g.px(22f), g.px(47f), g.px(44f)) { open(page) }
+        }
     }
 }
 
@@ -317,13 +404,19 @@ private fun BoxScope.Relays(c: Ctx, h: JsonObject?, relays: List<Boolean>, press
     val g = LocalGeo.current
     val t = c.theme
     // how they show (home.relay_style, the NSPanel Pro's own): the ESP32's label and bar, or buttons to touch, or nothing
-    val style = str(h, "relay_style", "label")
+    val style = str(h, "relay_style", "glass")
     if (style == "none") return
+    // both shown (none hidden): the dock's two halves one bar
+    val joined = (0 until minOf(2, relays.size)).count { i ->
+        slot(h, "relays", i)?.let { !flag(it, "hidden") } ?: (style != "label" && ScreenItems.hasRelays)
+    } == 2
     for (i in 0 until minOf(2, relays.size)) {
-        // a relay without an entry: shown only as a button (a label and a bar for nothing configured mean nothing)
-        val r = slot(h, "relays", i) ?: if (style == "label") continue else JsonObject(emptyMap())
+        // a relay without an entry: shown only as a button (a label and a bar for nothing configured mean nothing);
+        // on a panel without relays only what is configured shows, each button on its item only
+        val real = ScreenItems.hasRelays
+        val r = slot(h, "relays", i) ?: if (style == "label" || !real) continue else JsonObject(emptyMap())
         if (flag(r, "hidden")) continue
-        val own = obj(r, "relay") != null || (r["relay"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "false"
+        val own = !real || obj(r, "relay") != null || (r["relay"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "false"
         val actual = if (has(r, "item") && own) c.on(r) else relays.getOrElse(i) { false }
         // what a press asked for, at once: until the relay or its item says so, or for EXPECT_MS at most
         val expect = ScreenItems.expected[i]
@@ -332,7 +425,7 @@ private fun BoxScope.Relays(c: Ctx, h: JsonObject?, relays: List<Boolean>, press
             if (e != actual) delay(ScreenItems.EXPECT_MS)
             expect.value = null
         }
-        val on = expect.value ?: actual
+        val on = LocalPreviewRelays.current?.getOrNull(i) ?: expect.value ?: actual
         // its label: from an item's state where it has one (ESP32 0.28.0 "text"), else its own
         val fixed = str(r, "label").ifEmpty { if (style == "label") "" else "${i + 1}" }
         val textRef = obj(r, "text")
@@ -342,8 +435,9 @@ private fun BoxScope.Relays(c: Ctx, h: JsonObject?, relays: List<Boolean>, press
         if (style == "label") {
             val cx = g.px(if (i == 0) 107f else 348f)
             val top = g.h - g.px(37f)
-            TextMid(label, cx, top + g.px(10f), Fonts.TEXT[1], (if (i == 0) t.text else t.dim).color(), Align.CENTER, maxWidth = g.px(120f))
+            Part("relay:$i", cx - g.px(70f), top - g.px(14f), g.px(140f), g.px(48f))
             val bar by animateColorAsState((if (on) t.accent else t.tile).color(), tween(250), label = "relay")
+            TextMid(label, cx, top + g.px(10f), fitEm(label, Fonts.TEXT[1], g.px(120f)), (if (i == 0) t.text else t.dim).color(), Align.CENTER, maxWidth = g.px(120f))
             Box(Modifier.offset { IntOffset((cx - g.px(60f)).roundToInt(), (top + g.px(24f)).roundToInt()) }.size(g.dp(120f), g.dp(3f)).background(bar))
             Box(Modifier.offset { IntOffset((cx - g.px(70f)).roundToInt(), (top - g.px(14f)).roundToInt()) }.size(g.dp(140f), g.dp(48f))
                 .buttonPresses(wantsMore, remember { MutableInteractionSource() }) { pressed(i, it) })
@@ -351,23 +445,67 @@ private fun BoxScope.Relays(c: Ctx, h: JsonObject?, relays: List<Boolean>, press
         }
         val margin = g.px(12f); val gap = g.px(12f)
         val w = (g.w - 2 * margin - gap) / 2
-        val bh = relayButtonHeight(style, g)
+        val lo = low(h)
+        val bh = relayButtonHeight(lo, g)
         val x = margin + i * (w + gap)
         val y = g.h - g.px(12f) - bh
-        RelayButton(c, style, x, y, w, bh, label, c.design.glyph(str(r, "icon", "power")), on, wantsMore) { pressed(i, it) }
+        Part("relay:$i", x, y, w, bh)
+        // gradient_info's second line: a value from an item of its own (info, the NSPanel Pro's own), after on or off
+        val infoRef = obj(r, "info")
+        val info = c.stateOf(infoRef)?.takeIf { !it.undefined }?.let { c.valueOf(infoRef) }.orEmpty()
+        RelayButton(c, style, lo, i == 1, joined, gap, x, y, w, bh, label, c.design.glyph(str(r, "icon", "power")), on, wantsMore, info) { pressed(i, it) }
     }
 }
 
-/** A relay button's height by its look (pills and switches 60 design px, tiles 72). */
-private fun relayButtonHeight(style: String, g: Geo) = g.px(if (style == "tiles") 72f else 60f)
+/** A relay button's height, every look alike: high (default) 84 design px (the stacked look's), low 60. */
+private fun relayButtonHeight(low: Boolean, g: Geo) = g.px(if (low) 60f else 84f)
+
+/** A label's em where it does not fit its room: smaller by as much as it needs, down to four fifths at most -- only
+ *  then cut (TextMid's maxWidth). */
+@Composable
+private fun fitEm(text: String, em: Float, room: Float): Float {
+    val w = measure(text, em)
+    return if (w <= room || w <= 0f) em else em * (room / w).coerceAtLeast(0.8f)
+}
+
+/** The gradient cards' second colour: the accent turned on round the colour wheel a little, a little darker. */
+private fun gradientEnd(accent: Int): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(accent or 0xFF000000.toInt(), hsv)
+    hsv[0] = (hsv[0] + 35f) % 360f
+    hsv[2] *= 0.88f
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
+/** Home's buttons on every page (home.relays_on "all"): drawn once by the screen over its pages, at the bottom as on
+ *  home, standing while the row moves (buttonsRoom > 0). */
+@Composable
+internal fun BoxScope.PageButtons(c: Ctx, relays: List<Boolean>, pressed: (Int, Press) -> Unit) =
+    Relays(c, obj(c.config, "home"), relays, pressed)
+
+/** The room home's buttons take at the bottom of every other page (home.relays_on "all"), in px: 0 where they are
+ *  only on home, or none shows. */
+internal fun buttonsRoom(c: Ctx, relays: List<Boolean>, g: Geo): Float {
+    val h = obj(c.config, "home")
+    if (str(h, "relays_on", "home") != "all" || !anyShown(c, relays)) return 0f
+    return when (val style = str(h, "relay_style", "glass")) {
+        "none" -> 0f
+        "label" -> g.px(52f)   // its label and bar, 37 px up from the bottom and 14 above
+        else -> relayBand(h, g)
+    }
+}
 
 /** What the relay buttons take at the bottom: their height and the margins round them. */
-private fun relayBand(style: String, g: Geo) = relayButtonHeight(style, g) + 2 * g.px(12f)
+private fun relayBand(h: JsonObject?, g: Geo) = relayButtonHeight(low(h), g) + 2 * g.px(12f)
+
+/** The buttons low (home.relay_height "low", the NSPanel Pro's own): each look in a lower band, the page above it
+ *  that much more room; high (default) 84 px for every look. */
+private fun low(h: JsonObject?) = str(h, "relay_height", "high") == "low"
 
 /** A relay as a button on home: a pill, a tile (its state under its name) or a row with a switch; lit while on. */
 @Composable
-private fun BoxScope.RelayButton(c: Ctx, style: String, x: Float, y: Float, w: Float, h: Float, label: String, glyph: String, on: Boolean,
-                                  wantsMore: Boolean, pressed: (Press) -> Unit) {
+private fun BoxScope.RelayButton(c: Ctx, style: String, low: Boolean, right: Boolean, joined: Boolean, gap: Float, x: Float, y: Float, w: Float, h: Float, label: String, glyph: String, on: Boolean,
+                                  wantsMore: Boolean, info: String, pressed: (Press) -> Unit) {
     val g = LocalGeo.current
     val t = c.theme
     val press = remember { MutableInteractionSource() }
@@ -375,6 +513,14 @@ private fun BoxScope.RelayButton(c: Ctx, style: String, x: Float, y: Float, w: F
     val scale by androidx.compose.animation.core.animateFloatAsState(if (held) 0.95f else 1f,
         androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 600f), label = "relay")
     val anim = tween<Color>(220)
+    when (style) {
+        "framed", "stacked" -> return Key(c, stacked = style == "stacked", low, x, y, w, h, label, glyph, on, wantsMore, press, scale, pressed)
+        "gradient", "gradient_info" -> return GradientCard(c, withInfo = style == "gradient_info", low, x, y, w, h, label, glyph, on,
+            wantsMore, info, press, scale, pressed)
+        "glass", "fill", "outline", "round", "neon", "app_icon", "ring" -> return SoftButton(c, style, low, right, x, y, w, h, label,
+            glyph, on, wantsMore, press, scale, pressed)
+        "dock" -> return DockHalf(c, low, right, joined, gap, x, y, w, h, label, glyph, on, wantsMore, press, pressed)
+    }
     val bg by animateColorAsState(when {
         style == "pills" && on -> t.accent.color()
         style == "tiles" && on -> t.tileOn.color()
@@ -399,22 +545,27 @@ private fun BoxScope.RelayButton(c: Ctx, style: String, x: Float, y: Float, w: F
             "pills" -> {
                 // the icon and the label together in the middle, inside the round ends (their radius each side)
                 val room = w - h - g.px(32f)
-                // a size smaller where it does not fit, only then cut (as the ESP32 fits a pill's label)
-                val em = if (measure(label, Fonts.TEXT[3]) <= room) Fonts.TEXT[3] else Fonts.TEXT[2]
+                // smaller where it does not fit, only then cut (as the ESP32 fits a pill's label)
+                val em = fitEm(label, Fonts.TEXT[3], room)
                 val lw = measure(label, em).coerceAtMost(room)
                 val x0 = (w - (g.px(32f) + lw)) / 2
                 IconAt(glyph, x0 + g.px(13f), h / 2, Fonts.ICON32, iconInk)
                 TextMid(label, x0 + g.px(32f), h / 2, em, ink, maxWidth = room)
             }
             "tiles" -> {
-                IconAt(glyph, g.px(32f), h / 2, Fonts.ICON48, iconInk)
-                TextMid(if (on) c.lang.on else c.lang.off, g.px(62f), h / 2 - g.px(12f), Fonts.TEXT[1], ink.copy(alpha = 0.7f), maxWidth = w - g.px(64f))
-                TextMid(label, g.px(62f), h / 2 + g.px(11f), Fonts.TEXT[3], ink, maxWidth = w - g.px(64f))
+                // low: the icon smaller, the two lines closer
+                val left = g.px(if (low) 54f else 62f)
+                IconAt(glyph, g.px(if (low) 28f else 32f), h / 2, if (low) Fonts.ICON32 else Fonts.ICON48, iconInk)
+                TextMid(if (on) c.lang.on else c.lang.off, left, h / 2 - g.px(if (low) 10f else 12f), Fonts.TEXT[if (low) 0 else 1],
+                    ink.copy(alpha = 0.7f), maxWidth = w - left - g.px(2f))
+                val em = Fonts.TEXT[3]
+                TextMid(label, left, h / 2 + g.px(if (low) 9f else 11f), fitEm(label, em, w - left - g.px(8f)), ink, maxWidth = w - left - g.px(8f))
             }
             else -> {   // a row: the icon, the name, a switch at its end
                 IconAt(glyph, g.px(26f), h / 2, Fonts.ICON32, iconInk)
-                val sw = g.px(52f); val sh = g.px(30f)
-                TextMid(label, g.px(50f), h / 2, Fonts.TEXT[3], ink, maxWidth = w - g.px(50f) - sw - g.px(16f))
+                val sw = g.px(if (low) 46f else 52f); val sh = g.px(if (low) 26f else 30f)
+                val room = w - g.px(50f) - sw - g.px(16f)
+                TextMid(label, g.px(50f), h / 2, fitEm(label, Fonts.TEXT[3], room), ink, maxWidth = room)
                 val knob by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f,
                     androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 500f), label = "knob")
                 val track by animateColorAsState(if (on) t.accent.color() else t.track.color(), anim, label = "track")
@@ -425,6 +576,283 @@ private fun BoxScope.RelayButton(c: Ctx, style: String, x: Float, y: Float, w: F
                     .size(g.dpOf(k), g.dpOf(k)).background(Color.White, CircleShape))
             }
         }
+    }
+}
+
+/**
+ * A relay as a key (relay_style framed, after the eWeLink app's relay_on / relay_off): a key in a dark frame with
+ * small corners, a short bar under the name lit in the accent while on, the frame's lower edge glowing then. stacked: a
+ * key, its icon large above the name, the bar across it, ringed in the accent while on.
+ */
+@Composable
+private fun BoxScope.Key(c: Ctx, stacked: Boolean, low: Boolean, x: Float, y: Float, w: Float, h: Float, label: String, glyph: String, on: Boolean,
+                            wantsMore: Boolean, press: MutableInteractionSource, scale: Float, pressed: (Press) -> Unit) {
+    val g = LocalGeo.current
+    val t = c.theme
+    val accent = t.accent.color()
+    val anim = tween<Color>(220)
+    // the design's tile colours, as the other buttons and tiles: the key flat as they are, the frame round it the
+    // tile darkened, the bar off the switches' track
+    val tile = t.tile.color()
+    val key = tile.copy(alpha = 0.92f)
+    val frame = lerp(tile, Color.Black, if (t.light) 0.12f else 0.4f)
+    val lit by animateColorAsState(if (on) accent else t.track.color(), anim, label = "bar")
+    val iconInk by animateColorAsState(if (on) t.litIcon(t.accent).color() else t.tileDim.color(), anim, label = "icon")
+    val glow by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, tween(220), label = "glow")
+    val r = g.dp(5f)
+    Box(Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }.size(g.dpOf(w), g.dpOf(h)).scale(scale)) {
+        // the glow under it: the accent showing at the frame's lower edge, a faint wider one round it
+        if (glow > 0f) {
+            Box(Modifier.offset { IntOffset(0, g.px(3f).roundToInt()) }.fillMaxSize().alpha(glow).background(accent, RoundedCornerShape(r)))
+            Box(Modifier.offset { IntOffset(-g.px(2f).roundToInt(), g.px(2f).roundToInt()) }.size(g.dpOf(w + g.px(4f)), g.dpOf(h + g.px(4f)))
+                .alpha(glow * 0.25f).background(accent, RoundedCornerShape(g.dp(6f))))
+        }
+        val keyMod = if (stacked) Modifier.fillMaxSize().clip(RoundedCornerShape(g.dp(5f)))
+            .background(key)
+            .then(if (on) Modifier.border(g.dp(1.5f), accent.copy(alpha = 0.6f), RoundedCornerShape(g.dp(5f))) else Modifier)
+        else Modifier.fillMaxSize().background(frame, RoundedCornerShape(r)).padding(g.dp(5f)).clip(RoundedCornerShape(g.dp(2f)))
+            .background(key)
+        Box(keyMod.buttonPresses(wantsMore, press, pressed)) {
+            val kw = if (stacked) w else w - 2 * g.px(5f)
+            val kh = if (stacked) h else h - 2 * g.px(5f)
+            if (stacked) {
+                // low: the icon smaller, closer to the name
+                IconAt(glyph, kw / 2, kh / 2 - g.px(if (low) 10f else 12f), if (low) Fonts.ICON24 else Fonts.ICON32, iconInk)
+                val em = Fonts.TEXT[2]
+                TextMid(label, kw / 2, kh / 2 + g.px(if (low) 11f else 16f), fitEm(label, em, kw - g.px(16f)), t.tileText.color(), Align.CENTER,
+                    maxWidth = kw - g.px(16f))
+                Box(Modifier.offset { IntOffset(g.px(20f).roundToInt(), (kh - g.px(if (low) 7f else 9f)).roundToInt()) }
+                    .size(g.dpOf(kw - g.px(40f)), g.dp(3f)).background(lit, RoundedCornerShape(g.dp(1f))))
+            } else {
+                val room = kw - g.px(56f)
+                val em = fitEm(label, Fonts.TEXT[3], room)
+                val lw = measure(label, em).coerceAtMost(room)
+                val x0 = (kw - (g.px(30f) + lw)) / 2
+                IconAt(glyph, x0 + g.px(11f), kh / 2 - g.px(3f), Fonts.ICON24, iconInk)
+                TextMid(label, x0 + g.px(30f), kh / 2 - g.px(3f), em, t.tileText.color(), maxWidth = room)
+                Box(Modifier.offset { IntOffset((kw / 2 - g.px(14f)).roundToInt(), (kh - g.px(if (low) 7f else 9f)).roundToInt()) }
+                    .size(g.dp(28f), g.dp(4f)).background(lit, RoundedCornerShape(g.dp(1f))))
+            }
+        }
+    }
+}
+
+/**
+ * A relay as a card (relay_style gradient): filled with a gradient from the accent while on (after the eWeLink app's
+ * tc_ic_power_on_bg), its icon large and faint at its right edge, on or off above the name. gradient_info: the icon
+ * in a disc at its left, the name, under it on or off and the value of its info item.
+ */
+@Composable
+private fun BoxScope.GradientCard(c: Ctx, withInfo: Boolean, low: Boolean, x: Float, y: Float, w: Float, h: Float, label: String, glyph: String,
+                                  on: Boolean, wantsMore: Boolean, info: String, press: MutableInteractionSource, scale: Float,
+                                  pressed: (Press) -> Unit) {
+    val g = LocalGeo.current
+    val t = c.theme
+    val fill by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, tween(220), label = "fill")
+    val shape = RoundedCornerShape(g.dp(14f))
+    val state = if (on) c.lang.on else c.lang.off
+    Box(Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }.size(g.dpOf(w), g.dpOf(h)).scale(scale).clip(shape)
+        .background(t.tile.color().copy(alpha = 0.92f))
+        .buttonPresses(wantsMore, press, pressed)) {
+        Box(Modifier.fillMaxSize().alpha(fill).background(Brush.linearGradient(listOf(t.accent.color(), gradientEnd(t.accent)))))
+        val ink = lerp(t.tileText.color(), Color.White, fill)
+        val dim = lerp(t.dim.color(), Color.White.copy(alpha = 0.88f), fill)
+        if (withInfo) {
+            val d = g.px(if (low) 34f else 40f)
+            Box(Modifier.offset { IntOffset(g.px(12f).roundToInt(), ((h - d) / 2).roundToInt()) }.size(g.dpOf(d), g.dpOf(d))
+                .background(lerp(Color(0xFF3A3D40), Color.White.copy(alpha = 0.22f), fill), CircleShape))
+            IconAt(glyph, g.px(12f) + d / 2, h / 2, Fonts.ICON24, if (on) Color.White else t.dim.color())
+            val left = g.px(12f) + d + g.px(10f)
+            TextMid(label, left, h / 2 - g.px(if (low) 8f else 9f), fitEm(label, Fonts.TEXT[2], w - left - g.px(8f)), ink, maxWidth = w - left - g.px(8f))
+            TextMid(if (info.isEmpty()) state else "$state · $info", left, h / 2 + g.px(if (low) 11f else 13f), Fonts.TEXT[0], dim,
+                maxWidth = w - left - g.px(8f))
+        } else {
+            IconAt(glyph, w - g.px(26f), h / 2 - g.px(4f), if (low) 64f else 80f, Color.White.copy(alpha = 0.06f + 0.16f * fill))
+            TextMid(state, g.px(16f), h / 2 - g.px(if (low) 10f else 12f), Fonts.TEXT[0], dim, maxWidth = w - g.px(60f))
+            val em = Fonts.TEXT[3]
+            TextMid(label, g.px(16f), h / 2 + g.px(if (low) 9f else 10f), fitEm(label, em, w - g.px(60f)), ink, maxWidth = w - g.px(60f))
+        }
+    }
+}
+
+/** Text on the accent: dark on a light accent (Aurora's, Dunes', Forest's), white on a dark one (Black's, White's). */
+private fun onAccent(accent: Int): Color {
+    val c = Color(accent)
+    return if (0.2126f * c.red + 0.7152f * c.green + 0.0722f * c.blue > 0.55f) lerp(c, Color.Black, 0.85f) else Color.White
+}
+
+/**
+ * The softer looks (the NSPanel Pro's own, after the drafts of December 2026):
+ * - glass: a frosted card, faint white (on White faint black) with a fine edge; on: tinted in the accent, its edge the
+ *   accent; the icon at its left, on or off above the name.
+ * - fill: a tile; on: filled from the accent at its left fading to a tint at its right, the text on the accent.
+ * - outline: an edge only; on: filled (white, on White the accent), the icon and the name in the middle.
+ * - round: a disc with the icon at the screen's edge, the name and on or off beside it towards the middle; on: the disc
+ *   in the accent, glowing.
+ * - neon: a dark card with a thin edge; on: the edge in the accent, glowing, the icon in it.
+ * - app_icon: a tile, the icon in a rounded square at its left (the accent while on), the name and on or off beside it.
+ * - ring: a tile, the icon in a ring at its left, filled in the accent and glowing while on, the name beside it.
+ */
+@Composable
+private fun BoxScope.SoftButton(c: Ctx, style: String, low: Boolean, right: Boolean, x: Float, y: Float, w: Float, h: Float,
+                                label: String, glyph: String, on: Boolean, wantsMore: Boolean, press: MutableInteractionSource,
+                                scale: Float, pressed: (Press) -> Unit) {
+    val g = LocalGeo.current
+    val t = c.theme
+    val accent = t.accent.color()
+    val wash = if (t.light) Color.Black else Color.White
+    val anim = tween<Color>(220)
+    val fill by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, tween(220), label = "fill")
+    val state = if (on) c.lang.on else c.lang.off
+    val text = t.text.color(); val dim = t.dim.color()
+    Box(Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }.size(g.dpOf(w), g.dpOf(h)).scale(scale)) {
+        when (style) {
+            "glass" -> {
+                val shape = RoundedCornerShape(g.dp(18f))
+                val bg = lerp(wash.copy(alpha = if (t.light) 0.06f else 0.08f), accent.copy(alpha = 0.22f), fill)
+                val edge = lerp(wash.copy(alpha = if (t.light) 0.14f else 0.16f), accent, fill)
+                Box(Modifier.fillMaxSize().clip(shape).background(bg).border(g.dp(1f), edge, shape).buttonPresses(wantsMore, press, pressed)) {
+                    val icon by animateColorAsState(if (on) accent else dim, anim, label = "icon")
+                    IconAt(glyph, g.px(30f), h / 2, if (low) Fonts.ICON24 else Fonts.ICON32, icon)
+                    val left = g.px(56f); val room = w - left - g.px(10f)
+                    TextMid(state, left, h / 2 - g.px(if (low) 9f else 11f), Fonts.TEXT[0], dim, maxWidth = room)
+                    TextMid(label, left, h / 2 + g.px(if (low) 9f else 10f), fitEm(label, Fonts.TEXT[2], room), text, maxWidth = room)
+                }
+            }
+            "fill" -> {
+                val shape = RoundedCornerShape(g.dp(16f))
+                val ink = lerp(text, onAccent(t.accent), fill)
+                Box(Modifier.fillMaxSize().clip(shape).background(t.tile.color().copy(alpha = 0.92f)).buttonPresses(wantsMore, press, pressed)) {
+                    Box(Modifier.fillMaxSize().alpha(fill).background(Brush.horizontalGradient(listOf(accent, accent.copy(alpha = 0.22f)))))
+                    IconAt(glyph, g.px(30f), h / 2, if (low) Fonts.ICON24 else Fonts.ICON32, lerp(dim, ink, fill))
+                    val left = g.px(54f); val room = w - left - g.px(12f)
+                    TextMid(label, left, h / 2, fitEm(label, Fonts.TEXT[2], room), ink, maxWidth = room)
+                }
+            }
+            "outline" -> {
+                val shape = RoundedCornerShape(g.dp(16f))
+                // on: white with the theme's dark ink, on White the accent with white
+                val solid = if (t.light) accent else Color.White
+                val solidInk = if (t.light) Color.White else t.tileOnText.color()
+                val ink = lerp(text, solidInk, fill)
+                val icon = lerp(dim, if (t.light) Color.White else accent, fill)
+                Box(Modifier.fillMaxSize().clip(shape).background(solid.copy(alpha = fill))
+                    .border(g.dp(1.5f), lerp(wash.copy(alpha = 0.3f), solid, fill), shape).buttonPresses(wantsMore, press, pressed)) {
+                    val room = w - g.px(64f)
+                    val em = fitEm(label, Fonts.TEXT[2], room)
+                    val lw = measure(label, em).coerceAtMost(room)
+                    val x0 = (w - (g.px(36f) + lw)) / 2
+                    IconAt(glyph, x0 + g.px(13f), h / 2, if (low) Fonts.ICON24 else Fonts.ICON32, icon)
+                    TextMid(label, x0 + g.px(36f), h / 2, em, ink, maxWidth = room)
+                }
+            }
+            "neon" -> {
+                val shape = RoundedCornerShape(g.dp(14f))
+                // the glow round it while on: the accent, two faint rings wider
+                if (fill > 0f) for ((grow, a) in listOf(g.px(6f) to 0.10f, g.px(3f) to 0.22f))
+                    Box(Modifier.offset { IntOffset(-grow.roundToInt(), -grow.roundToInt()) }.size(g.dpOf(w + 2 * grow), g.dpOf(h + 2 * grow))
+                        .alpha(fill * a).background(accent, RoundedCornerShape(g.dp(14f) + g.dpOf(grow))))
+                val base = if (t.light) Color(0xFFF6F6F6) else Color(0xFF1C1F24)
+                Box(Modifier.fillMaxSize().clip(shape).background(base).background(accent.copy(alpha = 0.10f * fill))
+                    .border(g.dp(1.5f), lerp(t.pill.color(), accent, fill), shape).buttonPresses(wantsMore, press, pressed)) {
+                    val room = w - g.px(64f)
+                    val em = fitEm(label, Fonts.TEXT[2], room)
+                    val lw = measure(label, em).coerceAtMost(room)
+                    val x0 = (w - (g.px(36f) + lw)) / 2
+                    IconAt(glyph, x0 + g.px(13f), h / 2, if (low) Fonts.ICON24 else Fonts.ICON32, lerp(dim, accent, fill))
+                    TextMid(label, x0 + g.px(36f), h / 2, em, lerp(dim, text, fill), maxWidth = room)
+                }
+            }
+            "app_icon" -> {
+                val shape = RoundedCornerShape(g.dp(16f))
+                Box(Modifier.fillMaxSize().clip(shape).background(t.tile.color().copy(alpha = 0.92f)).buttonPresses(wantsMore, press, pressed)) {
+                    // the icon in a rounded square, filled in the accent while on
+                    val q = minOf(h - g.px(16f), g.px(52f))
+                    val qx = g.px(10f); val qy = (h - q) / 2
+                    Box(Modifier.offset { IntOffset(qx.roundToInt(), qy.roundToInt()) }.size(g.dpOf(q), g.dpOf(q))
+                        .background(lerp(t.pill.color(), accent, fill), RoundedCornerShape(g.dpOf(q * 0.3f))))
+                    IconAt(glyph, qx + q / 2, h / 2, if (low) Fonts.ICON24 else Fonts.ICON32, lerp(text, onAccent(t.accent), fill))
+                    val left = qx + q + g.px(12f); val room = w - left - g.px(8f)
+                    TextMid(label, left, h / 2 - g.px(if (low) 7f else 9f), fitEm(label, Fonts.TEXT[2], room), text, maxWidth = room)
+                    TextMid(state, left, h / 2 + g.px(if (low) 11f else 13f), Fonts.TEXT[0], dim, maxWidth = room)
+                }
+            }
+            "ring" -> {
+                val shape = RoundedCornerShape(g.dp(16f))
+                Box(Modifier.fillMaxSize().clip(shape).background(t.tile.color().copy(alpha = 0.92f)).buttonPresses(wantsMore, press, pressed)) {
+                    // the icon in a disc: a ring while off, filled in the accent, glowing, while on
+                    val d = if (low) g.px(40f) else g.px(48f)
+                    val dx = g.px(12f); val dy = (h - d) / 2
+                    if (fill > 0f) Box(Modifier.offset { IntOffset((dx - g.px(4f)).roundToInt(), (dy - g.px(4f)).roundToInt()) }
+                        .size(g.dpOf(d + g.px(8f)), g.dpOf(d + g.px(8f))).alpha(fill * 0.25f).background(accent, CircleShape))
+                    Box(Modifier.offset { IntOffset(dx.roundToInt(), dy.roundToInt()) }.size(g.dpOf(d), g.dpOf(d))
+                        .background(accent.copy(alpha = fill), CircleShape)
+                        .border(g.dp(2f), t.track.color().copy(alpha = 1f - fill), CircleShape))
+                    IconAt(glyph, dx + d / 2, h / 2, Fonts.ICON24, lerp(dim, onAccent(t.accent), fill))
+                    val left = dx + d + g.px(12f); val room = w - left - g.px(8f)
+                    TextMid(label, left, h / 2, fitEm(label, Fonts.TEXT[2], room), text, maxWidth = room)
+                }
+            }
+            else -> {   // round
+                val d = minOf(h - g.px(4f), g.px(64f))
+                val dx = if (right) w - d - g.px(2f) else g.px(2f)
+                val dy = (h - d) / 2
+                if (fill > 0f) for ((grow, a) in listOf(g.px(10f) to 0.12f, g.px(5f) to 0.22f))
+                    Box(Modifier.offset { IntOffset((dx - grow).roundToInt(), (dy - grow).roundToInt()) }
+                        .size(g.dpOf(d + 2 * grow), g.dpOf(d + 2 * grow)).alpha(fill * a).background(accent, CircleShape))
+                Box(Modifier.offset { IntOffset(dx.roundToInt(), dy.roundToInt()) }.size(g.dpOf(d), g.dpOf(d)).clip(CircleShape)
+                    .background(lerp(wash.copy(alpha = 0.1f), accent, fill))
+                    .border(g.dp(1f), wash.copy(alpha = 0.16f * (1f - fill)), CircleShape))
+                IconAt(glyph, dx + d / 2, h / 2, if (low) Fonts.ICON24 else Fonts.ICON32, lerp(text, onAccent(t.accent), fill))
+                val room = w - d - g.px(18f)
+                val tx = if (right) dx - g.px(12f) else dx + d + g.px(12f)
+                val align = if (right) Align.END else Align.START
+                TextMid(label, tx, h / 2 - g.px(if (low) 7f else 9f), fitEm(label, Fonts.TEXT[2], room), text, align, maxWidth = room)
+                TextMid(state, tx, h / 2 + g.px(if (low) 11f else 13f), Fonts.TEXT[0], dim, align, maxWidth = room)
+                Box(Modifier.fillMaxSize().buttonPresses(wantsMore, press, pressed))
+            }
+        }
+    }
+}
+
+/**
+ * A relay as half a dock (relay_style dock): both buttons one translucent bar, a line between them (joined: both
+ * shown; else one alone, round at both ends), each half's mark at its top lit in the accent while on, the icon and the
+ * name in the middle.
+ */
+@Composable
+private fun BoxScope.DockHalf(c: Ctx, low: Boolean, right: Boolean, joined: Boolean, gap: Float, x: Float, y: Float, w: Float,
+                              h: Float, label: String, glyph: String, on: Boolean, wantsMore: Boolean,
+                              press: MutableInteractionSource, pressed: (Press) -> Unit) {
+    val g = LocalGeo.current
+    val t = c.theme
+    val accent = t.accent.color()
+    val wash = if (t.light) Color.Black else Color.White
+    val fill by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, tween(220), label = "fill")
+    // the bar under both: this half reaching to the middle of the gap, round at its outer end only
+    val r = g.dp(22f)
+    val shape = when {
+        !joined -> RoundedCornerShape(r)
+        right -> RoundedCornerShape(topEnd = r, bottomEnd = r)
+        else -> RoundedCornerShape(topStart = r, bottomStart = r)
+    }
+    val bx = if (joined && right) x - gap / 2 else x
+    val bw = if (joined) w + gap / 2 else w
+    val bar = if (t.light) Color.Black.copy(alpha = 0.07f) else Color(0xB812161E)   // on White a faint grey
+    Box(Modifier.offset { IntOffset(bx.roundToInt(), y.roundToInt()) }.size(g.dpOf(bw), g.dpOf(h)).clip(shape).background(bar)
+        .buttonPresses(wantsMore, press, pressed)) {
+        val cx = if (joined && right) gap / 2 else 0f   // this half's button inside the bar
+        if (joined && right) Box(Modifier.offset { IntOffset(0, ((h - g.px(36f)) / 2).roundToInt()) }.size(g.dp(1f), g.dp(36f))
+            .background(wash.copy(alpha = 0.14f)))
+        // the mark at the top: the track's colour, the accent while on
+        Box(Modifier.offset { IntOffset((cx + w * 0.3f).roundToInt(), 0) }.size(g.dpOf(w * 0.4f), g.dp(3f))
+            .background(lerp(t.track.color(), accent, fill), RoundedCornerShape(bottomStart = g.dp(3f), bottomEnd = g.dp(3f))))
+        val room = w - g.px(64f)
+        val em = fitEm(label, Fonts.TEXT[2], room)
+        val lw = measure(label, em).coerceAtMost(room)
+        val x0 = cx + (w - (g.px(36f) + lw)) / 2
+        IconAt(glyph, x0 + g.px(13f), h / 2 + g.px(2f), if (low) Fonts.ICON24 else Fonts.ICON32, lerp(t.dim.color(), accent, fill))
+        TextMid(label, x0 + g.px(36f), h / 2 + g.px(2f), em, lerp(t.dim.color(), t.text.color(), fill), maxWidth = room)
     }
 }
 

@@ -906,17 +906,22 @@ class Validator {
     allowed(h, path,
             {"relays", "values", "indoor_temperature", "outdoor_temperature", "outdoor_high", "outdoor_low",
              "weather_icon", "weather_page", "clock_page", "weather_feed",
-             "status_icons", "shortcuts", "info", "style", "relay_style"});
+             "status_icons", "shortcuts", "info", "style", "relay_style", "relay_height", "relays_on"});
     // its look: the clock top right (default), or large across the width with the shortcuts in a row
     one_of(h, "style", path, {"normal", "clock"});
     // the NSPanel Pro's own (docs/panel-config.schema.json, "x-nspanel-pro"): how it shows the relays, which it has no
     // buttons for -- taken, and ignored here
-    one_of(h, "relay_style", path, {"label", "pills", "tiles", "switches", "none"});
+    one_of(h, "relay_style", path,
+           {"label", "pills", "tiles", "switches", "framed", "stacked", "gradient", "gradient_info", "glass", "fill", "outline", "round",
+            "neon", "app_icon", "dock", "ring", "none"});
+    one_of(h, "relay_height", path, {"high", "low"});   // their buttons high (default) or low
+    one_of(h, "relays_on", path, {"home", "all"});   // where it shows them: home only (default) or every page
     slots(h, "relays", path, kMaxRelays, [&](const cJSON *e, const std::string &p) {
       allowed(e, p, {"label", "text", "item", "relay", "hidden", "open", "events", "double", "triple", "hold",
-                     "icon"});   // icon: the NSPanel Pro's own
+                     "icon", "info"});   // icon, info: the NSPanel Pro's own
       string(e, "label", p, false, 24);
       item_ref(e, "text", p);   // the label from an item's state, the fixed one while it has none
+      item_ref(e, "info", p);   // a value beside on or off (relay_style gradient_info)
       icon(e, p);
       optional_item(e, p);
       boolean(e, "hidden", p);

@@ -80,8 +80,21 @@ fun EntitiesPage(c: Ctx, page: JsonObject, titleOf: (String) -> Unit, sheetDots:
     val perColumn = ((bottom - top + (if (cards) g.px(6f) else 0f)) / step).toInt().coerceAtLeast(1)
     val per = if (cards) perColumn * 2 else perColumn
     val sheets = ((rows.size + per - 1) / per).coerceAtLeast(1)
-    val pager = rememberPagerState { sheets }
+    val first = LocalPreviewSheet.current.coerceIn(0, sheets - 1)
+    val pager = rememberPagerState(first) { sheets }
     sheetDots(if (sheets > 1) pager.currentPage to sheets else null)
+    // the preview's places: the rows of the sheet shown and the place after the last (it adds one); fixed rows only
+    LocalParts.current?.let { parts ->
+        parts["sheets"] = floatArrayOf(sheets.toFloat()); parts["per"] = floatArrayOf(per.toFloat())
+        if (group.isEmpty() && feed == null) for (r in 0 until per) {
+            val i = first * per + r
+            if (i > rows.size) break
+            if (cards) {
+                val cw = (g.w - g.px(24f) - g.px(6f)) / 2
+                parts["row:$i"] = floatArrayOf(g.px(12f) + (r % 2) * (cw + g.px(6f)), top + (r / 2) * step, cw, step - g.px(6f))
+            } else parts["row:$i"] = floatArrayOf(g.px(12f), top + r * step, g.w - g.px(24f), g.px(if (style == "rows") 32f else 34f))
+        }
+    }
     HorizontalPager(pager, Modifier.fillMaxSize()) { sheet ->
         Box(Modifier.fillMaxSize()) {
             for (r in 0 until per) {

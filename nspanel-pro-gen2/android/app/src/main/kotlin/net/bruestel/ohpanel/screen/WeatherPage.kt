@@ -47,7 +47,9 @@ private const val MAX_WEATHER_EXTRAS = 6
 fun WeatherPage(c: Ctx, page: JsonObject, titleOf: (String) -> Unit, sheetDots: (Pair<Int, Int>?) -> Unit, open: (String) -> Unit) {
     val g = LocalGeo.current
     val days = daysOf(c, page)
-    val pager = rememberPagerState { days.size }
+    // the preview's sheet (a day), and how many it has (Preview)
+    val pager = rememberPagerState(LocalPreviewSheet.current.coerceIn(0, (days.size - 1).coerceAtLeast(0))) { days.size }
+    LocalParts.current?.put("sheets", floatArrayOf(days.size.coerceAtLeast(1).toFloat()))
     val at = pager.currentPage.coerceIn(0, days.size - 1)
     titleOf(dayTitle(c, days[at]))
     sheetDots(if (days.size > 1) at to days.size else null)

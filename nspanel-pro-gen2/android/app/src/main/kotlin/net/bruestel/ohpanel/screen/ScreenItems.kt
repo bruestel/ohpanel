@@ -26,6 +26,11 @@ object ScreenItems {
     val states = ItemStates()
     /** the relays (Gen2): on or not, 1 and 2; empty on a panel without */
     val relays = mutableStateOf<List<Boolean>>(emptyList())
+    /** whether the panel has relays (the Gen2): without, home's buttons act on their items only -- by the relays the
+     *  panel has, not their state (which comes a moment after the start) */
+    val hasRelays: Boolean get() = (relaySwitch?.count ?: 0) > 0
+    /** how many relays the panel has */
+    val relayCount: Int get() = relaySwitch?.count ?: 0
 
     /** an item as openHAB describes it: its label, its category (its icon in openHAB), its type */
     data class Info(val label: String, val category: String, val type: String)

@@ -1,20 +1,14 @@
 import { computed, reactive } from 'vue'
 import { getApi, pageGuard, postJson } from './api'
 
-/* The panel's config (GET/POST /api/v1/panel, PanelConfig.kt), as the ESP32 page edits it: changed on the Panel
-   page, kept while other pages are shown, saved whole from the navbar's bar ("Unsaved panel changes"). */
+/* The panel's configuration (GET/POST /api/v1/panel, PanelConfig.kt), edited in the panel editor framed on the Panel
+   page (EditorFrame.vue: the ESP32 page's editor, its NSPanel Pro copy, ?embed=nspanel-pro). While the editor is there
+   it holds the configuration -- it loads and saves it (PUT with its version, merging what changed elsewhere) and
+   tells each change here ('state'); the navbar's bar ("Unsaved panel changes") saves and discards through it. Before
+   it was opened the configuration is loaded and saved here directly (a backup restored, Maintenance). */
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type PanelCfg = Record<string, any>
-
-/* the ESP32's languages (its texts), its names and order; en is the default */
-export const LANGUAGES: [string, string][] = [
-  ['en', 'English'], ['de', 'Deutsch'], ['fr', 'Français'], ['es', 'Español'], ['it', 'Italiano'],
-  ['nl', 'Nederlands'], ['pt', 'Português'], ['da', 'Dansk'], ['sv', 'Svenska'], ['nb', 'Norsk'], ['fi', 'Suomi'],
-  ['bg', 'Български'], ['cs', 'Čeština'], ['el', 'Ελληνικά'], ['et', 'Eesti'], ['ga', 'Gaeilge'], ['hr', 'Hrvatski'],
-  ['hu', 'Magyar'], ['lt', 'Lietuvių'], ['lv', 'Latviešu'], ['mt', 'Malti'], ['pl', 'Polski'], ['ro', 'Română'],
-  ['sk', 'Slovenčina'], ['sl', 'Slovenščina'],
-]
 
 /* keys sorted, so the same config compares the same however its members were set */
 function canonical(v: unknown): string {
@@ -28,14 +22,44 @@ export const panel = reactive({
   saved: '' as string,
   /** why the last save failed: in the navbar's bar */
   error: '',
-  /** why the config could not be loaded: on the Panel page */
+  /** why the config could not be loaded */
   loadError: '',
   busy: false,
 })
 
-export const panelDirty = computed(() => panel.cfg !== null && canonical(panel.cfg) !== panel.saved)
+let editor: Window | null = null
+// attached: the editor there (followed by panelDirty, as `editor` is not)
+const remote = reactive({ dirty: false, attached: false })
+let saving: ((ok: boolean) => void) | null = null
+
+/** The framed editor ready (its window), or gone (null). */
+export function editorReady(w: Window | null) {
+  editor = w
+  // gone: what it had saved counts as saved here (else its configuration would look unsaved against an old one)
+  if (!w && !remote.dirty && panel.cfg) panel.saved = canonical(panel.cfg)
+  remote.attached = !!w
+  if (!w) remote.dirty = false
+}
+function tellEditor(msg: Record<string, unknown>) { editor?.postMessage({ ohpanel: true, ...msg }, location.origin) }
+
+/** What the framed editor says: its configuration (as it stands, saved or not), unsaved or not, why a save failed. */
+export function editorState(text: string, dirty: boolean, error: string) {
+  try { panel.cfg = JSON.parse(text) } catch { /* its JSON being typed: what was last whole stays */ }
+  remote.dirty = dirty
+  panel.error = error
+  panel.loadError = ''
+  if (saving && (!dirty || error)) { const done = saving; saving = null; panel.busy = false; done(!error) }
+}
+
+/** A dialog open in the framed editor (it asks something, a save's conflict say): a save's wait goes on meanwhile */
+let editorAsking = false
+export function editorDialog(on: boolean) { editorAsking = on }
+
+export const panelDirty = computed(() => remote.attached ? remote.dirty
+  : panel.cfg !== null && canonical(panel.cfg) !== panel.saved)
 
 export async function loadPanel() {
+  if (editor) { tellEditor({ kind: 'discard' }); return }
   const cfg = await getApi<PanelCfg>('/api/v1/panel')
   panel.cfg = cfg
   panel.saved = canonical(cfg)
@@ -43,70 +67,26 @@ export async function loadPanel() {
   panel.loadError = ''
 }
 
-/* the panel's config loaded, unless there are changes not saved yet */
-export async function loadPanelIfClean() {
-  if (panelDirty.value) return
-  try {
-    await loadPanel()
-  } catch (e) {
-    panel.loadError = e instanceof Error ? e.message : String(e)
-  }
-}
-
-/* one member of display; the default (`fallback`) leaves it out, as the ESP32 page does */
-export function editDisplay(key: string, value: unknown, fallback: unknown) {
-  if (!panel.cfg) return
-  const display = { ...(panel.cfg.display ?? {}) }
-  if (value === fallback) delete display[key]
-  else display[key] = value
-  const cfg = { ...panel.cfg }
-  if (Object.keys(display).length) cfg.display = display
-  else delete cfg.display
-  panel.cfg = cfg
-  panel.error = ''
-}
-
-/* one member of home (left out when it is its default) */
-export function editHome(key: string, value: unknown, fallback?: unknown) {
-  if (!panel.cfg) return
-  const home = { ...((panel.cfg.home as Record<string, unknown>) ?? {}) }
-  if (value === fallback || value === undefined) delete home[key]
-  else home[key] = value
-  const cfg = { ...panel.cfg }
-  if (Object.keys(home).length) cfg.home = home
-  else delete cfg.home
-  panel.cfg = cfg
-  panel.error = ''
-}
-
-/* one member of display.screen (it lives in the eWeLink app and Android: the panel reads it for the page, sets it as
-   it saves) */
-export function editScreen(key: string, value: unknown) {
-  if (!panel.cfg) return
-  const display = { ...(panel.cfg.display ?? {}) }
-  display.screen = { ...(display.screen ?? {}), [key]: value }
-  panel.cfg = { ...panel.cfg, display }
-  panel.error = ''
-}
-
-/* display.sound changed by `change`, as the ESP32 page's editSound: what is left empty is left out */
-export function editSound(change: (so: PanelCfg) => void) {
-  if (!panel.cfg) return
-  const display = { ...(panel.cfg.display ?? {}) }
-  const so: PanelCfg = { ...(display.sound ?? {}) }
-  change(so)
-  if (so.notifications && !Object.keys(so.notifications).length) delete so.notifications
-  if (so.melodies && !Object.keys(so.melodies).length) delete so.melodies
-  if (Object.keys(so).length) display.sound = so
-  else delete display.sound
-  const cfg = { ...panel.cfg }
-  if (Object.keys(display).length) cfg.display = display
-  else delete cfg.display
-  panel.cfg = cfg
-  panel.error = ''
-}
-
 export async function savePanel() {
+  if (editor) {
+    panel.busy = true
+    // done once it says so (saved: nothing unsaved; or why not); 30 s at most, not counting a question it asks
+    await new Promise<boolean>((done) => {
+      saving = done
+      tellEditor({ kind: 'save' })
+      let due = Date.now() + 30000
+      const giveUp = () => {
+        if (saving !== done) return
+        // it waits for an answer there -- or did: its confirm() held this page too (the same thread), this comes late
+        if (editorAsking || Date.now() - due > 2000) { due = Date.now() + 30000; window.setTimeout(giveUp, 30000); return }
+        saving = null; panel.busy = false
+        panel.error = 'the editor did not answer: try again, or reload the page'
+        done(false)
+      }
+      window.setTimeout(giveUp, 30000)
+    })
+    return
+  }
   if (!panel.cfg) return
   // what is sent is what counts as saved: a change made while it is on its way stays unsaved
   const body = panel.cfg
@@ -125,6 +105,7 @@ export async function savePanel() {
 
 export function discardPanel() {
   if (!confirm('Discard the unsaved panel changes?')) return
+  if (editor) { panel.error = ''; tellEditor({ kind: 'discard' }); return }
   loadPanel().catch((e) => { panel.error = e instanceof Error ? e.message : String(e) })
 }
 

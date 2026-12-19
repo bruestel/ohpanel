@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { postJson, type PanelMode } from '@/api'
+import { computed, ref } from 'vue'
+import { postJson, useInfo, type PanelMode } from '@/api'
 
 /* How OHpanel runs (PanelMode.kt): what a choice sets, asked before it is set. From the banner every page shows
    until chosen, and from Settings → Android. */
+// the relays named only where the panel has them (not the first generation)
+const { info } = useInfo(60000)
+const relays = computed(() => (info.value?.panel?.relays ?? 0) > 0)
 const emit = defineEmits<{ done: [mode: PanelMode] }>()
 
 const dlg = ref<HTMLDialogElement | null>(null)
@@ -37,7 +40,7 @@ async function apply() {
   <dialog ref="dlg" class="icons confirm" @cancel="busy && $event.preventDefault()">
     <template v-if="mode === 'interface'">
       <h2>OHpanel as the panel's interface</h2>
-      <p>The panel shows OHpanel. The eWeLink app keeps running behind it, for Zigbee, Matter and the relays.</p>
+      <p>The panel shows OHpanel. The eWeLink app keeps running behind it, for Zigbee, Matter{{ relays ? ' and the relays' : '' }}.</p>
       <ul>
         <li><b>Home app</b>: OHpanel. The eWeLink app starts it after a start and on Home.</li>
         <li><b>Start screen</b>: the eWeLink app's moment after a start is black with OHpanel's logo.</li>
@@ -58,8 +61,8 @@ async function apply() {
         <li><b>Back button</b>: the eWeLink app's own. OHpanel shows none.</li>
       </ul>
     </template>
-    <p v-if="mode !== 'custom'" class="note">Setting it restarts the eWeLink app where something changes: Zigbee, Matter
-      and the relay rules pause for a few seconds. For each part set alone: Custom, under Settings → Android.</p>
+    <p v-if="mode !== 'custom'" class="note">Setting it restarts the eWeLink app where something changes: Zigbee, Matter{{ relays ? ' and the relay rules' : '' }}
+      pause for a few seconds. For each part set alone: Custom, under Settings → Android.</p>
     <span class="msg" :class="msg.cls">{{ msg.text }}</span>
     <div class="end">
       <button class="b sec" type="button" :disabled="busy" @click="dlg?.close()">Cancel</button>

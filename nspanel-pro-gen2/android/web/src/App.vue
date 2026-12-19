@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import EditorFrame from './components/EditorFrame.vue'
 import { useRoute } from 'vue-router'
 import { postJson, reloadPage, useInfo } from './api'
 import { follow, transfer, updating } from './transfer'
@@ -87,6 +88,9 @@ const SETTINGS: { to: string; label: string; icon: string; box?: string; evenodd
 ]
 
 const route = useRoute()
+// the panel editor (EditorFrame) loaded at the first visit of the Panel page, kept from then on
+const editorOpened = ref(false)
+watch(() => route.path, (p) => { if (p === '/panel') editorOpened.value = true }, { immediate: true })
 // the settings group, open while one of its pages is shown or when opened by hand
 const inSettings = computed(() => SETTINGS.some((m) => m.to === route.path))
 const settingsOpen = ref(inSettings.value)
@@ -113,7 +117,34 @@ watch(() => info.value?.build, (b) => {
   if (build && b !== build) newBuild.value = true
   build = b
 })
-watch([newBuild, panelDirty], ([n, dirty]) => { if (n && !dirty) reloadPage() })
+// nor while something is being typed or chosen (a field in use, a dialog open): what is in it counts as a change only
+// once the field is left -- then it is looked at again
+const editing = ref(false)
+function inUse(doc: Document) {
+  const a = doc.activeElement
+  // (instanceof across the frame's window does not hold: by tag)
+  const tag = a?.tagName ?? ''
+  return !!doc.querySelector('dialog[open]') || tag === 'TEXTAREA' || tag === 'SELECT' ||
+    (tag === 'INPUT' && !['radio', 'checkbox', 'button', 'submit', 'range'].includes((a as HTMLInputElement).type))
+}
+function busyEditing() {
+  const a = document.activeElement
+  // in the panel editor (its frame has the focus): a field in use or a dialog open there, not a click in its preview
+  if (a instanceof HTMLIFrameElement && a.classList.contains('editor')) {
+    try { return a.contentDocument ? inUse(a.contentDocument) : true } catch { return true }
+  }
+  return inUse(document)
+}
+function lookAgain() { window.setTimeout(() => { editing.value = busyEditing() }, 0) }
+document.addEventListener('focusin', lookAgain)
+document.addEventListener('focusout', lookAgain)
+window.addEventListener('focus', lookAgain)   // back here from the editor's frame (no focusout reaches this page)
+document.addEventListener('close', lookAgain, true)   // a dialog closed (close does not bubble)
+watch([newBuild, panelDirty, editing], ([n, dirty]) => {
+  if (!n || dirty) return
+  if (busyEditing()) { editing.value = true; return }
+  reloadPage()
+})
 const secure = location.protocol === 'https:'
 const STATE_TEXT: Record<string, string> = { connected: 'connected', disconnected: 'disconnected' }
 const rebooting = ref(false)
@@ -233,7 +264,9 @@ const httpsUrl = computed(() => {
         </div>
       </div>
       <SetupDialog ref="setupDlg" @done="reloadInfo" />
-      <main>
+      <main :class="{ wide: route.path === '/panel' }">
+        <!-- the ESP32's panel editor, framed once the Panel page was opened, and kept (hidden elsewhere) -->
+        <EditorFrame v-if="editorOpened" v-show="route.path === '/panel'" />
         <RouterView />
       </main>
     </div>

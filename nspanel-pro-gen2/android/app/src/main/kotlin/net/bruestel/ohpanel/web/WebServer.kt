@@ -23,6 +23,7 @@ import io.ktor.server.routing.RoutingCall
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import io.ktor.server.routing.put
 import io.ktor.server.routing.routing
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +37,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -166,7 +170,9 @@ class WebServer(
                     return@intercept finish()
                 }
                 // answers of the API are never kept by a browser (the page is no-cache, its assets immutable)
-                if (path.startsWith("/api/")) context.response.header(HttpHeaders.CacheControl, "no-store")
+                // (not the design's files, cached by serveDesign: the icon set, the weather icons' Lottie)
+                if (path.startsWith("/api/") && !path.startsWith("/api/v1/assets") && !path.startsWith("/api/v1/weather-lottie/"))
+                    context.response.header(HttpHeaders.CacheControl, "no-store")
                 if (path == "/api/v1/health") return@intercept
                 val given = context.request.header(HttpHeaders.Authorization)
                 if (!auth.allows(given)) {
@@ -210,13 +216,123 @@ class WebServer(
                 /* The panel's config, as the ESP32's (PanelConfig): the Panel page loads it and saves it whole */
                 get("/api/v1/panel") {
                     // root reads (the eWeLink app's screen settings): not on the server's own threads
-                    call.respond(withContext(Dispatchers.IO) { panel.get() })
+                    val (cfg, version) = withContext(Dispatchers.IO) { panel.versioned() }
+                    // its version (as the ESP32's): a save with If-Match is refused once it changed meanwhile
+                    // (PanelConfig.versioned: read with the config, together)
+                    call.response.header(HttpHeaders.ETag, etagOf(version))   // (no-store: as every /api/ answer)
+                    // ?download=1: as a file named as the panel (the ESP32 page's Download)
+                    if (call.request.queryParameters["download"] == "1") {
+                        val name = device.name.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' }.ifEmpty { "ohpanel" }
+                        call.response.header(HttpHeaders.ContentDisposition, "attachment; filename=\"$name.json\"")
+                    }
+                    call.respond(cfg)
                 }
                 post("/api/v1/panel") {
                     if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
                     val body = body(call) ?: return@post call.respond(HttpStatusCode.BadRequest, fail("not a JSON object"))
                     withContext(Dispatchers.IO) { panel.set(body) }?.let { return@post call.respond(HttpStatusCode.BadRequest, fail(it)) }
                     call.respond(buildJsonObject { put("ok", true) })
+                }
+                /* The ESP32's way (its page's panel editor, shown on the Panel page): PUT, with If-Match the version
+                   it loaded -- 412 when the panel's has changed since (saved elsewhere, or the panel's own settings) */
+                put("/api/v1/panel") {
+                    if (!sameOrigin(call)) return@put call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val body = body(call) ?: return@put call.respond(HttpStatusCode.BadRequest, fail("not a JSON object"))
+                    val expected = call.request.headers[HttpHeaders.IfMatch]
+                    val problem = withContext(Dispatchers.IO) {
+                        if (expected == null) panel.set(body) else panel.setIfUnchanged(body) { etagOf(it) == expected }
+                    }
+                    if (problem == PanelConfig.CHANGED) return@put call.respond(HttpStatusCode.PreconditionFailed, fail(problem))
+                    problem?.let { return@put call.respond(HttpStatusCode.BadRequest, fail(it)) }
+                    call.respond(buildJsonObject { put("ok", true) })
+                }
+                /* The stored configuration deleted, the first start's in its place (the ESP32 page's Reset) */
+                delete("/api/v1/panel") {
+                    if (!sameOrigin(call)) return@delete call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val problem = withContext(Dispatchers.IO) { if (!panel.reset()) "could not delete it" else panel.set(panel.saved()) }
+                    if (problem != null) return@delete call.respond(HttpStatusCode.InternalServerError, fail(problem))
+                    call.respond(buildJsonObject { put("ok", true) })
+                }
+                /* The ESP32's page as the Panel page shows it (its panel editor and preview); its layout and icon set */
+                /* with this panel's screen in the layout it starts with: the preview's place sized so at once */
+                get("/esp32/") {
+                    val text = runCatching { context.assets.open("design/esp32/index.html").use { it.readBytes().decodeToString() } }.getOrNull()
+                        ?: return@get call.respond(HttpStatusCode.NotFound)
+                    val (w, h) = screenSize()
+                    call.response.header("Cache-Control", "no-cache")
+                    // the editor copy's LAYOUT start as written there (panel-editor/index.html): said loudly once it is not
+                    val start = "screen: [480, 320], visible: [450, 320]};"
+                    if (start !in text) Log.w(TAG, "esp32 page: the LAYOUT start to put the screen size in is not there")
+                    call.respondText(text.replace(start, "screen: [$w, $h], visible: [$w, $h]};"), ContentType.Text.Html)
+                }
+                /* the layout with this panel's screen (what the preview draws at): the editor's empty preview sized
+                   so before the panel's first drawing comes */
+                get("/api/v1/layout") {
+                    val text = runCatching { context.assets.open("design/esp32/layout.json").use { it.readBytes().decodeToString() } }.getOrNull()
+                        ?: return@get call.respond(HttpStatusCode.NotFound)
+                    val (w, h) = screenSize()
+                    val size = buildJsonArray { add(w); add(h) }
+                    val layout = JsonObject(Json.parseToJsonElement(text).jsonObject + mapOf("screen" to size, "visible" to size))
+                    call.response.header("Cache-Control", "no-cache")
+                    call.respondText(layout.toString(), ContentType.Application.Json)
+                }
+                /* a weather icon's Lottie (Meteocons, as the screen draws it): the preview's moving one, played by the browser */
+                get("/api/v1/weather-lottie/{name}") {
+                    val name = call.parameters["name"].orEmpty()
+                    if (!Regex("[a-z0-9-]{1,40}").matches(name)) return@get call.respond(HttpStatusCode.NotFound)
+                    serveDesign("design/weather-lottie/$name.json", "max-age=3600")
+                }
+                get("/api/v1/assets") { serveDesign("design/esp32/icon_set.bin", "max-age=3600") }
+                get("/esp32/lottie.js") { serveDesign("design/esp32/lottie.js", "max-age=86400") }
+                /* {"config", "page", "sheet", "edit", "anim"?, "relays"?}: the page drawn by the panel as it would show it with that configuration
+                   (Preview: the screen's own code, at its size) -- {"width", "height", "image": a WebP as a data: URL,
+                   "parts": {name: [x, y, w, h]}}, the editor's preview */
+                post("/api/v1/preview") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val body = body(call) ?: return@post call.respond(HttpStatusCode.BadRequest, fail("bad body"))
+                    val cfg = body["config"] as? JsonObject ?: return@post call.respond(HttpStatusCode.BadRequest, fail("config: an object"))
+                    val page = (body["page"] as? JsonPrimitive)?.contentOrNull ?: "home"
+                    val sheet = (body["sheet"] as? JsonPrimitive)?.intOrNull ?: 0
+                    val edit = (body["edit"] as? JsonPrimitive)?.booleanOrNull ?: false
+                    val anim = (body["anim"] as? JsonPrimitive)?.booleanOrNull ?: false
+                    // "relays": [false, true]: the buttons drawn off and on as given, whatever they are (the looks' pictures)
+                    val relays = (body["relays"] as? JsonArray)?.map { (it as? JsonPrimitive)?.booleanOrNull == true }
+                    val shot = net.bruestel.ohpanel.screen.Preview.render(context, cfg, page, sheet, edit, anim, relays)
+                        ?: return@post call.respond(HttpStatusCode.ServiceUnavailable, fail("could not draw it"))
+                    call.respond(buildJsonObject {
+                        put("width", shot.width); put("height", shot.height)
+                        put("image", "data:image/webp;base64," + android.util.Base64.encodeToString(shot.image, android.util.Base64.NO_WRAP))
+                        put("parts", buildJsonObject {
+                            shot.parts.forEach { (k, v) -> put(k, JsonArray(v.map { JsonPrimitive(Math.round(it * 10) / 10.0) })) }
+                        })
+                        put("anims", shot.anims)
+                    })
+                }
+                /* {"text", "ecc"}: a QR code's modules as the ESP32 answers them ({"size", "modules": "0101..."}),
+                   for the preview of a qr page; low, medium, quartile, high; too long: {"error"} */
+                post("/api/v1/qr") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val body = body(call) ?: return@post call.respond(HttpStatusCode.BadRequest, fail("bad body"))
+                    val text = (body["text"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                    if (text.isEmpty()) return@post call.respond(buildJsonObject { put("error", "no text") })
+                    val ecc = when ((body["ecc"] as? JsonPrimitive)?.contentOrNull) {
+                        "low" -> com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.L
+                        "quartile" -> com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.Q
+                        "high" -> com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.H
+                        else -> com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M
+                    }
+                    val code = runCatching {
+                        com.google.zxing.qrcode.encoder.Encoder.encode(text, ecc,
+                            mapOf(com.google.zxing.EncodeHintType.CHARACTER_SET to "UTF-8"))
+                    }.getOrNull()
+                    // as the display shows it: version 10 at most
+                    if (code == null || code.version.versionNumber > 10)
+                        return@post call.respond(buildJsonObject { put("error", "too long for the card") })
+                    val m = code.matrix
+                    val modules = buildString(m.width * m.height) {
+                        for (y in 0 until m.height) for (x in 0 until m.width) append(if (m.get(x, y).toInt() == 1) '1' else '0')
+                    }
+                    call.respond(buildJsonObject { put("size", m.width); put("modules", modules) })
                 }
                 /* The relays (Gen2): their state; ?after=<version> waits up to 25 s for the next change (the page
                    follows them so) */
@@ -316,6 +432,12 @@ class WebServer(
                 }
                 /* the items subscribed and the states that came; POST /api/v1/openhab/items {"items": [...]} sets what
                    the web interface (or a script) follows -- kept until OHpanel restarts --; a command or a state update */
+                /* ?item=: what the ESP32's preview knows of an item (its options, label, icon, range, a group's
+                   members and the "ohpanel" metadata), as the ESP32 answers it (WebOpenhab.cpp get_openhab_options) */
+                get("/api/v1/openhab/options") {
+                    val item = call.request.queryParameters["item"].orEmpty()
+                    call.respond(withContext(Dispatchers.IO) { itemOptions(item) })
+                }
                 get("/api/v1/openhab/states") {
                     val states = openhabClient.states()
                     call.respond(buildJsonObject {
@@ -907,9 +1029,96 @@ class WebServer(
         call.respondBytes(bytes, ContentType.defaultForFilePath(file))
     }
 
+    /** GET /api/v1/openhab/options: the item from openHAB with its members and "ohpanel" metadata, put as the ESP32 does. */
+    private fun itemOptions(item: String): JsonObject {
+        val cfg = openhabConfig.cfg()
+        if (!cfg.configured || !net.bruestel.ohpanel.openhab.OpenhabClient.validName(item))
+            return buildJsonObject { put("known", false); put("options", JsonArray(emptyList())); put("members", JsonArray(emptyList())) }
+        val r = net.bruestel.ohpanel.openhab.OpenhabHttp.get(cfg, "/rest/items/$item?recursive=true&metadata=ohpanel", 15_000, 1024 * 1024)
+        val o = if (r.status == 200) runCatching { json.parseToJsonElement(r.body) as? JsonObject }.getOrNull() else null
+        fun str(x: JsonObject?, k: String) = (x?.get(k) as? JsonPrimitive)?.contentOrNull.orEmpty()
+        fun obj(x: JsonObject?, k: String) = x?.get(k) as? JsonObject
+        fun metadata(x: JsonObject?): JsonObject = buildJsonObject {
+            obj(x, "metadata")?.forEach { (ns, v) ->
+                val m = v as? JsonObject ?: return@forEach
+                put(ns, buildJsonObject {
+                    put("value", str(m, "value"))
+                    put("config", buildJsonObject {
+                        obj(m, "config")?.forEach { (k, cv) ->
+                            put(k, (cv as? JsonPrimitive)?.takeIf { it.isString }?.content ?: cv.toString())
+                        }
+                    })
+                })
+            }
+        }
+        return buildJsonObject {
+            put("known", o != null)
+            if (o == null) { put("options", JsonArray(emptyList())); put("members", JsonArray(emptyList())); return@buildJsonObject }
+            str(o, "label").takeIf { it.isNotEmpty() }?.let { put("label", it) }
+            str(o, "category").takeIf { it.isNotEmpty() }?.let { put("category", it) }
+            val sd = obj(o, "stateDescription")
+            for ((from, to) in listOf("minimum" to "min", "maximum" to "max", "step" to "step"))
+                (sd?.get(from) as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.let { put(to, it) }
+            // its command options, else its state options; for a station catalogue what the "stations" say of a key
+            val commands = (obj(o, "commandDescription")?.get("commandOptions") as? JsonArray)?.takeIf { it.isNotEmpty() }
+            val list = commands ?: (sd?.get("options") as? JsonArray)
+            val conf = obj(obj(obj(o, "metadata"), "ohpanel"), "config")
+            val stations = when (val v = conf?.get("stations")) {
+                is JsonObject -> v
+                is JsonPrimitive -> if (v.isString) runCatching { json.parseToJsonElement(v.content) as? JsonObject }.getOrNull() else null
+                else -> null
+            }
+            put("options", JsonArray(list.orEmpty().mapNotNull { e ->
+                val opt = e as? JsonObject ?: return@mapNotNull null
+                val value = str(opt, if (commands != null) "command" else "value")
+                if (value.isEmpty()) return@mapNotNull null
+                val label = str(opt, "label").ifEmpty { value }
+                val st = obj(stations, label)
+                buildJsonObject {
+                    put("value", value); put("label", label)
+                    str(st, "icon").takeIf { it.isNotEmpty() }?.let { put("icon", it) }
+                    str(st, "logo").takeIf { it.isNotEmpty() }?.let { put("image", it) }
+                    str(st, "short").takeIf { it.isNotEmpty() }?.let { put("short", it) }
+                    str(st, "name").takeIf { it.isNotEmpty() }?.let { put("name", it) }
+                }
+            }))
+            put("members", JsonArray((o["members"] as? JsonArray).orEmpty().mapNotNull { e ->
+                val m = e as? JsonObject ?: return@mapNotNull null
+                buildJsonObject {
+                    put("name", str(m, "name")); put("label", str(m, "label")); put("type", str(m, "type"))
+                    str(m, "category").takeIf { it.isNotEmpty() }?.let { put("category", it) }
+                    put("metadata", metadata(m))
+                }
+            }))
+            put("metadata", metadata(o))
+        }
+    }
+
+    /** The screen's size in px, as the preview draws it (Preview.Session). */
+    private fun screenSize(): Pair<Int, Int> {
+        val dm = android.util.DisplayMetrics()
+        @Suppress("DEPRECATION") context.getSystemService(android.view.WindowManager::class.java).defaultDisplay.getRealMetrics(dm)
+        return dm.widthPixels to dm.heightPixels
+    }
+
+    /** A file of the design in the APK (CopyDesign), as it is. */
+    private suspend fun io.ktor.server.routing.RoutingContext.serveDesign(asset: String, cache: String) {
+        val bytes = runCatching { context.assets.open(asset).use { it.readBytes() } }.getOrNull()
+            ?: return call.respond(HttpStatusCode.NotFound)
+        call.response.header("Cache-Control", cache)
+        call.respondBytes(bytes, ContentType.defaultForFilePath(asset))
+    }
+
+    /** A panel configuration's version: its content's hash, quoted (an ETag). */
+    private fun etagOf(cfg: JsonElement): String {
+        val md = java.security.MessageDigest.getInstance("SHA-1").digest(cfg.toString().toByteArray())
+        return "\"" + md.take(10).joinToString("") { "%02x".format(it) } + "\""
+    }
+
     private fun readAsset(name: String): ByteArray? = try {
         context.assets.open("www/$name").use { it.readBytes() }
     } catch (_: FileNotFoundException) {
         null
     }
 }
+
