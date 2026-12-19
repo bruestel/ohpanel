@@ -205,7 +205,7 @@ const httpsUrl = computed(() => {
           <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path :d="CHEVRON" /></svg>
         </button>
         <div v-show="settingsOpen" id="setSub" class="sub">
-          <RouterLink v-for="m in SETTINGS" :key="m.to" :to="m.to" custom v-slot="{ navigate, isActive }">
+          <RouterLink v-for="m in settingsShown" :key="m.to" :to="m.to" custom v-slot="{ navigate, isActive }">
             <button type="button" :aria-selected="isActive" @click="navigate">
               <svg :viewBox="m.box ?? '0 0 24 24'" aria-hidden="true"><path :d="m.icon" :fill-rule="m.evenodd ? 'evenodd' : undefined" /></svg>{{ m.label }}<sup v-if="m.tag" class="menu-tag">{{ m.tag }}</sup>
             </button>

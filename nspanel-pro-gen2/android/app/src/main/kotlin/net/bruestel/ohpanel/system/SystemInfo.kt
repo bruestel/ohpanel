@@ -49,6 +49,8 @@ data class Info(
     val transfer: net.bruestel.ohpanel.update.Transfer.State?,
     /** how OHpanel runs (PanelMode): "unset" until chosen, the page then asks */
     val setup: String,
+    /** the web interface's Voice assistant page in its menu: only where the panel has the marker (VOICE_MENU) */
+    @SerialName("voice_menu") val voiceMenu: Boolean,
     /** openHAB as set, its state stream and items (the status page) */
     val openhab: net.bruestel.ohpanel.openhab.OpenhabClient.Status,
 )
@@ -135,6 +137,20 @@ class SystemInfo(private val context: Context, private val device: DeviceSetting
 
     fun startSampling(scope: kotlinx.coroutines.CoroutineScope) = cpuSampler.start(scope)
 
+    /* The Voice assistant page in the web interface's menu, as the compiling's marker (SelfCompile): only where
+       the panel has /data/local/tmp/ohpanel-voice-menu (adb shell touch it; adb can write there, root reads it) --
+       still in the making, hidden by default. Looked at once a minute (the info is asked every few seconds). */
+    private var voiceMenuAt = 0L
+    private var voiceMenuSeen = false
+    private fun voiceMenu(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (voiceMenuAt == 0L || now - voiceMenuAt > 60_000) {
+            voiceMenuSeen = runCatching { Root.run("[ -e $VOICE_MENU ]").code == 0 }.getOrDefault(false)
+            voiceMenuAt = now
+        }
+        return voiceMenuSeen
+    }
+
     fun collect(https: Https, auth: net.bruestel.ohpanel.auth.WebAuth.State, transfer: net.bruestel.ohpanel.update.Transfer.State?, setup: String,
                 openhab: net.bruestel.ohpanel.openhab.OpenhabClient.Status): Info {
         val am = context.getSystemService(ActivityManager::class.java)
@@ -186,6 +202,7 @@ class SystemInfo(private val context: Context, private val device: DeviceSetting
             auth = auth,
             transfer = transfer,
             setup = setup,
+            voiceMenu = voiceMenu(),
             openhab = openhab,
         )
     }
@@ -236,3 +253,6 @@ class SystemInfo(private val context: Context, private val device: DeviceSetting
 
     private fun readText(path: String): String? = runCatching { File(path).readText().trim() }.getOrNull()
 }
+
+/** Its presence shows the Voice assistant page in the web interface's menu (SystemInfo.voiceMenu). */
+const val VOICE_MENU = "/data/local/tmp/ohpanel-voice-menu"

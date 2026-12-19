@@ -373,9 +373,13 @@ class PanelConfig(
         val lang = locale?.language
             ?.let { if (it == "no" || it == "nn") "nb" else it }
             ?.takeIf { it in LANGUAGES && it != "en" }
+        // a panel with relays (the Gen2): their buttons on every page from the start, as the eWeLink app has its
+        // switches always at hand; without (the first generation) home's buttons on home only, the default
+        val relays = net.bruestel.ohpanel.relay.RelayFiles.numbers.isNotEmpty()
         val config = buildJsonObject {
             put("version", VERSION)
             if (lang != null) put("display", buildJsonObject { put("language", lang) })
+            if (relays) put("home", buildJsonObject { put("relays_on", "all") })
         }
         if (locale == null) return config
         Log.i(TAG, "first start: language ${lang ?: "en"} (the eWeLink app's)")

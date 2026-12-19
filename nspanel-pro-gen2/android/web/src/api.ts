@@ -15,6 +15,8 @@ export interface Info {
   transfer: { running: boolean; ended_ago_ms: number } | null
   /** how OHpanel runs (PanelMode.kt): "unset" until chosen, every page then asks */
   setup: PanelMode | 'unset' | 'pending'
+  /** the Voice assistant page in the menu: only where the panel has its marker file (SystemInfo.kt VOICE_MENU) */
+  voice_menu?: boolean
   /** openHAB as set (empty url: not set up), its state stream and items (OpenhabClient.kt) */
   openhab: {
     url: string; connected: boolean; last_error: string | null; version: string | null
