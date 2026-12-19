@@ -315,6 +315,15 @@ input[type=file]::file-selector-button{appearance:none;height:2rem;padding:0 .9r
 /* the panel's settings, a tile each: in columns as they fit, each tile right under the one above it (no gaps
    beside a tall one), one under the other on a phone */
 .tiles{columns:22rem;column-gap:1rem}
+/* the pages first, across the page; a large window (here the frame, without the menu and margins of the page
+   around it: 1280 px across the ESP32 page): in two columns with the cards after them, as they fit (each column
+   about as long as the other) */
+.tiles>.pgcard{column-span:all;margin-bottom:1rem}
+@media(min-width:1030px){
+  .tiles{columns:2}
+  .tiles>.pgcard{column-span:none}
+}
+
 .tiles>.card{break-inside:avoid;margin-bottom:1rem}
 .tiles>.card:last-child{margin-bottom:0}
 .row.stack{grid-template-columns:minmax(0,1fr)}
@@ -1180,24 +1189,24 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
       </div>
       <div class="themerow" id="vTheme"></div>
     </div>
-    <div class="card">
-      <h2 data-doc="docs/panel-config.md#pages">Pages</h2>
-      <p class="sub">Swiping goes through the swipe row in this order. Its first page (★) is the start page: the
-        panel starts there and goes back to it; drag a page by its handle to order it. Lights, covers, media players
-        and favourites open from a tile or a shortcut, every other page can go into the row too.</p>
-      <div class="pgarea">
-        <h3>Swipe row <span class="sub">its first is the start page</span></h3>
-        <div class="pages" id="pgRow"></div>
-        <button class="pgadd" type="button" id="pgAddRow" aria-expanded="false">+ Add to the swipe row</button>
-      </div>
-      <div class="pgarea">
-        <h3>Other pages <span class="sub">opened from tiles and shortcuts</span></h3>
-        <div class="pages" id="pgOther"></div>
-        <button class="pgadd" type="button" id="pgAddOther" aria-expanded="false">+ Add a page</button>
-      </div>
-      <div class="pgpick" id="pgPick" hidden></div>
-    </div>
     <div class="tiles">
+      <div class="card pgcard">
+        <h2 data-doc="docs/panel-config.md#pages">Pages</h2>
+        <p class="sub">Swiping goes through the swipe row in this order. Its first page (★) is the start page: the
+          panel starts there and goes back to it; drag a page by its handle to order it. Lights, covers, media players
+          and favourites open from a tile or a shortcut, every other page can go into the row too.</p>
+        <div class="pgarea">
+          <h3>Swipe row <span class="sub">its first is the start page</span></h3>
+          <div class="pages" id="pgRow"></div>
+          <button class="pgadd" type="button" id="pgAddRow" aria-expanded="false">+ Add to the swipe row</button>
+        </div>
+        <div class="pgarea">
+          <h3>Other pages <span class="sub">opened from tiles and shortcuts</span></h3>
+          <div class="pages" id="pgOther"></div>
+          <button class="pgadd" type="button" id="pgAddOther" aria-expanded="false">+ Add a page</button>
+        </div>
+        <div class="pgpick" id="pgPick" hidden></div>
+      </div>
       <div class="card">
         <h2 data-doc="docs/panel-config.md#display">Screen</h2>
         <p class="sub">How bright it is in use and idle, and off at night: then a touch only wakes it. Each number
@@ -1251,41 +1260,41 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
           again is sent once the screen was off; nothing is sent while it is off.</p>
         <div class="screen"><div class="field">Item<div id="vCurPage"></div></div></div>
       </div>
-    </div>
-    <div class="card">
-      <h2 data-doc="docs/panel-config.md">Advanced</h2>
-      <p class="sub">The whole configuration of the display: the preview, the pages and the display settings edit it,
-        Save (on top) stores it on the panel. The format is described in docs/panel-config.md; saving checks it and
-        lists what is wrong.</p>
-      <div class="actions">
-        <button class="b sec" id="pDownload" type="button">Download</button>
-        <button class="b sec" id="pUpload" type="button">Upload…</button>
-        <button class="b sec" id="pReset" type="button">Restore default</button>
-        <input type="file" id="pFile" accept=".json,application/json" hidden>
+      <div class="card">
+        <h2 data-doc="docs/panel-config.md">Advanced</h2>
+        <p class="sub">The whole configuration of the display: the preview, the pages and the display settings edit it,
+          Save (on top) stores it on the panel. The format is described in docs/panel-config.md; saving checks it and
+          lists what is wrong.</p>
+        <div class="actions">
+          <button class="b sec" id="pDownload" type="button">Download</button>
+          <button class="b sec" id="pUpload" type="button">Upload…</button>
+          <button class="b sec" id="pReset" type="button">Restore default</button>
+          <input type="file" id="pFile" accept=".json,application/json" hidden>
+        </div>
+        <div class="msg" id="pMsg"></div>
+        <details class="jsonbox" id="pJsonBox">
+          <summary>JSON <span class="sub" id="pJsonState"></span></summary>
+          <div class="actions" style="margin:.5rem 0">
+            <button class="b sec" id="pFormat" type="button">Format</button>
+            <span class="msg" id="pJsonErr"></span>
+          </div>
+          <div class="code">
+            <div class="gutter" id="pGutter" aria-hidden="true"></div>
+            <pre class="hl" id="pHl" aria-hidden="true"></pre>
+            <textarea id="pJson" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+          </div>
+          <div class="row" style="margin-top:.75rem">
+            <label>Find openHAB item<input type="text" id="iQuery" placeholder="e.g. office light" autocomplete="off"></label>
+            <label>Type<select id="iType">
+              <option value="">any</option><option>Switch</option><option>Dimmer</option><option>Rollershutter</option>
+              <option>Number</option><option>String</option><option>DateTime</option><option>Color</option>
+              <option>Contact</option><option>Player</option><option>Group</option>
+            </select></label>
+          </div>
+          <div class="msg" id="iMsg">Click an item to insert its name at the cursor.</div>
+          <div class="items" id="iList"></div>
+        </details>
       </div>
-      <div class="msg" id="pMsg"></div>
-      <details class="jsonbox" id="pJsonBox">
-        <summary>JSON <span class="sub" id="pJsonState"></span></summary>
-        <div class="actions" style="margin:.5rem 0">
-          <button class="b sec" id="pFormat" type="button">Format</button>
-          <span class="msg" id="pJsonErr"></span>
-        </div>
-        <div class="code">
-          <div class="gutter" id="pGutter" aria-hidden="true"></div>
-          <pre class="hl" id="pHl" aria-hidden="true"></pre>
-          <textarea id="pJson" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
-        </div>
-        <div class="row" style="margin-top:.75rem">
-          <label>Find openHAB item<input type="text" id="iQuery" placeholder="e.g. office light" autocomplete="off"></label>
-          <label>Type<select id="iType">
-            <option value="">any</option><option>Switch</option><option>Dimmer</option><option>Rollershutter</option>
-            <option>Number</option><option>String</option><option>DateTime</option><option>Color</option>
-            <option>Contact</option><option>Player</option><option>Group</option>
-          </select></label>
-        </div>
-        <div class="msg" id="iMsg">Click an item to insert its name at the cursor.</div>
-        <div class="items" id="iList"></div>
-      </details>
     </div>
   </section>
 
