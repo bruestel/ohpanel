@@ -1725,11 +1725,13 @@ function postJson(path, data, method) {
 /* ---- tabs ---- */
 /* The address: #<tab>, on the panel page #panel/<page>[/edit] (pvKeep). */
 function hashParts() {
-  const [tab = '', page = '', mode = ''] = location.hash.slice(1).split('/');
-  let id = '';
-  try { id = decodeURIComponent(page); } catch (e) { id = ''; }
-  return {tab, page: id, edit: mode === 'edit'};
+  const [tab = '', page = '', mode = '', part = ''] = location.hash.slice(1).split('/');
+  const dec = v => { try { return decodeURIComponent(v); } catch (e) { return ''; } };
+  return {tab, page: dec(page), edit: mode === 'edit', target: partFromHash(dec(part))};
 }
+/* A numbered part in the address as the editor names it, counted from 1: "tile-3" for "tile:2" (Tile 3). */
+const partToHash = t => String(t).replace(/^([a-z_]+):(\d+)$/, (_, k, n) => k + '-' + (+n + 1));
+const partFromHash = t => t.replace(/^([a-z_]+)-(\d+)$/, (_, k, n) => k + ':' + Math.max(0, n - 1));
 
 /* ---- https (Settings, Security): the CA, the server certificate, how to install the CA ---- */
 const TLS_GUIDES = {
@@ -2113,9 +2115,10 @@ window.addEventListener('hashchange', () => {
   showTab(hashParts().tab);
   // the address changed by hand (or a link): the preview follows it
   if (hashParts().tab === 'panel' && PV.cfg) {
-    const before = PV.page + '/' + !!PV.edit;
+    const at = () => PV.page + '/' + !!PV.edit + '/' + (PV.target || '');
+    const before = at();
     pvFromHash();
-    if (PV.page + '/' + !!PV.edit !== before) { PV.target = null; PV.edKey = null; pvShowEditing(); renderPreview(); }
+    if (at() !== before) { PV.edKey = null; pvShowEditing(); renderPreview(); }
   }
 });
 /* narrow screens: the sidebar slides in over the page */
@@ -6333,14 +6336,19 @@ function pvFromHash() {
   if (h.tab !== 'panel') return;
   PV.page = h.page || 'home';
   PV.edit = h.edit;
+  // the part being edited (#panel/<page>/edit/<part>, e.g. tile-3): open again; one gone by then shows as an empty place
+  PV.target = h.edit && h.target ? h.target : null;
 }
 pvFromHash();
 try { localStorage.removeItem('ohpanel.preview'); } catch (e) { /* kept there once; no storage */ }
 function pvHash() {
-  return '#panel' + (PV.page !== 'home' || PV.edit ? '/' + encodeURIComponent(PV.page) : '') + (PV.edit ? '/edit' : '');
+  return '#panel' + (PV.page !== 'home' || PV.edit ? '/' + encodeURIComponent(PV.page) : '') + (PV.edit ? '/edit' : '')
+    + (PV.edit && PV.target ? '/' + encodeURIComponent(partToHash(PV.target)) : '');
 }
 function pvKeep() {
-  if (hashParts().tab !== 'panel') return;   // another page of the interface shows: its address stays
+  // embedded: told to the page around it, which keeps it in its own address (#/panel/kitchen/edit)
+  if (EMBED) embedTell({kind: 'at', at: pvHash().replace(/^#panel\/?/, '')});
+  if (hashParts().tab !== 'panel' && !EMBED) return;   // another page of the interface shows: its address stays
   const want = pvHash();
   if (location.hash !== want) history.replaceState(null, '', want);   // no new entry in the history
 }
@@ -6421,7 +6429,7 @@ function pvSwipe(direction) {
    empty place (which adds one) -- instead of acting; the form below the
    preview edits it. Every change goes straight into the JSON above and the
    preview; Save stores it on the panel. Button pages and home so far. */
-Object.assign(PV, {edit: !!PV.edit, target: null, edKey: null});   // edit as the address says (pvFromHash)
+Object.assign(PV, {edit: !!PV.edit, target: PV.target || null, edKey: null});   // edit and the part as the address says (pvFromHash)
 
 /* The edit button as PV.edit says. */
 function pvShowEditing() {
@@ -12759,6 +12767,13 @@ function embedSetup() {
       savePanel($('pJson').value);
     } else if (m.kind === 'discard') {
       loadPanel();
+    } else if (m.kind === 'go' && typeof m.at === 'string') {
+      // the page around it was given another address (loaded again, a link, its Panel entry: '' the start)
+      history.replaceState(null, '', '#panel' + (m.at ? '/' + m.at : ''));
+      pvFromHash();
+      PV.history = []; PV.sheet = 0; PV.edKey = null;
+      pvShowEditing();
+      renderPreview();
     } else if (m.kind === 'view') {
       // where the frame is in view: dialogs there
       document.body.style.setProperty('--vis-top', Math.max(0, m.top) + 'px');

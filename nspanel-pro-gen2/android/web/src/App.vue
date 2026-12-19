@@ -90,9 +90,14 @@ const SETTINGS: { to: string; label: string; icon: string; box?: string; evenodd
 const route = useRoute()
 // the panel editor (EditorFrame) loaded at the first visit of the Panel page, kept from then on
 const editorOpened = ref(false)
-watch(() => route.path, (p) => { if (p === '/panel') editorOpened.value = true }, { immediate: true })
+// (the Panel page with what its editor shows behind it: /panel/kitchen/edit)
+const onPanel = computed(() => route.path === '/panel' || route.path.startsWith('/panel/'))
+watch(onPanel, (p) => { if (p) editorOpened.value = true }, { immediate: true })
 // the settings group, open while one of its pages is shown or when opened by hand
 const inSettings = computed(() => SETTINGS.some((m) => m.to === route.path))
+// the settings' pages in the menu: the Voice assistant page only where the panel says so (info.voice_menu: a marker
+// file on it, adb shell touch /data/local/tmp/ohpanel-voice-menu) -- still in the making; its address still opens it
+const settingsShown = computed(() => SETTINGS.filter((m) => m.to !== '/voice' || info.value?.voice_menu || route.path === '/voice'))
 const settingsOpen = ref(inSettings.value)
 watch(inSettings, (v) => { if (v) settingsOpen.value = true })
 const title = computed(() => (route.meta.title as string | undefined) ?? 'OHpanel')
@@ -190,7 +195,7 @@ const httpsUrl = computed(() => {
           </button>
         </RouterLink>
         <RouterLink :to="PANEL.to" custom v-slot="{ navigate, isActive }">
-          <button type="button" :aria-selected="isActive" @click="navigate">
+          <button type="button" :aria-selected="isActive || onPanel" @click="navigate">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="PANEL.icon" /></svg>{{ PANEL.label }}
           </button>
         </RouterLink>
@@ -264,9 +269,9 @@ const httpsUrl = computed(() => {
         </div>
       </div>
       <SetupDialog ref="setupDlg" @done="reloadInfo" />
-      <main :class="{ wide: route.path === '/panel' }">
+      <main :class="{ wide: onPanel }">
         <!-- the ESP32's panel editor, framed once the Panel page was opened, and kept (hidden elsewhere) -->
-        <EditorFrame v-if="editorOpened" v-show="route.path === '/panel'" />
+        <EditorFrame v-if="editorOpened" v-show="onPanel" />
         <RouterView />
       </main>
     </div>

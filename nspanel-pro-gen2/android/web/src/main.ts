@@ -21,7 +21,9 @@ const router = createRouter({
   routes: [
     { path: '/', redirect: '/status' },
     { path: '/status', component: StatusPage, meta: { title: 'Status' } },
-    { path: '/panel', component: PanelPage, meta: { title: 'Panel' } },
+    // behind /panel what the editor shows (#/panel/kitchen/edit/tile-3: the page, the edit mode, the part), as the
+    // ESP32 page's address has it (#panel/kitchen/edit/tile-3); EditorFrame keeps the two alike
+    { path: '/panel/:at(.*)*', component: PanelPage, meta: { title: 'Panel' } },
     { path: '/openhab', component: OpenhabPage, meta: { title: 'openHAB' } },
     { path: '/voice', component: VoicePage, meta: { title: 'Voice assistant' } },
     { path: '/device', component: DevicePage, meta: { title: 'Device' } },
