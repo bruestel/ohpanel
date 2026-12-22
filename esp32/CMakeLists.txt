@@ -8,7 +8,7 @@ cmake_minimum_required(VERSION 3.16.0)
 # clean checkout stamped itself "-dirty" and the archived image disagreed with
 # its tag. Refreshing the index first compares content instead of timestamps.
 find_package(Git QUIET)
-if(GIT_FOUND AND EXISTS ${CMAKE_CURRENT_LIST_DIR}/.git)
+if(GIT_FOUND AND EXISTS ${CMAKE_CURRENT_LIST_DIR}/../.git)   # the repository, a directory above
     execute_process(COMMAND ${GIT_EXECUTABLE} update-index -q --refresh
                     WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}
                     OUTPUT_QUIET ERROR_QUIET)

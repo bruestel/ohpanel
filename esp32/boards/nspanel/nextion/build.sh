@@ -21,7 +21,7 @@
 # Steps 2 and 4 need the Nextion Editor under wine and take a few minutes each.
 
 set -euo pipefail
-cd "$(dirname "$(realpath "$0")")/../../.."   # the repository: boards/nspanel/nextion/build.sh
+cd "$(dirname "$(realpath "$0")")/../../.."   # esp32/: boards/nspanel/nextion/build.sh
 
 export OHPANEL_VARIANT=${1:-eu}
 python3 -c 'import sys; sys.path.insert(0, "boards/nspanel/nextion"); import layout'   # a variant it knows
@@ -59,7 +59,7 @@ mkdir -p boards/nspanel/nextion/display
 cp "build/$TFT" boards/nspanel/nextion/display/
 
 echo "== weather codes doc"
-python3 tools/gen_weather_doc.py
+python3 ../tools/gen_weather_doc.py
 
 echo "== web preview layout"
 python3 boards/nspanel/nextion/tools/hmi2layout.py "$HMI" "www/layout-$OHPANEL_VARIANT.json"

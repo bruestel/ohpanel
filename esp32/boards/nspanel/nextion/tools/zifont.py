@@ -98,7 +98,7 @@ def metrics(data: bytes, first: int, last: int) -> dict:
 
 
 # The characters whose widths the firmware and the web preview keep to fit a
-# text: the letters of the display languages (components/app_display/texts.json)
+# text: the letters of the display languages (shared/texts/texts.json)
 # and of names -- Latin-1 and Latin Extended-A, Romanian's s and t with comma,
 # Greek, Cyrillic. Others count as "?".
 FIT_RUNS = ((0x20, 0x17F), (0x218, 0x21B), (0x384, 0x3CE), (0x400, 0x45F))

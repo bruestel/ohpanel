@@ -1,4 +1,4 @@
-# GitHub Pages: the landing page, the web interface's demo (tools/build_demo.py), the browser flasher, and the
+# GitHub Pages: the landing page, the web interface's demo (esp32/tools/build_demo.py), the browser flasher, and the
 # files of the latest release and the latest test build (tools/pages_updates.py: a release's files cannot be fetched
 # from another origin, the flasher and the web interface's update take these copies), with the licences of what
 # they serve (licences/).
@@ -7,7 +7,7 @@ name: pages
 on:
   push:
     branches: [main]
-    paths: [www/**, demo/**, site/**, components/app_display/src/icon_set.bin, tools/build_demo.py, .github/workflows/pages.yml]
+    paths: [esp32/www/**, esp32/demo/**, site/**, shared/design/**, esp32/tools/build_demo.py, .github/workflows/pages.yml]
   release:
     types: [published]
   workflow_dispatch:
@@ -30,12 +30,14 @@ jobs:
         run: |
           sudo apt-get install -y librsvg2-bin
           pip install pillow numpy
-          python3 tools/gen_display_assets.py --image components/app_display/src/icon_set.bin
+          python3 shared/design/icon_set.py --image esp32/components/app_display/src/icon_set.bin
       - name: Demo
-        run: python3 tools/build_demo.py _site/demo
+        run: python3 esp32/tools/build_demo.py _site/demo
       - name: Landing page and flasher
         run: |
           cp site/index.html _site/
+          sh -n site/pro
+          cp site/pro _site/   # the NSPanel Pro installs OHpanel with it (docs/install-nspanel-pro.md)
           mkdir -p _site/flash
           cp site/flash/index.html _site/flash/
       - name: The releases' files (the latest release, the latest test build), and the licences that go with them
@@ -43,7 +45,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p _site/licences
-          cp LICENSE THIRD-PARTY-NOTICES.md boards/nspanel/nextion/assets/fonts/MDI-LICENSE.txt _site/licences/
+          cp LICENSE THIRD-PARTY-NOTICES.md shared/design/fonts/MDI-LICENSE.txt _site/licences/
           python3 tools/pages_updates.py _site   # update/<channel>/, the flasher's manifests (no release yet: none)
       - uses: actions/upload-pages-artifact@v3
         with:

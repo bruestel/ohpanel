@@ -14,7 +14,7 @@ the version the firmware's (version_stamp.py).
 The gaps between the parts are filled with 0xFF: writing it erases the nvs
 partition (WiFi, passwords, openHAB) too -- right for a first flash, not for a
 panel that keeps its settings; `pio run -t upload` writes the parts one by
-one. See docs/flashing.md.
+one. See docs/flashing-nspanel.md.
 
 Runs as a PlatformIO post hook (after firmware.bin is built); the parts come
 from FLASH_EXTRA_IMAGES, which the platform fills.

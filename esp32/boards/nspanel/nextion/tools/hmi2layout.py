@@ -5,7 +5,7 @@ Writes the geometry, fonts and colours of every visible object on the pages
 the panel configuration fills, the pictures they show (from the full-size
 previews the Nextion Editor stores next to every picture), the selectable
 backgrounds (from boards/nspanel/nextion/display-manifest-<variant>.json, written by the build) and the
-weather icon sets (boards/nspanel/nextion/weather-icons.json), as JSON for the
+weather icon sets (shared/design/weather-icons.json), as JSON for the
 web interface, which loads it from /api/v1/layout (the firmware embeds it):
 
   hmi2layout.py build/ohpanel.HMI www/layout-eu.json   (part of boards/nspanel/nextion/build.sh)
@@ -95,12 +95,13 @@ def char_metrics(data):
 
 
 # Besides page backgrounds the preview draws the relay indicators (off/on,
-# their ids in the manifest). Weather icons and button tiles come from
+# their ids in the manifest). Weather icons (shared/design) and button tiles come from
 # boards/nspanel/nextion/assets with their transparency, which the browser has (the display
 # gets a variant per background instead, see boards/nspanel/nextion/assets/compose.py).
 ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets")
 sys.path.insert(0, ASSETS)
 import compose  # noqa: E402
+from shared_design import DESIGN  # noqa: E402
 
 
 def weather_drop(path):
@@ -126,7 +127,7 @@ def alpha_uri(path, size=None):
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
 
 MANIFEST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", f"display-manifest-{compose.layout.VARIANT}.json")
-WEATHER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "weather-icons.json")
+WEATHER = os.path.join(DESIGN, "weather-icons.json")
 
 
 def picture_previews(entries):
@@ -267,10 +268,10 @@ def main():
     names = sorted(names)
     for name in names:
         # home's icon stands on its field's bottom (compose.py): how far below the centred picture
-        layout.setdefault("weather_drop", {})[name] = weather_drop(os.path.join(ASSETS, "weather", name + ".png"))
+        layout.setdefault("weather_drop", {})[name] = weather_drop(os.path.join(DESIGN, "weather", name + ".png"))
     # the icons as one picture per style (generate.py WEATHER_DIRS: filled, and their line style for White), at
     # home's size -- one PNG of few colours takes a third of the icons each on its own
-    layout["weather_sprites"] = {kind: weather_sprite(os.path.join(ASSETS, folder), names)
+    layout["weather_sprites"] = {kind: weather_sprite(os.path.join(DESIGN, folder), names)
                                  for kind, folder in compose.WEATHER_DIRS.items()}
     # the button pages' tiles and the settings page's restart button (wide_*)
     for name in ("off", "on", "wide_off", "side_off", "side_on"):

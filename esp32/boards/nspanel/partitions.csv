@@ -13,7 +13,7 @@
 # Changed in October 2026, twice: the icon set and the recovery display firmware had partitions of
 # their own (assets, recovery) and the slots were 1.5 MB; then the configuration was a file on a
 # 256 KB LittleFS partition (storage), the slots 1.81 MB and the core dump 64 KB. A panel with an older
-# table is flashed over serial once (docs/flashing.md); OTA cannot change the table.
+# table is flashed over serial once (docs/flashing-nspanel.md); OTA cannot change the table.
 #
 # Name,     Type, SubType,  Offset,   Size,     Flags
 nvs,        data, nvs,      0x9000,   0x5000,

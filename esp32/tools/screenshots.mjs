@@ -13,7 +13,7 @@ import {fileURLToPath} from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DEMO = join(ROOT, 'build', 'demo');
-const OUT = resolve(process.argv[2] || join(ROOT, 'docs', 'images', 'screens'));
+const OUT = resolve(process.argv[2] || join(ROOT, '..', 'docs', 'images', 'screens'));
 const PORT = 8791, CDP = 9336, SCALE = 2;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -75,6 +75,8 @@ await size([1300, 900]);
 const display = async (name, page, note) => {
   await open(page === 'home' ? '#panel' : `#panel/${page}`, 3500);
   if (note) await evaluate(`PV.note = parseNote(${JSON.stringify(note)}); renderPreview()`);
+  // the preview's own arrows lie over the panel's picture
+  await evaluate("document.querySelectorAll('.pvarrow').forEach(b => { b.style.visibility = 'hidden'; })");
   const r = await evaluate("(b => b && {...b.toJSON(), k: [LAYOUT.visible[0] / LAYOUT.screen[0], " +
                            "LAYOUT.visible[1] / LAYOUT.screen[1]]})(document.getElementById('vBox')?.getBoundingClientRect())");
   // the visible part (the layout's "visible": 450 of the NSPanel EU's 480 points, its frame covers the rest)
@@ -85,6 +87,9 @@ for (const [name, page, note] of NOTES) await display(name, page, note);
 for (const [name, hash, win] of WEB) {
   await size(win);
   await open(hash, 3500);
+  // as the display pictures left it: the last note, the arrows hidden
+  await evaluate("PV.note = null; document.querySelectorAll('.pvarrow').forEach(b => { b.style.visibility = ''; }); if ($('vBox')) renderPreview()");
+  await sleep(300);
   await shoot(name);
 }
 ws.close();

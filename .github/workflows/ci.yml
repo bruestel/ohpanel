@@ -1,4 +1,6 @@
-# Every push and pull request: the host tests, the web interface's start, the firmware build and the demo.
+# Every push and pull request, side by side: the configuration reference (consistent with the
+# schema), the ESP32's firmware (its host tests, the web interface's start, the demo) and the NSPanel Pro's Android
+# app (its unit tests, its APK).
 name: ci
 
 on:
@@ -6,8 +8,12 @@ on:
   pull_request:
 
 jobs:
-  build:
+  firmware:
+    name: NSPanel (ESP32)
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: esp32
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,7 +27,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.platformio
-          key: pio-${{ hashFiles('platformio.ini', 'dependencies.lock', 'sdkconfig.defaults') }}
+          key: pio-${{ hashFiles('esp32/platformio.ini', 'esp32/dependencies.lock', 'esp32/sdkconfig.defaults') }}
       - name: PlatformIO, and rsvg-convert for OHpanel's own icons
         run: |
           sudo apt-get install -y librsvg2-bin zlib1g-dev   # zlib: the host test of the PNG decoder
@@ -38,3 +44,53 @@ jobs:
         run: python3 tools/gen_texts.py --check
       - name: Demo
         run: python3 tools/build_demo.py
+
+  docs:
+    name: Configuration reference
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Examples, panels and links against the schema
+        run: |
+          pip install jsonschema
+          python3 tools/check_config_docs.py
+
+  android:
+    name: NSPanel Pro (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false   # a failing test does not hide whether the APK builds
+      matrix:
+        include:
+          - name: tests
+            task: testDebugUnitTest
+          - name: APK
+            task: assembleMinified   # the release build (R8), signed with a throwaway key: the release key is release.yml's
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # git describe and the commits: the app's version and its build number
+      - uses: ./.github/actions/android
+      - name: ${{ matrix.name }}
+        run: ./gradlew --no-daemon ${{ matrix.task }}
+      - name: Test report
+        if: failure() && matrix.name == 'tests'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nspanel-pro-tests
+          path: android/app/build/reports/tests/
+          retention-days: 14
+      - name: The APK, to try it   # signed with this run's own key: it does not update an OHpanel signed with another
+        if: matrix.name == 'APK'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ohpanel-nspanel-pro-test-apk
+          path: android/app/build/outputs/apk/minified/app-minified.apk
+          if-no-files-found: error
+          retention-days: 14

@@ -8,7 +8,10 @@ update.json, what the web interface's update and the browser flasher read:
     {"version": "0.11.0", "tag": "v0.11.0", "url": <the release's page>,
      "variants": {"eu": {"firmware": "nspanel-eu-firmware.bin", "firmware_size": n, "firmware_sha256": "...",
                          "factory": "nspanel-eu-factory.bin", "display": "nspanel-eu-display.tft",
-                         "display_size": n, "display_sha256": "...", "design": "8072d6ec"}, ...}}
+                         "display_size": n, "display_sha256": "...", "design": "8072d6ec"}, ...},
+     "apps": {"nspanel-pro": {"apk": "nspanel-pro.apk", "size": n, "sha256": "..."}}}
+
+("apps": the Android app, in the releases that have its APK; its web interface's update reads it.)
 
 and per channel and variant a manifest for the flasher (flash/manifest-<variant>[-test].json; manifest.json the
 EU's stable one, as before there were variants). Also the licences of what the files contain (licences/).
@@ -52,7 +55,8 @@ def sha256(path: pathlib.Path) -> str:
 def channel(tag: str, out: pathlib.Path, licences: pathlib.Path) -> dict:
     """A release's files into `out`; its update.json's content."""
     with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run(["gh", "release", "download", tag, "--repo", REPO, "--pattern", "ohpanel-*.zip", "--dir", tmp],
+        subprocess.run(["gh", "release", "download", tag, "--repo", REPO, "--pattern", "ohpanel-*.zip",
+                        "--pattern", "ohpanel-nspanel-pro-*.apk", "--dir", tmp],   # (no APK in the older releases)
                        check=True)
         for z in pathlib.Path(tmp).glob("ohpanel-*.zip"):   # a zip per panel variant (one for all before 0.11.0)
             zipfile.ZipFile(z).extractall(tmp)
@@ -81,8 +85,12 @@ def channel(tag: str, out: pathlib.Path, licences: pathlib.Path) -> dict:
             if kind != "factory":
                 v[kind + "_size"] = f.stat().st_size
                 v[kind + "_sha256"] = sha256(f)
+        apps = {}
+        for f in pathlib.Path(tmp).glob("ohpanel-nspanel-pro-*.apk"):
+            shutil.copy(f, out / "nspanel-pro.apk")
+            apps["nspanel-pro"] = {"apk": "nspanel-pro.apk", "size": f.stat().st_size, "sha256": sha256(f)}
     return {"version": version, "tag": tag, "url": f"https://github.com/{REPO}/releases/tag/{tag}",
-            "variants": dict(sorted(variants.items()))}
+            "variants": dict(sorted(variants.items())), "apps": apps}
 
 
 def main():
@@ -112,7 +120,7 @@ def main():
                                     "parts": [{"path": f"../update/{name}/{v['factory']}", "offset": 0}]}]}
             suffix = "" if name == "stable" else "-test"
             (flash / f"manifest-{variant}{suffix}.json").write_text(json.dumps(manifest) + "\n")
-        print(f"{name}: {tag}, {', '.join(info['variants'])}")
+        print(f"{name}: {tag}, {', '.join([*info['variants'], *info['apps']])}")
     if (flash / "manifest-eu.json").exists():
         shutil.copy(flash / "manifest-eu.json", flash / "manifest.json")
 

@@ -71,7 +71,7 @@ CLOSE_ICON = (VISIBLE_W - MARGIN - CLOSE_DISC, 8, CLOSE_DISC, CLOSE_DISC)   # x,
 
 
 # Home, left half: everything from the left margin. The weather picture is 100x100
-# (boards/nspanel/nextion/assets/weather) with the icon drawn inset, right under the status
+# (shared/design/weather) with the icon drawn inset, right under the status
 # icons; the outdoor temperature right beside it (its icons reach its right
 # edge at most). Below, two value rows -- an icon (24 px font) and a value
 # each, the value where the info lines' main text starts -- then the two info
@@ -175,7 +175,7 @@ RELAYS_UPRIGHT = False   # the labels across, the panel's buttons under them
 
 
 # The weather page (page type "weather", the days of the forecast as sheets):
-# the day and its date as the title; the icon left (boards/nspanel/nextion/assets/
+# the day and its date as the title; the icon left (shared/design/
 # weather pictures, 100x100), the high and the low beside it, the condition in
 # words under them; below, six cards of an extra (wind, rain, ...): an icon, the value,
 # a small label; the sheets' dots at the bottom.

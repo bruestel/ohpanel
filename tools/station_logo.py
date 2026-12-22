@@ -26,7 +26,7 @@ from collections import deque
 
 from PIL import Image, ImageDraw
 
-SIZE = 56          # the logo's box on the panel (boards/nspanel/nextion/ohpanel_hmi.py LOGO_BOX)
+SIZE = 56          # the logo's box on the panel (esp32/boards/nspanel/nextion/ohpanel_hmi.py LOGO_BOX)
 SUPER = 4          # supersampling for drawn shapes (circle, disc)
 
 

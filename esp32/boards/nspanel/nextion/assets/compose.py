@@ -50,6 +50,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 NEXTION = os.path.dirname(HERE)
 sys.path.insert(0, NEXTION)
 import layout  # noqa: E402
+from shared_design import DESIGN  # noqa: E402
 
 OUT = os.path.join(HERE, "composites")
 
@@ -95,7 +96,7 @@ def badge(color565):
 def weather_icons():
     """The icon names the icon sets use: only those are composed."""
     names = set()
-    for icon_set in json.load(open(os.path.join(NEXTION, "weather-icons.json"))).values():
+    for icon_set in json.load(open(os.path.join(DESIGN, "weather-icons.json"))).values():
         names |= set(icon_set["codes"].values()) | {icon_set["default"]}
     return sorted(names)
 
@@ -126,7 +127,7 @@ def slots(style):
     """Slot name -> (x, y, w, h, {picture name: RGBA image}), in a background's style (generate.py STYLES): its
     tiles, cards, pills, close icon and weather icons."""
     folder = WEATHER_DIRS[style["weather"]]
-    weather = {n: Image.open(os.path.join(HERE, folder, n + ".png")).convert("RGBA") for n in weather_icons()}
+    weather = {n: Image.open(os.path.join(DESIGN, folder, n + ".png")).convert("RGBA") for n in weather_icons()}
     off, on = rgba(style["tile"])[:3], rgba(style["tile_on"])[:3]
     tiles = {"off": button_tile(off), "on": button_tile(on)}
     tile = rgba(style["tile"])   # a card's, a row's, the art box's flat colour: an icon on it takes it as its own

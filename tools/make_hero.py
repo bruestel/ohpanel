@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-The README's title picture from the screenshots (tools/screenshots.mjs): the panel, drawn as the
+The README's title picture from the screenshots (esp32/tools/screenshots.mjs): the panel, drawn as the
 NSPanel's white square with its two buttons, the home screen on it, in front of the web interface.
 
     tools/make_hero.py [screens] [out]    # default: docs/images/screens, docs/images/hero.png

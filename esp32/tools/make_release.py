@@ -9,7 +9,7 @@ have to go with every copy of them (the fonts' licences ask for that; see THIRD-
                                               # boards/nspanel/nextion/display/ -- committed: CI cannot build it
     tools/make_release.py                     # dist/ohpanel-<board>-<version>.zip, one per variant, and
                                               # dist/elf-ohpanel-<version>.zip: the firmware's .elf of each,
-                                              # to decode a core dump (docs/crash-analysis.md)
+                                              # to decode a core dump (docs/crash-analysis-nspanel.md)
 
 A tag v<version> does all but the display design on GitHub (.github/workflows/release.yml) and publishes the release.
 
@@ -33,12 +33,13 @@ IDF = pathlib.Path.home() / ".platformio" / "packages" / "framework-espidf"
 
 # the licences of what the images contain: (path, name in the zip's licences/)
 LICENCES = [
-    (ROOT / "boards/nspanel/nextion/assets/fonts/UFL.txt", "Ubuntu-font-UFL.txt"),
-    (ROOT / "boards/nspanel/nextion/assets/fonts/OFL.txt", "Noto-Sans-OFL.txt"),
-    (ROOT / "boards/nspanel/nextion/assets/fonts/MDI-LICENSE.txt", "Material-Design-Icons-LICENSE.txt"),
-    (ROOT / "boards/nspanel/nextion/assets/meteocons/LICENSE", "Meteocons-LICENSE.txt"),
+    (ROOT.parent / "shared/design/fonts/UFL.txt", "Ubuntu-font-UFL.txt"),
+    (ROOT.parent / "shared/design/fonts/OFL.txt", "Noto-Sans-OFL.txt"),
+    (ROOT.parent / "shared/design/fonts/MDI-LICENSE.txt", "Material-Design-Icons-LICENSE.txt"),
+    (ROOT.parent / "shared/design/meteocons/LICENSE", "Meteocons-LICENSE.txt"),
     (ROOT / "components/qrcodegen/LICENSE", "qrcodegen-LICENSE.txt"),
     (ROOT / "managed_components/espressif__cjson/cJSON/LICENSE", "cJSON-LICENSE.txt"),
+    (ROOT / "managed_components/defensiblelogic__lowzag/LICENSE", "lowzag-LICENSE.txt"),
     (ROOT / "managed_components/espressif__mdns/LICENSE", "esp-mdns-LICENSE.txt"),
     (IDF / "LICENSE", "ESP-IDF-LICENSE.txt"),
     (IDF / "components/freertos/FreeRTOS-Kernel/LICENSE.md", "FreeRTOS-Kernel-LICENSE.md"),
@@ -96,14 +97,14 @@ def main():
         readme = (f"OHpanel {version} for {PANELS[name]} -- https://github.com/bruestel/ohpanel\n"
                   f"Only for this panel ({board}): the other's firmware is refused, its zip is the other download.\n"
                   f"\n{factory.name}\n    the first installation, over the serial port, at offset 0\n"
-                  f"    (docs/install.md; or in the browser: https://bruestel.github.io/ohpanel/flash/)\n"
+                  f"    (docs/install-nspanel.md; or in the browser: https://bruestel.github.io/ohpanel/flash/)\n"
                   f"{firmware.name}\n    an update over WiFi: Settings > Firmware > Firmware update\n"
                   f"{tft.name}\n    the display design: Settings > Firmware > Display firmware (about 15 minutes)\n"
                   "\nLICENSE, THIRD-PARTY-NOTICES.md and licences/: what the images contain and under which licences.\n")
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
             for path in (firmware, factory, tft):
                 z.write(path, f"{top}/{path.name}")
-            for path in (ROOT / "LICENSE", ROOT / "THIRD-PARTY-NOTICES.md"):
+            for path in (ROOT.parent / "LICENSE", ROOT.parent / "THIRD-PARTY-NOTICES.md"):
                 z.write(path, f"{top}/{path.name}")
             for path, lic in LICENCES:
                 z.write(path, f"{top}/licences/{lic}")
@@ -125,13 +126,13 @@ def elfs(sets, version):
                 sys.exit(f"make_release: {elf.relative_to(ROOT)} is missing")
             sha = hashlib.sha256(elf.read_bytes()).hexdigest()[:9]
             z.write(elf, f"{top}/ohpanel-{variant.board(name)}-{version}-{sha}.elf")
-        for path in (ROOT / "LICENSE", ROOT / "THIRD-PARTY-NOTICES.md"):
+        for path in (ROOT.parent / "LICENSE", ROOT.parent / "THIRD-PARTY-NOTICES.md"):
             z.write(path, f"{top}/{path.name}")
         for path, lic in LICENCES:
             z.write(path, f"{top}/licences/{lic}")
         z.writestr(f"{top}/README.txt",
                    f"OHpanel {version}: the firmware's .elf of each panel variant, to decode a core dump "
-                   "(docs/crash-analysis.md).\nThe name ends in the start of the ELF's SHA-256, as the web "
+                   "(docs/crash-analysis-nspanel.md).\nThe name ends in the start of the ELF's SHA-256, as the web "
                    "interface's crash line names it (crash.elf_sha256).\n")
     print(f"release: {out.relative_to(ROOT)} ({out.stat().st_size // 1024} KB)")
 

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """OHpanel's own icons, beside the Material Design Icons: in the display's
-icon fonts (boards/nspanel/nextion/fonts.py), the icon table and the web interface's
-pictures (tools/gen_display_assets.py), in the icon chooser under the
+icon fonts (esp32/boards/nspanel/nextion/fonts.py), the icon table and the web interface's
+pictures (shared/design/icon_set.py), in the icon chooser under the
 category "OHpanel".
 
 Every name starts with "ohpanel-", so none can meet an MDI name. An icon is
-an em square, drawn where MDI's sit (see boards/nspanel/nextion/fonts.py), from
+an em square, drawn where MDI's sit (see esp32/boards/nspanel/nextion/fonts.py), from
 
-- an SVG in boards/nspanel/nextion/assets/icons (24 x 24 like MDI's), named as the file;
+- an SVG in shared/design/icons (24 x 24 like MDI's), named as the file;
 - or code below: the equalizers are drawn on the pixel grid of each size
   (19 and 27 px on the display, 24 px in the web interface), so their bars
   have sharp edges -- MDI's 24 unit grid does not divide into 19 pixels; the
@@ -25,7 +25,7 @@ and letter, as wide as the character needs, and a rounded end on either side.
 Side by side in one text field they make one badge of any length ("S12": start,
 S, 1, 2, end), in the colour the field draws it in; the display centres it as a
 whole. Their band lies where MDI's icons have their ink, so a badge sits where
-an icon would (test/host/badge_test.py measures it).
+an icon would (esp32/test/host/badge_test.py measures it).
 
 The display has them at U+FF00 + n, in name order; the firmware and the web
 interface look icons up by name, so the numbers may change with every build.
@@ -40,7 +40,7 @@ import os
 import subprocess
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SVG_DIR = os.path.join(HERE, "assets", "icons")
+SVG_DIR = os.path.join(HERE, "icons")
 FIRST = 0xFF00
 CATEGORY = "OHpanel"
 FRAMES = 8   # of an equalizer
@@ -48,7 +48,7 @@ BADGE = "ohpanel-badge-"   # a line badge's pieces: BADGE + a digit or letter (l
 BADGE_PADS = (2, 3, 4, 8)  # the band alone, N px wide: the firmware makes a list's badges as wide as its widest
 # (no 1 px piece: the Nextion Editor's compiler hangs on a character one pixel wide)
 BADGE_CHARS = "0123456789abcdefghijklmnopqrstuvwxyz"
-SORA = os.path.join(HERE, "assets", "fonts", "Sora[wght].ttf")
+SORA = os.path.join(HERE, "fonts", "Sora[wght].ttf")
 
 
 def _image(em):

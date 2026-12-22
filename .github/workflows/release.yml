@@ -1,5 +1,9 @@
-# A tag v<version>: the firmware built, a release zip per panel variant made (tools/make_release.py: the images, the
-# display design kept in boards/nspanel/nextion/display/, the licences) and published with the notes of docs/releases/<version>.md.
+# A tag v<version>, side by side: the ESP32's firmware built, a release zip per panel variant made
+# (esp32/tools/make_release.py: the images, the display design kept in esp32/boards/nspanel/nextion/display/, the licences), and the
+# NSPanel Pro's APK, signed with the release key. Both there and tested, they are published as one release, one version,
+# with the notes of docs/releases/<version>.md.
+# The release key is in two secrets of the repository, put there once by android/tools/release-secrets.sh:
+# OHPANEL_RELEASE_KEYSTORE (the keystore, base64) and OHPANEL_RELEASE_PASSWORD.
 # Then the Pages site again, so the browser flasher and the web interface's update serve the new files (a release made
 # with the workflow's own token starts no other workflow by itself). A tag with a suffix (v0.9.1-rc1) is a
 # pre-release: a test build, there as such.
@@ -10,12 +14,15 @@ on:
     tags: ['v*']
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
 
 jobs:
-  release:
+  firmware:
+    name: NSPanel (ESP32)
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: esp32
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,7 +33,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.platformio
-          key: pio-${{ hashFiles('platformio.ini', 'dependencies.lock', 'sdkconfig.defaults') }}
+          key: pio-${{ hashFiles('esp32/platformio.ini', 'esp32/dependencies.lock', 'esp32/sdkconfig.defaults') }}
       - name: PlatformIO, and rsvg-convert for OHpanel's own icons
         run: |
           sudo apt-get install -y librsvg2-bin zlib1g-dev   # zlib: the host test of the PNG decoder
@@ -39,6 +46,80 @@ jobs:
         run: test/host/run.sh
       - name: Release zips
         run: python3 tools/make_release.py   # dist/ohpanel-<board>-<version>.zip, one per panel variant; the .elf files
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: esp32/dist/*.zip
+          if-no-files-found: error
+          retention-days: 3
+
+  android:
+    name: NSPanel Pro (Android)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    env:
+      # the release key's certificate: an APK signed with another would not install over the OHpanel on the panels
+      CERT_SHA256: 4c81fec145e6606a8fb8300346bd6598d2d226437f6409c37ae24c442efc0933
+    steps:
+      - name: The release key is there   # first: without it nothing below makes sense
+        working-directory: .
+        env:
+          KEYSTORE: ${{ secrets.OHPANEL_RELEASE_KEYSTORE }}
+          PASSWORD: ${{ secrets.OHPANEL_RELEASE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
+            echo "::error::OHPANEL_RELEASE_KEYSTORE or OHPANEL_RELEASE_PASSWORD is not set: run android/tools/release-secrets.sh once, then this workflow again"
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # git describe and the commits: the app's version and its build number
+      - uses: ./.github/actions/android
+      - name: Unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest
+      - name: APK
+        env:
+          KEYSTORE: ${{ secrets.OHPANEL_RELEASE_KEYSTORE }}
+          OHPANEL_RELEASE_PASSWORD: ${{ secrets.OHPANEL_RELEASE_PASSWORD }}
+          OHPANEL_RELEASE_STORE: ${{ runner.temp }}/ohpanel-release.jks
+        run: |
+          trap 'rm -f "$OHPANEL_RELEASE_STORE"' EXIT
+          printf '%s' "$KEYSTORE" | base64 -d > "$OHPANEL_RELEASE_STORE"
+          unset KEYSTORE
+          ./gradlew --no-daemon assembleRelease
+      - name: Its version and its signature
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          apk=app/build/outputs/apk/release/app-release.apk
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/aapt2" dump badging "$apk" | head -1
+          "$tools/aapt2" dump badging "$apk" | grep -q "versionName='$version'" || { echo "::error::the APK is not $version"; exit 1; }
+          "$tools/apksigner" verify --print-certs "$apk" | grep -qi "SHA-256 digest: $CERT_SHA256" || { echo "::error::the APK is not signed with the release key"; exit 1; }
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          cp "$apk" "$GITHUB_WORKSPACE/dist/ohpanel-nspanel-pro-$version.apk"
+          # R8's names back to ours, to read a crash of this build (as the firmware's .elf files)
+          (cd app/build/outputs/mapping/release && zip -q "$GITHUB_WORKSPACE/dist/mapping-ohpanel-nspanel-pro-$version.zip" mapping.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: [firmware, android]   # one release for both: neither without the other
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -47,7 +128,8 @@ jobs:
           notes="docs/releases/$version.md"
           if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
           case "$version" in *-*) set -- "$@" --prerelease ;; esac   # v0.9.1-rc1: a test build, not the latest
-          gh release create "$GITHUB_REF_NAME" dist/ohpanel-*-"$version".zip dist/elf-ohpanel-"$version".zip \
+          gh release create "$GITHUB_REF_NAME" dist/ohpanel-*-"$version".zip dist/ohpanel-nspanel-pro-"$version".apk \
+            dist/elf-ohpanel-"$version".zip dist/mapping-ohpanel-nspanel-pro-"$version".zip \
             --title "OHpanel $version" "$@"
       - name: Pages   # the latest release and the latest test build (tools/pages_updates.py)
         env:

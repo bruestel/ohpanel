@@ -4,12 +4,12 @@ Brings the Material Design Icons to a release of the npm packages @mdi/font
 and @mdi/svg (the newest by default), which is all the panel's icons are made
 from:
 
-- boards/nspanel/nextion/assets/fonts/materialdesignicons-webfont.ttf and MDI-LICENSE.txt
-  (@mdi/font): the display's icon fonts (boards/nspanel/nextion/fonts.py) and the pictures
-  of the web interface (tools/gen_display_assets.py) are drawn from it;
-- boards/nspanel/nextion/icons.json: icon name -> UTF-8 glyph on the display, U+E000 + n for
+- shared/design/fonts/materialdesignicons-webfont.ttf and MDI-LICENSE.txt
+  (@mdi/font): the display's icon fonts (esp32/boards/nspanel/nextion/fonts.py) and the pictures
+  of the web interface (shared/design/icon_set.py) are drawn from it;
+- shared/design/icons.json: icon name -> UTF-8 glyph on the display, U+E000 + n for
   the font's U+F0001 + n (the display's fonts have 16-bit code points);
-- boards/nspanel/nextion/icon-meta.json: the release, its categories, and per icon its
+- shared/design/icon-meta.json: the release, its categories, and per icon its
   categories and aliases (other words it is known by) for the icon chooser
   (@mdi/svg's meta.json, the source of pictogrammers.com/library/mdi too).
 
@@ -29,9 +29,9 @@ import tarfile
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-FONTS = ROOT / "boards" / "nspanel" / "nextion" / "assets" / "fonts"
-TABLE = ROOT / "boards" / "nspanel" / "nextion" / "icons.json"
-META = ROOT / "boards" / "nspanel" / "nextion" / "icon-meta.json"
+FONTS = ROOT / "shared" / "design" / "fonts"
+TABLE = ROOT / "shared" / "design" / "icons.json"
+META = ROOT / "shared" / "design" / "icon-meta.json"
 REGISTRY = "https://registry.npmjs.org/@mdi/"
 FIRST = 0xF0001          # the font's first icon
 DISPLAY = 0xE000         # ... on the display

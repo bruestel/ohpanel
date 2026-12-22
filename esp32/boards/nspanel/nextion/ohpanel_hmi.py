@@ -398,7 +398,7 @@ def home_page(p: Project) -> None:
 
     # today's low and high under it, on the date's baseline: "↓9° ↑22°"
     def arrow(name, x, glyph):
-        # a glyph of the icon font (boards/nspanel/nextion/icons.json), UTF-8
+        # a glyph of the icon font (shared/design/icons.json), UTF-8
         return text(home, name, (x, layout.RANGE_ARROW_Y, layout.RANGE_ARROW_W, 24), ICON_FONT, xcen=1, maxl=10,
                     txt=bytes.fromhex(glyph))
 
@@ -1427,7 +1427,7 @@ BUSY_PAGES = ("home", "weather", "buttons", "entities", "entities_cards", "entit
               "settings", "system", "thermostat", "home_clock", "cover2")
 BUSY_DELAY_MS = 800   # page changes take 120 to 650 ms (measured): no flicker on a normal one
 BUSY_STEP_MS = 300
-BUSY_GLYPH = "EEA79D"  # Material Design Icons "circle-medium" (boards/nspanel/nextion/icons.json), UTF-8
+BUSY_GLYPH = "EEA79D"  # Material Design Icons "circle-medium" (shared/design/icons.json), UTF-8
 BUSY_DOT = 24          # a dot's box; side by side, not overlapping (they would repaint each other)
 
 
@@ -1737,7 +1737,7 @@ def design_hash(path: str) -> str:
 
 def own_fonts(p: Project) -> None:
     """OHpanel's fonts (boards/nspanel/nextion/fonts.py, made from the TrueType fonts in
-    boards/nspanel/nextion/assets/fonts), font id for font id."""
+    shared/design/fonts), font id for font id."""
     if p.font_files():
         sys.exit(f"{len(p.font_files())} fonts in the seed: it should have none")
     for data in fonts.build(os.path.join(HERE, "..", "..", "..", "build", "fonts")):

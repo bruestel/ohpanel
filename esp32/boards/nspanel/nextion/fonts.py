@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The display's fonts, made from the TrueType fonts in boards/nspanel/nextion/assets/fonts
+"""The display's fonts, made from the TrueType fonts in shared/design/fonts
 (see boards/nspanel/nextion/tools/zifont.py for the format).
 
 The pages refer to a font by its id -- its place in this list: 0..6 text in
@@ -10,7 +10,7 @@ Each font's height, em size and baseline are fixed here; the layout
 (boards/nspanel/nextion/layout.py) and the firmware's fitting are made for them.
 
 The icons sit at the code points the panel's icon table has
-(boards/nspanel/nextion/icons.json): U+E000 + n on the display is U+F0001 + n in the MDI
+(shared/design/icons.json): U+E000 + n on the display is U+F0001 + n in the MDI
 font. Only the icons that table names are in the font.
 
 A font converted from Ubuntu is a "Modified Version" under the Ubuntu Font
@@ -18,7 +18,7 @@ Licence (changing formats), not substantially changed, so it has to be named
 "Ubuntu derivative <new work>" (UFL 1.0, 2(c)): all seven are
 "Ubuntu derivative OHpanel".
 
-OHpanel's own icons (boards/nspanel/nextion/own_icons.py) follow the MDI ones, at U+FF00 + n.
+OHpanel's own icons (shared/design/own_icons.py) follow the MDI ones, at U+FF00 + n.
 
 The 48 and 72 px text fonts also hold a few icons (MEDIA_ICONS, at their
 icon code points), large on the media and volume pages where nothing of the
@@ -41,15 +41,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "tools"))
 import zifont  # noqa: E402
 sys.path.insert(0, HERE)
+from shared_design import DESIGN  # noqa: E402
 import own_icons  # noqa: E402
 
-FONT_DIR = os.path.join(HERE, "assets", "fonts")
+FONT_DIR = os.path.join(DESIGN, "fonts")
 UBUNTU = "Ubuntu-R.ttf"
 NOTO = "NotoSans-Regular.ttf"
 MDI = "materialdesignicons-webfont.ttf"
 UBUNTU_NAME = "Ubuntu derivative OHpanel"
-ICONS = os.path.join(HERE, "icons.json")
-OWN = None                     # OHpanel's own icons, drawn by boards/nspanel/nextion/own_icons.py
+ICONS = os.path.join(DESIGN, "icons.json")
+OWN = None                     # OHpanel's own icons, drawn by shared/design/own_icons.py
 MDI_SHIFT = 0xF0001 - 0xE000   # display code point -> MDI font code point
 # the icons the 48 and 72 px text fonts hold as well (the media page's large picture)
 MEDIA_ICONS = ["music", "music-note", "radio", "headphones", "speaker", "podcast", "playlist-music",
@@ -65,14 +66,14 @@ def text_chars(font: str) -> list[int]:
 
 
 def icon_chars() -> list[int]:
-    """The display code points of the icons boards/nspanel/nextion/icons.json names."""
+    """The display code points of the icons shared/design/icons.json names."""
     with open(ICONS) as f:
         table = json.load(f)
     return sorted({ord(bytes.fromhex(glyph).decode()) for glyph in table.values()})
 
 
 # name, height, then per part: TrueType font, em size (px), baseline (px from
-# the top), which characters -- for OHpanel's own icons (boards/nspanel/nextion/own_icons.py)
+# the top), which characters -- for OHpanel's own icons (shared/design/own_icons.py)
 # the em size and the top of the em square instead, where MDI's is
 FONTS = [
     (UBUNTU_NAME, 16, [(UBUNTU, 14.3, 13, "text")]),

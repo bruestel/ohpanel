@@ -8,7 +8,7 @@ A core dump can only be decoded with the .elf of exactly the firmware that
 crashed, and PlatformIO overwrites .pio/build/nspanel/firmware.elf with every
 build. The dump records that ELF's hash (the device shows it as
 crash.elf_sha256 in the diagnostics), so the file to use is the one whose name
-ends in that hash. See docs/crash-analysis.md.
+ends in that hash. See docs/crash-analysis-nspanel.md.
 
 Runs as a PlatformIO post hook (after firmware.elf is linked).
 """

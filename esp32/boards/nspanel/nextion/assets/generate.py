@@ -30,8 +30,9 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 import layout  # noqa: E402
+from shared_design import DESIGN  # noqa: E402
 W, H = layout.SCREEN_W, layout.SCREEN_H   # the display as the panel variant's design is turned
-OUT = layout.ASSETS                       # its pictures: backgrounds, tiles, controls, logo (the weather icons: HERE)
+OUT = layout.ASSETS                       # its pictures: backgrounds, tiles, controls, logo (the weather icons: DESIGN)
 
 # ------------------------------------------------------------------ helpers --
 
@@ -215,16 +216,16 @@ def theme(key):
 
 # ------------------------------------------------------------ weather icons --
 #
-# Meteocons by Bas Milius (MIT, boards/nspanel/nextion/assets/meteocons/LICENSE), the "fill"
+# Meteocons by Bas Milius (MIT, shared/design/meteocons/LICENSE), the "fill"
 # style of release 2.0.0, its static exports (design/fill/export, without the
 # "wi_" prefix): the SVGs rendered at
 # ICON_OUT px; compose.py scales them to each place.
 
 ICON_OUT = 200
-METEOCONS = os.path.join(HERE, "meteocons")
+METEOCONS = os.path.join(DESIGN, "meteocons")
 # the same release's line style (design/line/export), for the light backgrounds: its light greys -- the clouds'
 # lines -- made dark, its pale colours deeper (STYLES "weather")
-METEOCONS_LINE = os.path.join(HERE, "meteocons-line")
+METEOCONS_LINE = os.path.join(DESIGN, "meteocons-line")
 LINE_COLOURS = {
     "line-strong": {"#e5e7eb": "#111111", "#d1d5db": "#333333", "#9ca3af": "#111111", "#374151": "#000000",
                     "#fde68a": "#a06c00", "#72b8d4": "#0a5f8a", "#72b9d5": "#0a5f8a", "#f59e0b": "#c87400",
@@ -256,8 +257,8 @@ def weather_icons(kind="fill"):
 # "OH" bold in orange, "panel" regular -- with transparent surroundings;
 # compose.py puts it onto every background.
 
-# The logo's typeface (SIL Open Font License, see boards/nspanel/nextion/assets/fonts/OFL.txt).
-FONT = os.path.join(HERE, "fonts", "Sora[wght].ttf")
+# The logo's typeface (SIL Open Font License, see shared/design/fonts/OFL.txt).
+FONT = os.path.join(DESIGN, "fonts", "Sora[wght].ttf")
 
 ORANGE = (230, 74, 25)        # openHAB brand orange #E64A19
 ORANGE_LIGHT = (243, 164, 134)
@@ -420,11 +421,11 @@ def main():
         print(f"background {key}: {title}")
 
     for kind, folder in WEATHER_DIRS.items():
-        shutil.rmtree(os.path.join(HERE, folder), ignore_errors=True)
-        os.makedirs(os.path.join(HERE, folder))
+        shutil.rmtree(os.path.join(DESIGN, folder), ignore_errors=True)
+        os.makedirs(os.path.join(DESIGN, folder))
         icons = weather_icons(kind)
         for key, img in icons.items():
-            img.save(os.path.join(HERE, folder, key + ".png"), optimize=True)
+            img.save(os.path.join(DESIGN, folder, key + ".png"), optimize=True)
         print(f"weather ({kind}): {len(icons)} icons (Meteocons)")
     icons = weather_icons()
 

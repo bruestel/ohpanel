@@ -1,0 +1,26 @@
+# What the NSPanel Pro's Android app is built with (ci.yml, release.yml): Java, Node.js for its web interface, Python
+# with Pillow and NumPy and rsvg-convert for the icon set, Gradle with its cache. The Android SDK is on the runner;
+# the build fetches the platform it needs itself.
+name: Android build
+description: Java, Node.js, Python and Gradle for android/
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '21'
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+        cache: npm
+        cache-dependency-path: android/web/package-lock.json
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: Pillow, NumPy, rsvg-convert
+      shell: bash
+      run: |
+        sudo apt-get install -y librsvg2-bin
+        pip install pillow numpy
+    - uses: gradle/actions/setup-gradle@v4
