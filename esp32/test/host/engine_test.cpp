@@ -290,8 +290,8 @@ int main(int argc, char **argv) {
 
   Engine e(rec, cb);
   e.release_wait(0);   // releases act at once (the swipe check: its own test)
-  CHECK(e.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(), read("boards/nspanel/nextion/weather-icons.json").c_str()));
-  e.set_config(read("test/host/data/office.json"));
+  CHECK(e.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(), read("../shared/design/weather-icons.json").c_str()));
+  e.set_config(read("../shared/test/office.json"));
   e.tick(1791196439);  // Mon 5 Oct 2026 12:33 local
 
   // start: home
@@ -366,7 +366,7 @@ int main(int argc, char **argv) {
   }
 
   {  // what counts as on: the states "on" names (a player's String item says PLAYING)
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON *sc = cJSON_GetArrayItem(cJSON_GetObjectItem(cJSON_GetObjectItem(doc, "home"), "shortcuts"), 0);
     cJSON_AddStringToObject(sc, "on", "PLAYING");
     char *text = cJSON_PrintUnformatted(doc);
@@ -380,12 +380,12 @@ int main(int argc, char **argv) {
     set_state("officeSpeakerState", "STOPPED", "String");
     e.on_state("officeSpeakerState");
     CHECK(rec.has("short1_icon.txt=\"\""));                                          // hidden again
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
     e.on_message(loaded("home"));
   }
 
   {  // several icons are shown in turn while the indicator shows, every "interval" ms
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON *sc = cJSON_GetArrayItem(cJSON_GetObjectItem(cJSON_GetObjectItem(doc, "home"), "shortcuts"), 0);
     cJSON_ReplaceItemInObject(sc, "icon", cJSON_Parse("[\"equalizer\", \"poll\"]"));
     cJSON_AddNumberToObject(sc, "interval", 400);
@@ -420,12 +420,12 @@ int main(int argc, char **argv) {
     e.animate(5000);
     e.animate(5400);
     CHECK(!rec.has_prefix("short1_icon"));
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
     e.on_message(loaded("home"));
   }
 
   {  // twelve shortcuts, three rows of four: the twelfth shows and opens its page, not the first's
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON *list = cJSON_GetObjectItem(cJSON_GetObjectItem(doc, "home"), "shortcuts");
     while (cJSON_GetArraySize(list) < 11)
       cJSON_AddItemToArray(list, cJSON_CreateNull());
@@ -441,11 +441,11 @@ int main(int argc, char **argv) {
     e.on_message(event("home", "short12", "release"));
     CHECK(e.current() == "guest-wifi");
     e.on_message(event("guest-wifi", "close", "release"));
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
   }
 
   {  // "on" as a limit: a number above 7 W counts as on, so the shortcut shows and opens only then
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON *list = cJSON_GetObjectItem(cJSON_GetObjectItem(doc, "home"), "shortcuts");
     cJSON_ReplaceItemInArray(list, 0, cJSON_Parse(
         R"({"item": "Battery_Power", "icon": "home-battery", "on": {"above": 7}, "open": "guest-wifi"})"));
@@ -471,7 +471,7 @@ int main(int argc, char **argv) {
     rec.out.clear();
     e.on_state("Battery_Power");
     CHECK(rec.has("short1_icon.txt=\"\""));                // 7 W: not above 7
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
   }
 
   {  // a shortcut opens its page whenever it is shown: with an item by default only while the item is on
@@ -489,7 +489,7 @@ int main(int argc, char **argv) {
       set_state("officeSpeakerState", "OFF", "OnOff");
       e.on_state("officeSpeakerState");
       const auto with = [&](const char *name, cJSON *value) {
-        cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+        cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
         cJSON *sc = cJSON_GetArrayItem(cJSON_GetObjectItem(cJSON_GetObjectItem(doc, "home"), "shortcuts"), 0);
         cJSON_AddItemToObject(sc, name, value);
         char *text = cJSON_PrintUnformatted(doc);
@@ -503,7 +503,7 @@ int main(int argc, char **argv) {
       CHECK(e.current() == "home");
       with("show", cJSON_CreateString("always"));
       CHECK(e.current() == "speaker");
-      e.set_config(read("test/host/data/office.json"));
+      e.set_config(read("../shared/test/office.json"));
     }
     // any text too wide for its field is cut (the manifest's "fit", Engine::txt), not only home's
     set_state("officeSpeakerCurrentTitle",
@@ -552,7 +552,7 @@ int main(int argc, char **argv) {
   }
 
   {  // display.home_after: back to home once another page has not been touched that long
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON *display = cJSON_GetObjectItem(doc, "display");
     if (!display)
       display = cJSON_AddObjectToObject(doc, "display");
@@ -582,7 +582,7 @@ int main(int argc, char **argv) {
     e.idle(1059000 + 90000);
     CHECK(e.current() == "home");                           // on home nothing happens
     // without the setting: a minute
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
     e.on_message(event("home", "short3", "release"));
     e.on_message(loaded("qr"));
     e.idle(1149000 + 59000);
@@ -606,7 +606,7 @@ int main(int argc, char **argv) {
     CHECK(e.current() == "home");
     e.on_message(loaded("home"));
     // 0: never
-    doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     display = cJSON_GetObjectItem(doc, "display");
     if (!display)
       display = cJSON_AddObjectToObject(doc, "display");
@@ -624,7 +624,7 @@ int main(int argc, char **argv) {
   }
 
   {  // the image page: a picture under the title as large as fits (its shape kept), on the QR page's design
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON *pages = cJSON_GetObjectItem(doc, "pages");
     cJSON_AddItemToArray(pages, cJSON_Parse(R"({"id":"cam","type":"image","title":"Driveway","url":"http://cam/x.jpg"})"));
     cJSON_AddItemToArray(pages, cJSON_Parse(R"({"id":"pic","type":"image","title":"Door","item":"CamPic","pixel":2})"));
@@ -750,12 +750,12 @@ int main(int argc, char **argv) {
     set_state("CamPic", "/rest/items/CamPic/state?v=0000000000000002", "Raw");
     e.on_state("CamPic");
     CHECK(pictures.size() == 2 && std::get<0>(pictures.back()) == "/rest/items/CamPic/state?v=0000000000000002#ohpanel:img");
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
     e.on_message(loaded("home"));
   }
 
   {  // home is always the first of the swipe row, wherever an older configuration names it
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON_ReplaceItemInObject(doc, "swipe", cJSON_Parse("[\"misc\", \"lights\", \"home\"]"));
     char *text = cJSON_PrintUnformatted(doc);
     e.set_config(text);
@@ -770,14 +770,14 @@ int main(int argc, char **argv) {
     e.on_message(loaded("home"));
     e.on_message(event("home", "swipe", "right"));
     CHECK(e.current() == "lights");                   // round the row
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
     e.on_message(loaded("buttons"));
     e.on_message(event("buttons", "close", "release"));
     e.on_message(loaded("home"));
   }
 
   {  // a 12-hour clock: AM/PM above the minutes, drawn again with the time, after it, refreshing paused
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON *disp = cJSON_GetObjectItem(doc, "display");
     if (!disp) disp = cJSON_AddObjectToObject(doc, "display");
     cJSON_DeleteItemFromObject(disp, "time_format");
@@ -794,7 +794,7 @@ int main(int argc, char **argv) {
               star = rec.pos("ref_star");
     CHECK(stop >= 0 && stop < time && time < pm && pm < star);
     if (g_failures) rec.dump();
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
     e.on_message(loaded("home"));
   }
 
@@ -982,7 +982,7 @@ int main(int argc, char **argv) {
 
   // another background: the display's globals change before the page is shown again, which takes them
   // on loading (boards/nspanel/nextion/ohpanel_hmi.py background_globals) -- nothing coloured over after drawing
-  std::string cfg = read("test/host/data/office.json");
+  std::string cfg = read("../shared/test/office.json");
   cfg.replace(cfg.find("\"aurora\""), 8, "\"dunes\"");
   rec.out.clear();
   e.set_config(cfg);
@@ -1036,7 +1036,7 @@ int main(int argc, char **argv) {
   // the entity page's styles, a design page each: the list (seven rows, a line between them), the cards (eight),
   // the rows on cards of their own
   for (const char *style : {"cards", "rows", "list"}) {
-    std::string scfg = read("test/host/data/office.json");
+    std::string scfg = read("../shared/test/office.json");
     scfg.insert(scfg.find("\"title\": \"Solar power\""), std::string("\"style\": \"") + style + "\", ");
     e.set_config(scfg);
     e.on_message(event(e.current() == "info" ? "system" : "entities", "close", "release"));
@@ -1065,7 +1065,7 @@ int main(int argc, char **argv) {
     if (g_failures) rec.dump();
   }
   {  // an eighth row in the list: a second sheet, dots for the two at the bottom, swiped to from the right
-    std::string scfg = read("test/host/data/office.json");
+    std::string scfg = read("../shared/test/office.json");
     const size_t pv = scfg.find("\"rows\": [", scfg.find("\"title\": \"Solar power\""));
     scfg.insert(pv + 9, "{\"item\": \"Extra_Item\", \"label\": \"Extra\"}, {\"item\": \"Day_Item\", \"wide\": true, \"value_color\": \"blue\"}, ");
     e.set_config(scfg);
@@ -1093,7 +1093,7 @@ int main(int argc, char **argv) {
     if (g_failures) rec.dump();
   }
   {  // texts too long for their fields scroll where the page or the row says so -- the others end in "..."
-    std::string scfg = read("test/host/data/office.json");
+    std::string scfg = read("../shared/test/office.json");
     const size_t pv = scfg.find("\"rows\": [", scfg.find("\"title\": \"Solar power\""));
     scfg.insert(pv + 9, "{\"item\": \"Long_Item\", \"label\": \"Ein sehr langer Name, der nicht in sein Feld passt\"}, "
                         "{\"item\": \"Long_Item\", \"label\": \"Ein sehr langer Name, der nicht in sein Feld passt\", "
@@ -1220,7 +1220,7 @@ int main(int argc, char **argv) {
 
   // a relay with an item: switches at once, tells openHAB, follows openHAB
   {
-    std::string rcfg = read("test/host/data/office.json");
+    std::string rcfg = read("../shared/test/office.json");
     const std::string desk = "\"label\": \"Desk lamp\"";
     rcfg.replace(rcfg.find(desk), desk.size(), desk + ", \"item\": \"Relay_Desk\"");
     e.set_config(rcfg);
@@ -1284,13 +1284,13 @@ int main(int argc, char **argv) {
     e.on_state("Relay_Desk");
     CHECK(commands.empty() && relays.size() == 1);
     e.set_status(online);
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
   }
 
   // a relay with an item of its own: only that item switches it, the button acts on the other, independently
   {
     const std::string desk = "\"label\": \"Desk lamp\"";
-    std::string rcfg = read("test/host/data/office.json");
+    std::string rcfg = read("../shared/test/office.json");
     rcfg.replace(rcfg.find(desk), desk.size(), desk + ", \"item\": \"Desk_Scene\", \"relay\": {\"item\": \"Relay_Desk\"}");
     PanelStatus online;
     online.openhab = true;
@@ -1327,7 +1327,7 @@ int main(int argc, char **argv) {
     e.on_state("Relay_Desk");
 
     // without a button's item a press does nothing, also without openHAB, and the bar shows the relay
-    rcfg = read("test/host/data/office.json");
+    rcfg = read("../shared/test/office.json");
     rcfg.replace(rcfg.find(desk), desk.size(), desk + ", \"relay\": {\"item\": \"Relay_Desk\"}");
     e.set_config(rcfg);
     e.on_message(loaded("home"));
@@ -1363,7 +1363,7 @@ int main(int argc, char **argv) {
     e.on_state("Relay_Desk");
 
     // a label is no condition for the bar
-    rcfg = read("test/host/data/office.json");
+    rcfg = read("../shared/test/office.json");
     rcfg.replace(rcfg.find(desk), desk.size(), "\"relay\": {\"item\": \"Relay_Desk\"}");
     e.set_config(rcfg);
     rec.out.clear();
@@ -1371,7 +1371,7 @@ int main(int argc, char **argv) {
     CHECK(rec.has_prefix("relay2_bar.bco=") && !rec.has("vis relay2_bar,0"));
 
     // "hidden": nothing of it shows, with a label too, and it works all the same
-    rcfg = read("test/host/data/office.json");
+    rcfg = read("../shared/test/office.json");
     rcfg.replace(rcfg.find(desk), desk.size(), desk + ", \"relay\": {\"item\": \"Relay_Desk\"}, \"hidden\": true");
     e.set_config(rcfg);
     rec.out.clear();
@@ -1384,11 +1384,11 @@ int main(int argc, char **argv) {
     e.on_state("Relay_Desk");
     CHECK(relays.size() == 1 && relays.back() == std::make_pair(1, false));
     CHECK(!rec.has_prefix("relay2_bar.bco="));
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
   }
 
   {  // value_style: a rule may set another icon, a colour and blinking -- icons and texts
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON *home = cJSON_GetObjectItem(doc, "home");
     cJSON_DeleteItemFromObject(home, "status_icons");
     cJSON_AddItemToObject(home, "status_icons", cJSON_Parse(R"([{"item": "Window_Test", "icon": "window-closed-variant",
@@ -1423,13 +1423,13 @@ int main(int argc, char **argv) {
     rec.out.clear();
     e.on_state("Window_Test");
     CHECK(rec.has(closed));
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
     set_state("nextDepartureTime", "21:53", "String");
     e.on_message(loaded("home"));
   }
 
   {  // a blinking status icon: the icon and nothing in turn, "blink" ms each
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON *home = cJSON_GetObjectItem(doc, "home");
     cJSON_DeleteItemFromObject(home, "status_icons");
     cJSON_AddItemToObject(home, "status_icons", cJSON_Parse(R"([{"icon": "alert", "blink": 500}])"));
@@ -1448,7 +1448,7 @@ int main(int argc, char **argv) {
     rec.out.clear();
     e.animate(101000);
     CHECK(rec.has(alert));
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
     e.on_message(loaded("home"));
   }
 
@@ -1466,7 +1466,7 @@ int main(int argc, char **argv) {
   }
 
   {  // a value row's rules: another icon, colour, blinking and format while one matches
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON *row = cJSON_GetArrayItem(cJSON_GetObjectItem(cJSON_GetObjectItem(doc, "home"), "values"), 0);
     cJSON_AddItemToObject(row, "value_style", cJSON_Parse(R"([{"above": 30, "color": "red"},
         {"above": 20, "color": "yellow", "blink": 500, "icon": "fire", "icon_color": "red", "format": "~%.0f%unit%"}])"));
@@ -1494,12 +1494,12 @@ int main(int argc, char **argv) {
     CHECK(!rec.has_prefix("row1.txt"));              // its blinking stopped
     set_state("Office_Temperature", "23.2 °C", "Quantity", nullptr, 23.2, true);
     g_states["Office_Temperature"].unit = "°C";
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
     e.on_message(loaded("home"));
   }
 
   {  // the media page with a favourites page and a cover; the favourites; the volume page
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     for (cJSON *pg = cJSON_GetObjectItem(doc, "pages")->child; pg; pg = pg->next)
       if (std::string(cJSON_GetStringValue(cJSON_GetObjectItem(pg, "id"))) == "speaker") {
         cJSON_AddStringToObject(pg, "favorites", "stations");
@@ -1692,12 +1692,12 @@ int main(int argc, char **argv) {
     e.on_message(loaded("media"));
     e.on_message(event("media", "close", "release"));
     e.on_message(loaded("home"));
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
   }
 
   {  // two players sharing one favourites page: a tap plays on the player it came from -- opened from a
      // button page, on the page's "player"; the catalogues are fetched a while after openHAB connected
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON *pages = cJSON_GetObjectItem(doc, "pages");
     for (cJSON *pg = pages->child; pg; pg = pg->next) {
       const std::string id = cJSON_GetStringValue(cJSON_GetObjectItem(pg, "id"));
@@ -1758,13 +1758,13 @@ int main(int argc, char **argv) {
     CHECK(asked.empty());
     e.idle(5006000);
     CHECK(asked.size() == 1 && asked[0] == std::make_pair(std::string("RadioStations"), true));
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
     e.on_message(loaded("home"));
   }
 
   {  // without "uri": a station learnt by the file name its stream tells as title; one name heard for two
      // stations (a broadcaster's "stream.mp3") shows none
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     for (cJSON *pg = cJSON_GetObjectItem(doc, "pages")->child; pg; pg = pg->next)
       if (std::string(cJSON_GetStringValue(cJSON_GetObjectItem(pg, "id"))) == "speaker") {
         cJSON_AddStringToObject(pg, "favorites", "stations");
@@ -1815,7 +1815,7 @@ int main(int argc, char **argv) {
     set_state("officeSpeakerCurrentTitle", "stream.mp3?cid=3", "String");
     e.on_state("officeSpeakerCurrentTitle");
     CHECK(rec.has("track.txt=\"\""));   // which of the two: not known
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
     e.on_message(event("media", "close", "release"));
     e.on_message(loaded("home"));
   }
@@ -1826,7 +1826,7 @@ int main(int argc, char **argv) {
         return c.rfind("xstr ", 0) == 0 && c.find(",8,") != std::string::npos && c.find("\"" + word + "\"") != std::string::npos; });
     };
     const auto configure = [&](bool clock, const char *format) {
-      cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+      cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
       cJSON *display = cJSON_GetObjectItem(doc, "display");
       if (!display)
         display = cJSON_AddObjectToObject(doc, "display");
@@ -1902,7 +1902,7 @@ int main(int argc, char **argv) {
   }
 
   {  // a light with colour temperature (in K) and colour: its tiles choose the view; the wheel picks a colour
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     for (cJSON *pg = cJSON_GetObjectItem(doc, "pages")->child; pg; pg = pg->next)
       if (std::string(cJSON_GetStringValue(cJSON_GetObjectItem(pg, "id"))) == "desk-lamp") {
         cJSON_AddItemToObject(pg, "color_temperature", cJSON_Parse(R"({"item": "DeskCt"})"));
@@ -1982,7 +1982,7 @@ int main(int argc, char **argv) {
     CHECK(commands.back() == std::make_pair(std::string("DeskLamp_Brightness"), std::string("ON")));
     // a colour temperature in percent, "reverse": 0 is cold, at the slider's top
     {
-      cJSON *cfg = cJSON_Parse(read("test/host/data/office.json").c_str());
+      cJSON *cfg = cJSON_Parse(read("../shared/test/office.json").c_str());
       for (cJSON *pg = cJSON_GetObjectItem(cfg, "pages")->child; pg; pg = pg->next)
         if (std::string(cJSON_GetStringValue(cJSON_GetObjectItem(pg, "id"))) == "desk-lamp") {
           cJSON_AddItemToObject(pg, "color_temperature", cJSON_Parse(R"({"item": "DeskCt"})"));
@@ -2008,7 +2008,7 @@ int main(int argc, char **argv) {
     CHECK(commands.back() == std::make_pair(std::string("DeskCt"), std::string("0")));
     // in mired (a Zigbee lamp: 250 .. 454, high is warm): the slider still warm at the bottom, Kelvin shown
     {
-      cJSON *cfg = cJSON_Parse(read("test/host/data/office.json").c_str());
+      cJSON *cfg = cJSON_Parse(read("../shared/test/office.json").c_str());
       for (cJSON *pg = cJSON_GetObjectItem(cfg, "pages")->child; pg; pg = pg->next)
         if (std::string(cJSON_GetStringValue(cJSON_GetObjectItem(pg, "id"))) == "desk-lamp") {
           cJSON_AddItemToObject(pg, "color_temperature", cJSON_Parse(R"({"item": "DeskCt"})"));
@@ -2029,7 +2029,7 @@ int main(int argc, char **argv) {
     CHECK(commands.back() == std::make_pair(std::string("DeskCt"), std::string("250")));
     // without ends in the page: the item's in openHAB (its stateDescription), the same lamp
     {
-      cJSON *cfg = cJSON_Parse(read("test/host/data/office.json").c_str());
+      cJSON *cfg = cJSON_Parse(read("../shared/test/office.json").c_str());
       for (cJSON *pg = cJSON_GetObjectItem(cfg, "pages")->child; pg; pg = pg->next)
         if (std::string(cJSON_GetStringValue(cJSON_GetObjectItem(pg, "id"))) == "desk-lamp") {
           cJSON_AddItemToObject(pg, "color_temperature", cJSON_Parse(R"({"item": "DeskCt"})"));
@@ -2049,13 +2049,13 @@ int main(int argc, char **argv) {
     limits.clear();   // none: the unit's usual ends (153 .. 500 mired)
     e.on_message(value("ctpu", 100));
     CHECK(commands.back() == std::make_pair(std::string("DeskCt"), std::string("153")));
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
     e.on_message(event("light", "close", "release"));
     e.on_message(loaded("buttons"));
   }
 
   {  // a button with its icon in the middle: that field, no small line
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     for (cJSON *pg = cJSON_GetObjectItem(doc, "pages")->child; pg; pg = pg->next)
       if (std::string(cJSON_GetStringValue(cJSON_GetObjectItem(pg, "id"))) == "lights")
         cJSON_AddStringToObject(cJSON_GetArrayItem(cJSON_GetObjectItem(pg, "buttons"), 0), "layout", "center");
@@ -2073,7 +2073,7 @@ int main(int argc, char **argv) {
     CHECK(rec.has_prefix("tile1_center.txt=\"") && rec.has("vis tile1_center,1") && rec.has("vis tile1_icon,0") &&
           rec.has("vis tile1_value,0"));
     CHECK(rec.has_prefix("tile2_icon.txt=\"") && rec.has("vis tile2_center,0"));
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
     e.on_message(event("buttons", "close", "release"));
     e.on_message(loaded("home"));
   }
@@ -2111,7 +2111,7 @@ int main(int argc, char **argv) {
   }
 
   {  // notifications: a card over the page, the page frozen under it, a touch closes it
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON *display = cJSON_GetObjectItem(doc, "display");
     if (!display)
       display = cJSON_AddObjectToObject(doc, "display");
@@ -2170,7 +2170,7 @@ int main(int argc, char **argv) {
     e.on_state("Panel_Notify");
     CHECK(rec.has("sendxy=0") && rec.has(page_cmd("home")) && updates.empty());
     e.on_message(loaded("home"));
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
   }
 
   {  // the hotspot opened by hand: the setup page comes, whatever was on, stays, and goes again
@@ -2197,8 +2197,8 @@ int main(int argc, char **argv) {
     Recorder r4;
     Engine g(r4, cb);
     CHECK(g.load_design(read("boards/nspanel/nextion/display-manifest-us-landscape.json").c_str(),
-                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
-    g.set_config(read("test/host/data/office.json"));
+                        read("../shared/design/weather-icons.json").c_str()));
+    g.set_config(read("../shared/test/office.json"));
     g.start();
     r4.out.clear();
     g.on_message(loaded("home"));
@@ -2216,8 +2216,8 @@ int main(int argc, char **argv) {
     const auto date_with = [&](const char *format, std::string &font, std::string &text) {
       Recorder rd;
       Engine d(rd, cb);
-      CHECK(d.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(), read("boards/nspanel/nextion/weather-icons.json").c_str()));
-      std::string cfg = read("test/host/data/office.json");
+      CHECK(d.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(), read("../shared/design/weather-icons.json").c_str()));
+      std::string cfg = read("../shared/test/office.json");
       const size_t at = cfg.find("\"date_format\"");
       const size_t open = cfg.find('"', cfg.find(':', at)) + 1;   // the value, a comma in it too
       cfg.replace(open, cfg.find('"', open) - open, format);
@@ -2241,8 +2241,8 @@ int main(int argc, char **argv) {
     Recorder r3;
     Engine f(r3, cb);
     f.release_wait(0);   // releases act at once (the swipe check: its own test)
-    CHECK(f.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(), read("boards/nspanel/nextion/weather-icons.json").c_str()));
-    f.set_config(read("test/host/data/office.json"));
+    CHECK(f.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(), read("../shared/design/weather-icons.json").c_str()));
+    f.set_config(read("../shared/test/office.json"));
     PanelStatus up;
     up.hotspot = true;
     up.hotspot_ssid = "ohpanel-a1b2c3";
@@ -2289,7 +2289,7 @@ int main(int argc, char **argv) {
   CHECK(rec.has_prefix("page "));   // the code gone with the hotspot: the boot page anew
 
   {  // without an outdoor temperature in the configuration it does not show
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON_DeleteItemFromObject(cJSON_GetObjectItem(doc, "home"), "outdoor_temperature");
     cJSON_DeleteItemFromObject(cJSON_GetObjectItem(doc, "home"), "outdoor_high");  // a low alone: in front
     // a second value row, and the first info line's left field as a red badge
@@ -2326,7 +2326,7 @@ int main(int argc, char **argv) {
 
   {  // display.screen: brightness in use, idle, the night; numbers in step with openHAB items
     const auto with_screen = [](const char *screen) {
-      cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+      cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
       cJSON *display = cJSON_GetObjectItem(doc, "display");
       if (!display)
         display = cJSON_AddObjectToObject(doc, "display");
@@ -2666,7 +2666,7 @@ int main(int argc, char **argv) {
       e.on_message(loaded("home"));
     }
 
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
     e.on_message(event("home", "swipe", "none"));
     e.idle(t += 100);
   }
@@ -2674,8 +2674,8 @@ int main(int argc, char **argv) {
   {  // the boot page stays a few seconds once shown, even when the panel is ready sooner -- so it can be read
     Recorder r3;
     Engine b(r3, cb);
-    CHECK(b.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(), read("boards/nspanel/nextion/weather-icons.json").c_str()));
-    b.set_config(read("test/host/data/office.json"));
+    CHECK(b.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(), read("../shared/design/weather-icons.json").c_str()));
+    b.set_config(read("../shared/test/office.json"));
     b.idle(10000);
     b.on_message(loaded("boot"));
     b.idle(11000);
@@ -2701,9 +2701,9 @@ int main(int argc, char **argv) {
     Recorder r2;
     Engine s(r2, cb2);
     s.release_wait(0);   // releases act at once (the swipe check: its own test)
-    CHECK(s.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(), read("boards/nspanel/nextion/weather-icons.json").c_str()));
+    CHECK(s.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(), read("../shared/design/weather-icons.json").c_str()));
     {  // the built-in settings page: not in the swipe row (no page dots) -- reached from home's first shortcut
-      cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+      cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
       cJSON_ReplaceItemInObject(doc, "swipe", cJSON_Parse(R"(["settings"])"));
       cJSON *shortcut = cJSON_GetArrayItem(cJSON_GetObjectItem(cJSON_GetObjectItem(doc, "home"), "shortcuts"), 0);
       cJSON_DeleteItemFromObject(shortcut, "open");
@@ -2757,8 +2757,8 @@ int main(int argc, char **argv) {
     Engine g(r5, cb);
     g.release_wait(0);
     CHECK(g.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
-                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
-    std::string fading = read("test/host/data/office.json");
+                        read("../shared/design/weather-icons.json").c_str()));
+    std::string fading = read("../shared/test/office.json");
     fading.replace(fading.find("\"display\": {"), 12, "\"display\": {\"page_fade\": 80, ");   // 4 steps of 20 ms
     g.set_config(fading);
     g.tick(1791196439);
@@ -2790,7 +2790,7 @@ int main(int argc, char **argv) {
   }
 
   {  // the thermostat page: the temperature, the target, heating; minus / plus, the ring and a mode send commands
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON_AddItemToArray(cJSON_GetObjectItem(doc, "pages"), cJSON_Parse(R"({"id": "thermo", "type": "thermostat",
         "title": "Kitchen", "item": "Kitchen_Setpoint", "current": {"item": "Kitchen_Temperature"},
         "heating": {"item": "Kitchen_Heating"},
@@ -2846,11 +2846,17 @@ int main(int argc, char **argv) {
     CHECK(commands.size() == sent && rec.has("target.txt=\"Ziel 20,0 °C\""));
     e.on_message(event("thermostat", "mode3", "release"));
     CHECK(commands.back() == std::make_pair(std::string("Kitchen_Mode"), std::string("off")));
-    // a mode whose rule locks the target: no minus and plus, the ring not to be dragged
+    // a mode whose rule locks the target: no minus and plus, the ring not to be dragged and without its knob (a disc
+    // of 11 px, its beads 7)
+    const auto knob = [&] {
+      return std::any_of(rec.out.begin(), rec.out.end(), [](const std::string &c) {
+        int x = 0, y = 0, r = 0;
+        return std::sscanf(c.c_str(), "cirs %d,%d,%d,", &x, &y, &r) == 3 && r == 11; });
+    };
     set_state("Kitchen_Mode", "auto", "String");
     rec.out.clear();
     e.on_state("Kitchen_Mode");
-    CHECK(rec.has("vis minus,0") && rec.has("vis plus_hs,0") && rec.has_prefix("picq "));
+    CHECK(rec.has("vis minus,0") && rec.has("vis plus_hs,0") && rec.has_prefix("picq ") && !knob());
     const size_t before = commands.size();
     e.on_message(event("thermostat", "plus", "release"));
     e.on_message(value("tdru", 225 * 1000 + 48));
@@ -2858,13 +2864,13 @@ int main(int argc, char **argv) {
     set_state("Kitchen_Mode", "manual", "String");
     rec.out.clear();
     e.on_state("Kitchen_Mode");
-    CHECK(rec.has("vis minus,1") && rec.has("vis plus_hs,1"));
+    CHECK(rec.has("vis minus,1") && rec.has("vis plus_hs,1") && knob());
     e.on_message(event("thermostat", "close", "release"));
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
   }
 
   {  // a thermostat's on / off ("switch"): a pill; off, "off" for the target, no minus and plus, the ring not dragged
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON_AddItemToArray(cJSON_GetObjectItem(doc, "pages"), cJSON_Parse(R"({"id": "thermo", "type": "thermostat",
         "title": "Heat pump", "item": "Hp_Setpoint", "heating": {"item": "Hp_Heating"},
         "switch": {"item": "Hp_Power", "locked": true}})"));
@@ -2906,7 +2912,7 @@ int main(int argc, char **argv) {
     CHECK(commands.back() == std::make_pair(std::string("Hp_Power"), std::string("ON")));
     e.on_message(event("thermostat", "close", "release"));
     // without "locked": off is only its pill -- the target, minus and plus stay
-    cJSON *doc2 = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc2 = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON_AddItemToArray(cJSON_GetObjectItem(doc2, "pages"), cJSON_Parse(R"({"id": "thermo", "type": "thermostat",
         "title": "Heat pump", "item": "Hp_Setpoint", "switch": {"item": "Hp_Power", "label": "Boost", "icon": "fire"}})"));
     for (cJSON *pg = cJSON_GetObjectItem(doc2, "pages")->child; pg; pg = pg->next)
@@ -2928,11 +2934,11 @@ int main(int argc, char **argv) {
     e.on_message(event("thermostat", "plus", "release"));
     CHECK(commands.size() == sent2 + 1 && commands.back().first == "Hp_Setpoint");
     e.on_message(event("thermostat", "close", "release"));
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
   }
 
   {  // a thermostat's "unit": instead of the degree sign and the item's; too wide for the large font, in the next one
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON_AddItemToArray(cJSON_GetObjectItem(doc, "pages"), cJSON_Parse(R"({"id": "thermo", "type": "thermostat",
         "title": "Humidity", "item": "Dry_Setpoint", "current": {"item": "Dry_Now"}, "unit": "%"})"));
     for (cJSON *pg = cJSON_GetObjectItem(doc, "pages")->child; pg; pg = pg->next)
@@ -2958,12 +2964,12 @@ int main(int argc, char **argv) {
     e.on_state("Dry_Now");
     CHECK(rec.has("now.font=6") && rec.has("now.txt=\"5,2%\""));   // it fits again: back in the page's font
     e.on_message(event("thermostat", "close", "release"));
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
   }
 
   {  // the keypad page: the state over the code, the buttons; a button sends the code typed in its command, one
      // wanting a code says so without, a state that does not follow is "not accepted", a result item's new state shows
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON_AddItemToArray(cJSON_GetObjectItem(doc, "pages"), cJSON_Parse(R"({"id": "alarm", "type": "keypad",
         "title": "Alarm", "item": "Alarm_Command", "length": 4, "result": {"item": "Alarm_Message"},
         "state": {"item": "Alarm_State", "value_style": [
@@ -3034,11 +3040,11 @@ int main(int argc, char **argv) {
     e.idle(30000000 + 9000 + 20000);                              // 20 s without one: the code goes
     CHECK(rec.has("code.txt=\"\""));
     e.on_message(event("keypad", "close", "release"));
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
   }
 
   {  // a keypad with "stay": no going back to the start page, neither after home_after nor when the screen wakes
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON_AddItemToArray(cJSON_GetObjectItem(doc, "pages"), cJSON_Parse(R"({"id": "alarm", "type": "keypad",
         "title": "Alarm", "item": "Alarm_Command", "stay": true, "buttons": [{"label": "Off", "command": "DISARM {code}"}]})"));
     cJSON_AddItemToObject(cJSON_GetObjectItem(doc, "display"), "screen", cJSON_Parse(R"({"idle_brightness": 0, "idle_after": 120})"));
@@ -3073,14 +3079,14 @@ int main(int argc, char **argv) {
     e.on_message(event("keypad", "close", "release"));            // the close cross still leaves it
     CHECK(e.current() == "lights");
     e.on_message(loaded("buttons"));
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
     e.on_message(event("buttons", "close", "release"));
     e.on_message(loaded("home"));
   }
 
   {  // keypad buttons by the state ("show_when"): disarmed the two to arm, armed only "Off" -- the page anew when the
      // set changes, a button's event then meaning the buttons that show
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON_AddItemToArray(cJSON_GetObjectItem(doc, "pages"), cJSON_Parse(R"({"id": "alarm", "type": "keypad",
         "title": "Alarm", "item": "Alarm_Command", "state": {"item": "Alarm_State"},
         "buttons": [{"label": "Away", "command": "ARM_AWAY {code}", "show_when": "DISARMED"},
@@ -3115,11 +3121,11 @@ int main(int argc, char **argv) {
     e.on_message(event("keypad", "button1", "1234"));             // the one that shows: "Off"
     CHECK(commands.back() == std::make_pair(std::string("Alarm_Command"), std::string("DISARM 1234")));
     e.on_message(event("keypad", "close", "release"));
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
   }
 
   {  // a keypad toggle button: its own item switched without a code (ON / OFF by its state), lit while that is on
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON_AddItemToArray(cJSON_GetObjectItem(doc, "pages"), cJSON_Parse(R"({"id": "alarm", "type": "keypad",
         "title": "Alarm", "item": "Alarm_Command",
         "buttons": [{"label": "Away", "command": "ARM_AWAY {code}"},
@@ -3158,12 +3164,12 @@ int main(int argc, char **argv) {
     e.on_message(event("keypad", "button2", "12"));               // a code typed: not sent, the item switched
     CHECK(commands.back() == std::make_pair(std::string("Hall_Light"), std::string("OFF")));
     e.on_message(event("keypad", "close", "release"));
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
   }
 
   {  // a swipe row without home: its first page is the start page (no close cross there, "back" goes to it); a list's
      // sheets come before the next page, and swiping back lands on the list's last sheet
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON_ReplaceItemInObject(doc, "swipe", cJSON_Parse(R"(["lights", "schedule", "guest-wifi"])"));
     char *text = cJSON_PrintUnformatted(doc);
     rec.out.clear();
@@ -3213,7 +3219,7 @@ int main(int argc, char **argv) {
     CHECK(e.current() == "lights" && !rec.has("no_close=0"));
     e.on_message(loaded("buttons"));
     {   // home in the row but not first, shown: a configuration saved keeps it
-      cJSON *d2 = cJSON_Parse(read("test/host/data/office.json").c_str());
+      cJSON *d2 = cJSON_Parse(read("../shared/test/office.json").c_str());
       cJSON_ReplaceItemInObject(d2, "swipe", cJSON_Parse(R"(["lights", "home"])"));
       char *t2 = cJSON_PrintUnformatted(d2);
       e.set_config(t2);
@@ -3225,13 +3231,13 @@ int main(int argc, char **argv) {
       cJSON_free(t2);
       cJSON_Delete(d2);
     }
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
     CHECK(e.current() == "home");                                 // home in the row: it stays
   }
 
   {  // a cover group page with presets (the group's metadata): the pills in the first row's place, three members a
      // sheet under them; a preset's position goes to the whole group, a member's row still opens it
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON_AddItemToArray(cJSON_GetObjectItem(doc, "pages"),
                          cJSON_Parse(R"({"id": "front", "type": "cover", "title": "Front", "group": "gFront"})"));
     cJSON *lights = nullptr;   // its first tile opens it
@@ -3295,12 +3301,12 @@ int main(int argc, char **argv) {
     e.on_message(loaded("covers"));
     CHECK(rec.has("vis row1_hs,0") && rec.has("vis preset1_hs,1") && rec.has("vis dots,1"));
     metadata.erase("gFront");
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
   }
 
   {  // two covers side by side ("pair"): the pills choose what up / stop / down move (both as the page opens), a
      // finger on a drawing sets that cover -- the one it came down on
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON_AddItemToArray(cJSON_GetObjectItem(doc, "pages"), cJSON_Parse(R"({"id": "pair", "type": "cover",
         "title": "Living", "pair": [{"item": "Blind_L", "label": "Left"}, {"item": "Blind_R"}]})"));
     cJSON *lights = nullptr;
@@ -3347,12 +3353,12 @@ int main(int argc, char **argv) {
     CHECK(commands.size() == 2);
     e.on_message(event("cover2", "close", "release"));
     e.on_message(loaded("buttons"));
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
   }
 
   {  // a separate command item ("commands": "item"): up / stop / down go there, its words as they read (also
      // reversed), the position to the item; on a group page each member's metadata names its own
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON_AddItemToArray(cJSON_GetObjectItem(doc, "pages"), cJSON_Parse(R"({"id": "curtain", "type": "cover",
         "item": "Curtain_Dimmer", "style": "curtain", "reverse": true,
         "commands": {"item": "Curtain_Cmd", "open": "open", "stop": "stop", "close": "close"}})"));
@@ -3405,12 +3411,12 @@ int main(int argc, char **argv) {
     e.on_message(event("cover", "stop_cover", "release"));
     CHECK(commands.back() == std::make_pair(std::string("Curtain_A_Cmd"), std::string("stop")));
     members.erase("gCurtains");
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
   }
 
   {  // a group's members as a button page's tiles, in the swipe row, eight a sheet: those on as the page opens (one
      // without a state yet too)
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON_AddItemToArray(cJSON_GetObjectItem(doc, "pages"), cJSON_Parse(R"({"id": "on-now", "type": "buttons",
         "title": "Lights on", "group": "gLights", "icon": "lightbulb", "only_on": true})"));
     cJSON_InsertItemInArray(cJSON_GetObjectItem(doc, "swipe"), 1, cJSON_CreateString("on-now"));
@@ -3452,7 +3458,7 @@ int main(int argc, char **argv) {
     e.on_message(loaded("buttons"));
     CHECK(rec.has("tile1_name.txt=\"L2\"") && rec.has("tile8_name.txt=\"New\""));
     {  // without "only_on": every member a tap can switch; with metadata its name and icon, the page's without
-      cJSON *plain = cJSON_Parse(read("test/host/data/office.json").c_str());
+      cJSON *plain = cJSON_Parse(read("../shared/test/office.json").c_str());
       cJSON_AddItemToArray(cJSON_GetObjectItem(plain, "pages"), cJSON_Parse(R"({"id": "on-now", "type": "buttons",
           "title": "Lights", "group": "gLights", "icon": "lightbulb", "metadata": "light"})"));
       cJSON_InsertItemInArray(cJSON_GetObjectItem(plain, "swipe"), 1, cJSON_CreateString("on-now"));
@@ -3480,12 +3486,12 @@ int main(int argc, char **argv) {
       CHECK(rec.has("tile1_name.txt=\"L9\"") && rec.has("tile2_name.txt=\"New\"") && !rec.has("tile3_name.txt=\"Door\""));
     }
     members.erase("gLights");
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
   }
 
   {  // a field's room in bytes (the manifest's third number): a text that fits its width but not its bytes -- ü,
      // ł take two -- is cut at a character, with "...", not by the display in the middle of a letter
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON *lights = nullptr;
     for (cJSON *pg = cJSON_GetObjectItem(doc, "pages")->child; pg; pg = pg->next)
       if (std::string(cJSON_GetStringValue(cJSON_GetObjectItem(pg, "id"))) == "lights")
@@ -3509,12 +3515,12 @@ int main(int argc, char **argv) {
         second = c.substr(16, c.size() - 17);
     CHECK(second.size() <= 20 && second.size() >= 3 && second.compare(second.size() - 3, 3, "...") == 0);
     CHECK(second.rfind("Łóżko", 0) == 0);                               // whole letters before the dots
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
   }
 
   {  // Cyrillic by its own widths (the manifest's "ranges"), not "?"'s: seven Ш are 14 bytes, within the field's
      // 20, but 98 px of the 80 -- as "?" they would be 42 and pass uncut
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON *lights = nullptr;
     for (cJSON *pg = cJSON_GetObjectItem(doc, "pages")->child; pg; pg = pg->next)
       if (std::string(cJSON_GetStringValue(cJSON_GetObjectItem(pg, "id"))) == "lights")
@@ -3531,12 +3537,12 @@ int main(int argc, char **argv) {
     e.on_message(loaded("buttons"));
     CHECK(!rec.has("tile1_text.txt=\"ШШШШШШШ\""));
     CHECK(rec.has("tile1_text.txt=\"ШШШШ...\"") || rec.has("tile1_text.txt=\"ШШШШШ...\""));
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
   }
 
   {  // a date rule with a time of day turns at that time, without a new state: a bin shortcut yellow from 17:00 the
      // evening before (Engine::tick redraws what shows a date each minute)
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON_ReplaceItemInArray(cJSON_GetObjectItem(cJSON_GetObjectItem(doc, "home"), "shortcuts"), 1, cJSON_Parse(
         R"({"item": "BinDate", "icon": "delete", "show": "always", "value_style": [{"within_days": 1, "from": "17:00",
             "color": "yellow"}]})"));
@@ -3555,12 +3561,12 @@ int main(int argc, char **argv) {
     rec.out.clear();
     e.tick(monday_1659 + 120);                                                                 // 17:01: unchanged
     CHECK(!rec.has_prefix("short2_icon"));
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
   }
 
   {  // display.sound: a touch sounds once (its press, or its release), a notification by its level, the play item's
      // tone (at a volume of its own too); the touch's volume from its item
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON *display = cJSON_GetObjectItem(doc, "display");
     if (!display)
       display = cJSON_AddObjectToObject(doc, "display");
@@ -3660,7 +3666,7 @@ int main(int argc, char **argv) {
     CHECK(sounds.size() == 8 && sounds.back() == std::make_pair(std::string("beep"), 25));
 
     // the screen off (idle at 0 %): a notification that waits for a touch is quiet, one that wakes it sounds
-    doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+    doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     display = cJSON_GetObjectItem(doc, "display");
     if (!display)
       display = cJSON_AddObjectToObject(doc, "display");
@@ -3683,7 +3689,7 @@ int main(int argc, char **argv) {
     set_state("Panel_Note", "alert|Smoke", "String");
     e.on_state("Panel_Note");
     CHECK(sounds.size() == 1 && sounds.back().first == "alarm");
-    e.set_config(read("test/host/data/office.json"));
+    e.set_config(read("../shared/test/office.json"));
   }
 
   {  // an entity page's feed: the list one String item holds as JSON, asked for with "refresh" as the page opens
@@ -3695,7 +3701,7 @@ int main(int argc, char **argv) {
     Engine f(r, cb2);
     f.release_wait(0);
     CHECK(f.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
-                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
+                        read("../shared/design/weather-icons.json").c_str()));
     g_states.erase("Bus_Departures");
     const std::string feed_cfg = R"({"version": 1, "swipe": ["buses", "home"], "pages": [
       {"id": "buses", "type": "entities", "title": "Departures", "icon": "bus", "style": "list",
@@ -3913,7 +3919,7 @@ int main(int argc, char **argv) {
     Engine l(r, cb3);
     l.release_wait(0);
     CHECK(l.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
-                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
+                        read("../shared/design/weather-icons.json").c_str()));
     set_state("Lbl_A", "1", "Decimal", "1", 1, true);
     set_state("Lbl_B", "2", "Decimal", "2", 2, true);
     l.set_config(R"({"version": 1, "swipe": ["labels", "home"], "pages": [
@@ -3981,7 +3987,7 @@ int main(int argc, char **argv) {
     Engine b(r, cb);
     b.release_wait(0);
     CHECK(b.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
-                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
+                        read("../shared/design/weather-icons.json").c_str()));
     set_state("Bdg_A", "ON", "OnOff");
     set_state("Bdg_Feed", R"([{"label": "Main station", "value": "3 min", "badge": "S12"},
                               {"label": "Fair", "value": "7 min", "badge": "re-5 x", "icon": "bus"},
@@ -4043,8 +4049,8 @@ int main(int argc, char **argv) {
     Recorder r;
     Engine w(r, cb);
     CHECK(w.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
-                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
-    std::string cfg = read("test/host/data/office.json");
+                        read("../shared/design/weather-icons.json").c_str()));
+    std::string cfg = read("../shared/test/office.json");
     const std::string owm = "\"codes\": \"openweathermap\"";
     cfg.replace(cfg.find(owm), owm.size(), "\"codes\": \"wmo\"");
     w.set_config(cfg);
@@ -4073,8 +4079,8 @@ int main(int argc, char **argv) {
     Engine h(r, cb4);
     h.release_wait(0);
     CHECK(h.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
-                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
-    cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+                        read("../shared/design/weather-icons.json").c_str()));
+    cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
     cJSON *home = cJSON_GetObjectItem(doc, "home");
     cJSON_ReplaceItemInObject(home, "relays", cJSON_Parse(R"([{"label": "Lights", "open": "lights",
                                                                "relay": {"item": "Hall_Light"}}])"));
@@ -4120,7 +4126,7 @@ int main(int argc, char **argv) {
     Engine c(r, cb);
     c.release_wait(0);
     CHECK(c.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
-                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
+                        read("../shared/design/weather-icons.json").c_str()));
     set_state("Clk_Outdoor", "8.4 °C", "Number:Temperature");
     set_state("Clk_Weather", "03d", "String");
     c.set_config(R"({"version": 1, "display": {"time_format": "%I:%M %p"},
@@ -4155,12 +4161,13 @@ int main(int argc, char **argv) {
     CHECK(r.has("outdoor.txt=\"8°\"") || r.has("outdoor.txt=\"8,4°\"") || r.has_prefix("outdoor.txt=\"8"));
     CHECK(r.has(std::string("weather_icon.txt=\"") + icon_glyph("weather-cloudy") + "\""));
     CHECK(!r.has_prefix("row1") && !r.has_prefix("info1") && !r.has_prefix("short"));   // not on this page
-    // three shortcuts at every second of the 13 places, centred: 5, 7, 9; the others hidden with their touch areas
-    CHECK(r.has(std::string("slot5_icon.txt=\"") + icon_glyph("lightbulb") + "\""));
-    CHECK(r.has(std::string("slot7_icon.txt=\"") + icon_glyph("bus") + "\""));
-    CHECK(r.has(std::string("slot9_icon.txt=\"") + icon_glyph("music") + "\""));
-    CHECK(r.has("vis slot6_hs,0") && r.has("vis slot4_icon,0") && r.has("vis slot7_hs,1"));
-    c.on_message(event("home_clock", "slot7", "release"));
+    // each shortcut at a place of its own, every second of the 13: the first, third and fourth at 1, 5 and 7; the
+    // second's place empty, as the ones between, hidden with their touch areas
+    CHECK(r.has(std::string("slot1_icon.txt=\"") + icon_glyph("lightbulb") + "\""));
+    CHECK(r.has(std::string("slot5_icon.txt=\"") + icon_glyph("bus") + "\""));
+    CHECK(r.has(std::string("slot7_icon.txt=\"") + icon_glyph("music") + "\""));
+    CHECK(r.has("vis slot3_hs,0") && r.has("vis slot4_icon,0") && r.has("vis slot9_hs,0") && r.has("vis slot5_hs,1"));
+    c.on_message(event("home_clock", "slot5", "release"));
     c.idle(t += 10);
     CHECK(c.current() == "b");
     c.on_message(loaded("entities"));
@@ -4233,7 +4240,7 @@ int main(int argc, char **argv) {
     Engine o(r, cbo);
     o.release_wait(0);
     CHECK(o.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
-                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
+                        read("../shared/design/weather-icons.json").c_str()));
     set_state("Oh_Front", "OPEN", "OpenClosed");
     set_state("Oh_Garage", "CLOSED", "OpenClosed");
     set_state("Oh_Meta", "CLOSED", "OpenClosed");
@@ -4277,7 +4284,7 @@ int main(int argc, char **argv) {
     Engine v(r, cb);
     v.release_wait(0);
     CHECK(v.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
-                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
+                        read("../shared/design/weather-icons.json").c_str()));
     set_state("Vis_Burner", "OFF", "OnOff");
     set_state("Vis_Mode", "ON", "OnOff");
     v.set_config(R"({"version": 1, "swipe": ["home", "tiles"],
@@ -4322,7 +4329,7 @@ int main(int argc, char **argv) {
     Engine c(r, cb7);
     c.release_wait(0);
     CHECK(c.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
-                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
+                        read("../shared/design/weather-icons.json").c_str()));
     set_state("Garage_Door", "OFF", "OnOff");
     set_state("Hall_Lamp", "OFF", "OnOff");
     c.set_config(R"({"version": 1, "swipe": ["tiles"], "pages": [
@@ -4423,7 +4430,7 @@ int main(int argc, char **argv) {
     Engine m(r, cb6);
     m.release_wait(0);
     CHECK(m.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
-                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
+                        read("../shared/design/weather-icons.json").c_str()));
     set_state("Stop_Player", "PLAY", "Player");
     set_state("Stop_Page", "NULL", "UnDef");
     m.set_config(R"({"version": 1, "display": {"open_page": {"item": "Stop_Page"}}, "pages": [{"id": "player", "type": "media", "title": "Kitchen",
@@ -4471,7 +4478,7 @@ int main(int argc, char **argv) {
     h.release_wait(0);
     set_state("Step_Page", "NULL", "UnDef");
     CHECK(h.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
-                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
+                        read("../shared/design/weather-icons.json").c_str()));
     h.set_config(R"({"version": 1, "swipe": ["home", "a", "b"],
       "display": {"screen": {"idle_brightness": 0, "idle_after": 30}, "open_page": {"item": "Step_Page"}},
       "home": {"relays": [{"label": "Back", "open": "previous"}, {"label": "Next", "open": "next"}]},
@@ -4535,7 +4542,7 @@ int main(int argc, char **argv) {
       Engine w(r, cb);
       w.release_wait(0);
       CHECK(w.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
-                          read("boards/nspanel/nextion/weather-icons.json").c_str()));
+                          read("../shared/design/weather-icons.json").c_str()));
       g_states.erase("Wx");
       w.set_config(R"({"version": 1, "home": {"weather_feed": {"item": "Wx", "codes": "bom"}}})");
       int64_t t = 1000;
@@ -4569,7 +4576,7 @@ int main(int argc, char **argv) {
     Engine w(r, cb);
     w.release_wait(0);
     CHECK(w.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
-                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
+                        read("../shared/design/weather-icons.json").c_str()));
     w.set_config(R"({"version": 1, "home": {"relays": [
       {"label": "Light", "item": "Lamp", "relay": false, "text": {"item": "Lamp_Name"}}, {"label": "Fan"}]}})");
     set_state("Lamp_Name", "NULL", "UnDef");
@@ -4593,7 +4600,7 @@ int main(int argc, char **argv) {
     Engine w(r, cb);
     w.release_wait(0);
     CHECK(w.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
-                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
+                        read("../shared/design/weather-icons.json").c_str()));
     set_state("Start_Page", "NULL", "UnDef");
     w.set_config(R"({"version": 1, "swipe": ["home", "a"], "display": {"start_page": {"item": "Start_Page"}},
       "pages": [{"id": "a", "type": "entities", "title": "A", "entities": []},
@@ -4627,7 +4634,7 @@ int main(int argc, char **argv) {
     Engine w(r, cb);
     w.release_wait(0);
     CHECK(w.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
-                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
+                        read("../shared/design/weather-icons.json").c_str()));
     w.set_config(R"({"version": 1, "home": {"relays": [
       {"label": "Light", "events": "Btn1_Event", "double": {"open": "p2"}, "hold": {"item": "All_Off"},
        "triple": {"relay": true}},
@@ -4712,7 +4719,7 @@ int main(int argc, char **argv) {
     Engine w(r, cb);
     w.release_wait(0);
     CHECK(w.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
-                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
+                        read("../shared/design/weather-icons.json").c_str()));
     w.set_config(R"({"version": 1, "home": {"weather_feed": {"item": "Wx", "codes": "bom"}, "weather_page": "wx"},
       "pages": [{"id": "wx", "type": "weather", "title": "Weather", "feed": {"item": "Wx", "codes": "bom"}}]})");
     // Mon 5 Oct 2026: the 4th gone, the 5th today, the 6th tomorrow
@@ -4823,9 +4830,9 @@ int main(int argc, char **argv) {
     Engine h(r, cb);
     h.release_wait(0);
     CHECK(h.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
-                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
+                        read("../shared/design/weather-icons.json").c_str()));
     const auto with_clock = [&](const char *to) {
-      cJSON *doc = cJSON_Parse(read("test/host/data/office.json").c_str());
+      cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
       cJSON *home = cJSON_GetObjectItem(doc, "home");
       cJSON_DeleteItemFromObject(home, "clock_page");
       if (to)
@@ -4864,8 +4871,8 @@ int main(int argc, char **argv) {
     Engine x(rx, cb);
     x.release_wait(0);
     CHECK(x.load_design(read("boards/nspanel/nextion/display-manifest-eu.json").c_str(),
-                        read("boards/nspanel/nextion/weather-icons.json").c_str()));
-    std::string cfg = read("test/host/data/office.json");
+                        read("../shared/design/weather-icons.json").c_str()));
+    std::string cfg = read("../shared/test/office.json");
     cfg.replace(cfg.find("\"display\": {"), 12, "\"display\": {\"background\": \"white\", ");
     x.set_config(cfg);
     x.tick(1791196439);

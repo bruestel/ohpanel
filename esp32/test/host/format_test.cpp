@@ -44,7 +44,7 @@ int main(int argc, char **argv) {
   cJSON *d = cJSON_Parse(R"({"language":"de","date_format":"%a, %e. %b %y","texts":{"on":"Ein"}})");
   DisplaySettings ds = display_settings(d);
   cJSON_Delete(d);
-  CHECK(ds.texts.on == "Ein" && ds.texts.off == "Aus");
+  CHECK(ds.texts.on == "An" && ds.texts.off == "Aus"   /* "texts": gone, ignored */);
   struct tm t = {};
   t.tm_year = 126; t.tm_mon = 9; t.tm_mday = 5; t.tm_wday = 1; t.tm_hour = 13; t.tm_min = 35;
   CHECK(format_time(ds.date_format, t, ds.texts) == "Mo, 5. Okt. 26");

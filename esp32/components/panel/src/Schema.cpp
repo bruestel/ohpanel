@@ -32,7 +32,7 @@ bool clock_time(const char *t) {
 }
 
 /* What the display offers per page type; more would have nowhere to go. */
-constexpr int kMaxButtons = 8;
+constexpr int kMaxButtons = 12;   // the ESP32 shows the first 8, the NSPanel Pro up to 12 (three rows)
 constexpr int kMaxStatusIcons = 10;
 constexpr int kMaxValueRows = 2;
 constexpr int kMaxShortcuts = 12;   // three rows of four
@@ -48,7 +48,8 @@ const char *const kColors[] = {"white", "black", "red",  "green",      "blue",
 // the theme's colours, wherever a colour goes -- not in the theme itself
 const char *const kThemeColors[] = {"theme-accent", "theme-text", "theme-dim"};
 const char *const kPageTypes[] = {"buttons", "entities", "cover", "light", "media", "weather", "qr", "system",
-                                  "media_favorites", "thermostat", "keypad", "image"};
+                                  "media_favorites", "thermostat", "keypad", "image",
+                                  "video"};   // the NSPanel Pro's own: taken, left out here
 /* The settings page is built in: always there, never configured; a page
    refers to it by this id like to any other. */
 const char *const kSettingsId = "settings";
@@ -60,7 +61,7 @@ const char *const kInfoId = "info";
    (a swipe there is none), the keypad's keys and buttons ignore a finger that moved (the display design). */
 bool swipe_type(const std::string &t) {
   return t == "buttons" || t == "entities" || t == "weather" || t == "qr" || t == "system" || t == "thermostat" ||
-         t == "keypad" || t == "image";
+         t == "keypad" || t == "image" || t == "video";
 }
 
 class Validator {
@@ -133,7 +134,7 @@ class Validator {
           const std::string type = id == kInfoId ? "system" : id == kSettingsId ? "settings"
                                    : types_.count(id) ? types_[id] : "";
           if (!type.empty() && !swipe_type(type))
-            fail(at("swipe", index), "only button, entities, weather, QR and info pages can be in the swipe row; a page "
+            fail(at("swipe", index), "only buttons, entities, weather, qr, image, video, thermostat, keypad and info pages can be in the swipe row; a page "
                                      "of type \"" + type + "\" opens from a tile or a shortcut");
         }
       }
@@ -266,7 +267,17 @@ class Validator {
   void screen_settings(const cJSON *s, const std::string &path) {
     if (!object(s, path))
       return;
-    allowed(s, path, {"brightness", "idle_brightness", "idle_after", "night", "wake"});
+    // the NSPanel Pro's own (docs/panel-config.schema.json, "x-nspanel-pro"): taken, so a configuration of one panel
+    // goes to the other, and ignored here -- who drives the screen, the brightness by the light sensor, the proximity
+    allowed(s, path, {"brightness", "idle_brightness", "idle_after", "night", "control", "auto_brightness",
+                      "brightness_dark", "brightness_bright", "wake_on_approach", "wake"});
+    one_of(s, "control", path, {"ohpanel", "ewelink"});
+    boolean(s, "auto_brightness", path);
+    boolean(s, "wake_on_approach", path);
+    for (const char *k : {"brightness_dark", "brightness_bright"})
+      if (const cJSON *v = cJSON_GetObjectItem(s, k);
+          v && (!cJSON_IsNumber(v) || v->valuedouble != v->valueint || v->valueint < 1 || v->valueint > 100))
+        fail(member(path, k), "must be 1 to 100 (%)");
     screen_number(s, "brightness", path, 1, 100, "1 to 100 (%)");
     screen_number(s, "idle_brightness", path, 0, 100, "0 (off) to 100 (%)");
     screen_number(s, "idle_after", path, 0, 3600, "0 (never) to 3600 (seconds)");
@@ -460,23 +471,19 @@ class Validator {
     format(v, p);
   }
 
-  /* An array of exactly `count` strings. */
-  void strings(const cJSON *obj, const char *name, const std::string &path, int count) {
-    const cJSON *v = cJSON_GetObjectItem(obj, name);
-    if (!v)
-      return;
-    bool ok = cJSON_IsArray(v) && cJSON_GetArraySize(v) == count;
-    for (const cJSON *e = ok ? v->child : nullptr; e; e = e->next)
-      ok = ok && cJSON_IsString(e) && std::strlen(e->valuestring) <= 32;
-    if (!ok)
-      fail(member(path, name), "must be an array of " + std::to_string(count) + " strings");
-  }
-
   void display(const cJSON *d, const std::string &path) {
     if (!object(d, path))
       return;
     allowed(d, path, {"language", "date_format", "time_format", "background", "theme", "texts", "home_after", "screen",
-                      "sound", "notifications", "open_page", "current_page", "start_page", "page_fade", "cover_reveal"});
+                      "sound", "notifications", "open_page", "current_page", "start_page", "page_fade", "cover_reveal",
+                      "weather_animation", "background_picture", "background_dim"});   // the last three: the NSPanel Pro's own, ignored here
+    // "texts", words of one's own up to 0.28: taken from an older configuration, does nothing
+    if (const cJSON *v = cJSON_GetObjectItem(d, "weather_animation");
+        v && (!cJSON_IsNumber(v) || v->valuedouble != v->valueint || v->valueint < 0 || v->valueint > 100))
+      fail(member(path, "weather_animation"), "must be 0 (still) to 100 (%)");
+    if (const cJSON *v = cJSON_GetObjectItem(d, "background_dim");
+        v && (!cJSON_IsNumber(v) || v->valuedouble != v->valueint || v->valueint < 0 || v->valueint > 90))
+      fail(member(path, "background_dim"), "must be 0 to 90 (%)");
     // how the media page's cover appears (Cover.h)
     one_of(d, "cover_reveal", path, {"dissolve", "center", "sharpen", "wipe"});
     // a swipe to another page fades out and in, that many ms each way (0: not)
@@ -536,31 +543,14 @@ class Validator {
     }
     /* Which ids exist is decided by the display design (boards/nspanel/nextion/display-manifest.json); the display
        keeps its default background for one it does not know. */
-    if (const cJSON *bg = cJSON_GetObjectItem(d, "background"))
-      if (!cJSON_IsString(bg) || !valid_slug(bg->valuestring))
-        fail(member(path, "background"), "must be a background id such as \"aurora\"");
+    for (const char *k : {"background", "background_picture"})
+      if (const cJSON *bg = cJSON_GetObjectItem(d, k); bg && (!cJSON_IsString(bg) || !valid_slug(bg->valuestring)))
+        fail(member(path, k), "must be a background id such as \"aurora\"");
     // texts: begin
     one_of(d, "language", path, {"en", "de", "fr", "es", "it", "nl", "pt", "da", "sv", "nb", "fi", "bg", "cs", "el", "et", "ga", "hr", "hu", "lt", "lv", "mt", "pl", "ro", "sk", "sl"});
     // texts: end
     string(d, "date_format", path, false, 48);
     string(d, "time_format", path, false, 16);
-    const cJSON *texts = cJSON_GetObjectItem(d, "texts");
-    if (!texts)
-      return;
-    const std::string p = member(path, "texts");
-    if (!object(texts, p))
-      return;
-    allowed(texts, p, {"on", "off", "undefined", "weekdays", "weekdays_short", "months", "months_short",
-                       "settings_title", "settings", "never", "restart", "restart_confirm"});
-    for (const char *n : {"on", "off", "undefined", "never"})
-      string(texts, n, p, false, 16);
-    for (const char *n : {"settings_title", "restart", "restart_confirm"})
-      string(texts, n, p, false, 32);
-    strings(texts, "settings", p, 3);
-    strings(texts, "weekdays", p, 7);
-    strings(texts, "weekdays_short", p, 7);
-    strings(texts, "months", p, 12);
-    strings(texts, "months_short", p, 12);
   }
 
   void optional_item(const cJSON *obj, const std::string &path) {
@@ -577,6 +567,28 @@ class Validator {
 
   /* `animated`: a list of 2 to 8 icons shown in turn is allowed too, with an
      "interval" (ms). */
+  /* "app": an Android package to start (the NSPanel Pro's; the ESP32 leaves it alone), e.g. "com.spotify.music";
+     "relay": 1 or 2, the relay switched (the ESP32's, the NSPanel Pro Gen2's). Where one is given an "icon" may be left out (the app's
+     own). */
+  void app_or_relay(const cJSON *obj, const std::string &path) {
+    if (const cJSON *v = cJSON_GetObjectItem(obj, "app")) {
+      bool ok = cJSON_IsString(v) && std::strlen(v->valuestring) <= 128 && std::isalpha(static_cast<unsigned char>(v->valuestring[0]));
+      int dots = 0;
+      for (const char *c = ok ? v->valuestring : ""; *c && ok; c++) {
+        if (*c == '.') {
+          ok = c[1] && c[1] != '.';
+          dots++;
+        } else {
+          ok = std::isalnum(static_cast<unsigned char>(*c)) || *c == '_';
+        }
+      }
+      if (!ok || !dots)
+        fail(member(path, "app"), "must be an Android package such as \"com.spotify.music\"");
+    }
+    if (const cJSON *v = cJSON_GetObjectItem(obj, "relay"); v && !(cJSON_IsNumber(v) && (v->valueint == 1 || v->valueint == 2) && v->valuedouble == v->valueint))
+      fail(member(path, "relay"), "must be 1 or 2 (the relay)");
+  }
+
   void icon(const cJSON *obj, const std::string &path, bool required = false, bool animated = false) {
     const cJSON *v = cJSON_GetObjectItem(obj, "icon");
     if (!v) {
@@ -865,14 +877,18 @@ class Validator {
   void indicator(const cJSON *e, const std::string &p, bool may_open) {
     if (may_open)
       allowed(e, p, {"item", "icon", "interval", "color", "show", "on", "open", "open_when_off", "blink",
-                     "value_style", "visible"});
+                     "value_style", "visible", "app", "relay"});
     else
       allowed(e, p, {"item", "icon", "interval", "color", "show", "on", "blink", "value_style", "visible"});
     visibility(e, p);
     rules(e, p);
     optional_item(e, p);
     on_states(e, p);
-    icon(e, p, true, true);
+    // a shortcut taps to a page, an app or a relay: one of them
+    app_or_relay(e, p);
+    if (!!cJSON_GetObjectItem(e, "open") + !!cJSON_GetObjectItem(e, "app") + !!cJSON_GetObjectItem(e, "relay") > 1)
+      fail(p, "takes one of \"open\", \"app\" or \"relay\"");
+    icon(e, p, !cJSON_GetObjectItem(e, "app"), true);
     // "blink": the icon on and off, ms each -- one icon (several are shown in turn already)
     if (const cJSON *b = cJSON_GetObjectItem(e, "blink")) {
       if (!cJSON_IsNumber(b) || b->valuedouble != b->valueint || b->valueint < 200 || b->valueint > 2000)
@@ -892,13 +908,23 @@ class Validator {
     allowed(h, path,
             {"relays", "values", "indoor_temperature", "outdoor_temperature", "outdoor_high", "outdoor_low",
              "weather_icon", "weather_page", "clock_page", "weather_feed",
-             "status_icons", "shortcuts", "info", "style"});
+             "status_icons", "shortcuts", "info", "style", "relay_style", "relay_height", "relays_on"});
     // its look: the clock top right (default), or large across the width with the shortcuts in a row
     one_of(h, "style", path, {"normal", "clock"});
+    // the NSPanel Pro's own (docs/panel-config.schema.json, "x-nspanel-pro"): how it shows the relays, which it has no
+    // buttons for -- taken, and ignored here
+    one_of(h, "relay_style", path,
+           {"label", "pills", "tiles", "switches", "framed", "stacked", "gradient", "gradient_info", "glass", "fill", "outline", "round",
+            "neon", "app_icon", "dock", "ring", "none"});
+    one_of(h, "relay_height", path, {"high", "low"});   // their buttons high (default) or low
+    one_of(h, "relays_on", path, {"home", "all"});   // where it shows them: home only (default) or every page
     slots(h, "relays", path, kMaxRelays, [&](const cJSON *e, const std::string &p) {
-      allowed(e, p, {"label", "text", "item", "relay", "hidden", "open", "events", "double", "triple", "hold"});
+      allowed(e, p, {"label", "text", "item", "relay", "hidden", "open", "events", "double", "triple", "hold",
+                     "icon", "info"});   // icon, info: the NSPanel Pro's own
       string(e, "label", p, false, 24);
       item_ref(e, "text", p);   // the label from an item's state, the fixed one while it has none
+      item_ref(e, "info", p);   // a value beside on or off (relay_style gradient_info)
+      icon(e, p);
       optional_item(e, p);
       boolean(e, "hidden", p);
       // a button that opens a page (or the next or previous one in the swipe row): nothing else -- its relay is left
@@ -924,11 +950,15 @@ class Validator {
         const std::string gp = member(p, g);
         if (!act || !object(act, gp))
           continue;
-        allowed(act, gp, {"relay", "item", "open"});
+        allowed(act, gp, {"relay", "item", "open", "app"});
         const int n = !!cJSON_GetObjectItem(act, "relay") + !!cJSON_GetObjectItem(act, "item") +
-                      !!cJSON_GetObjectItem(act, "open");
+                      !!cJSON_GetObjectItem(act, "open") + !!cJSON_GetObjectItem(act, "app");
         if (n != 1) {
-          fail(gp, "takes one of \"relay\": true, \"item\" or \"open\"");
+          fail(gp, "takes one of \"relay\": true, \"item\", \"open\" or \"app\"");
+          continue;
+        }
+        if (cJSON_GetObjectItem(act, "app")) {   // (an app started: the NSPanel Pro's)
+          app_or_relay(act, gp);
           continue;
         }
         if (const cJSON *v = cJSON_GetObjectItem(act, "relay"); v && !cJSON_IsTrue(v))
@@ -978,7 +1008,7 @@ class Validator {
 
   void button(const cJSON *b, const std::string &p) {
     allowed(b, p, {"label", "icon", "color", "item", "action", "command", "open", "value", "always_active", "layout",
-                   "value_style", "confirm", "visible"});
+                   "value_style", "confirm", "visible", "app", "relay"});
     confirm_ref(b, p);   // asked before it switches
     visibility(b, p);
     rules(b, p, true);   // active (or not), a colour, blinking, another icon -- by the item's state
@@ -986,10 +1016,17 @@ class Validator {
       fail(member(p, "value_style"), "needs an \"item\" (it follows the item's state), or one in each rule");
     one_of(b, "layout", p, {"corner", "center"});   // the icon top left with the small line, or in the middle alone
     string(b, "label", p, false, 32);
-    icon(b, p, true);
+    // without an icon only a tile that starts its app (action "app"): it shows the app's own
+    {
+      const cJSON *act = cJSON_GetObjectItem(b, "action");
+      const bool starts_app = cJSON_GetObjectItem(b, "app") && cJSON_IsString(act) && std::strcmp(act->valuestring, "app") == 0;
+      icon(b, p, !starts_app);
+    }
     color(b, p);
     optional_item(b, p);
-    one_of(b, "action", p, {"toggle", "command", "open", "none"});
+    // "app": the NSPanel Pro's (an app started; the ESP32 does nothing); "relay": the relay switched
+    one_of(b, "action", p, {"toggle", "command", "open", "none", "app", "relay"});
+    app_or_relay(b, p);
     string(b, "command", p, false, 64);
     open(b, p);
     one_of(b, "value", p, {"on_off", "percent", "none"});
@@ -1004,6 +1041,10 @@ class Validator {
       fail(member(p, "command"), "is required for action \"command\"");
     if (std::strcmp(a, "open") == 0 && !cJSON_GetObjectItem(b, "open"))
       fail(member(p, "open"), "is required for action \"open\"");
+    if (std::strcmp(a, "app") == 0 && !cJSON_GetObjectItem(b, "app"))
+      fail(member(p, "app"), "is required for action \"app\"");
+    if (std::strcmp(a, "relay") == 0 && !cJSON_GetObjectItem(b, "relay"))
+      fail(member(p, "relay"), "is required for action \"relay\"");
   }
 
   /* An entity page's "feed": the String item whose state is the list (JSON), whether the panel asks for it with
@@ -1075,7 +1116,7 @@ class Validator {
       fail(member(p, "id"), "must be 1-24 characters a-z 0-9 - (not starting or ending with -)");
     one_of(pg, "type", p,
            {kPageTypes[0], kPageTypes[1], kPageTypes[2], kPageTypes[3], kPageTypes[4], kPageTypes[5], kPageTypes[6],
-            kPageTypes[7], kPageTypes[8], kPageTypes[9], kPageTypes[10], kPageTypes[11]},
+            kPageTypes[7], kPageTypes[8], kPageTypes[9], kPageTypes[10], kPageTypes[11], kPageTypes[12]},
            true);
     const cJSON *type = cJSON_GetObjectItem(pg, "type");
     const std::string t = cJSON_IsString(type) ? type->valuestring : "";
@@ -1462,9 +1503,20 @@ class Validator {
       one_of(pg, "ecc", p, {"low", "medium", "quartile", "high"});
     } else if (t == "system") {
       allowed(pg, p, {"id", "type", "title"});
-    } else if (t == "image") {
+    } else if (t == "image" || t == "video") {
+      const bool video = t == "video";
       // the picture: an item's (an Image item, or an address in a String) or a fixed address (Engine::draw_image)
-      allowed(pg, p, {"id", "type", "title", "icon", "item", "url", "refresh", "pixel"});
+      if (video) {
+        allowed(pg, p, {"id", "type", "title", "icon", "item", "url", "user", "password", "fit", "sound",
+                        "repeat", "keep_on", "tls_verify", "volume"});
+        string(pg, "user", p, false, 64);
+        string(pg, "password", p, false, 128);
+        one_of(pg, "fit", p, {"whole", "fill"});
+        for (const char *k : {"sound", "repeat", "keep_on", "tls_verify"})
+          boolean(pg, k, p);
+      } else {
+        allowed(pg, p, {"id", "type", "title", "icon", "item", "url", "refresh", "pixel"});
+      }
       icon(pg, p);
       const cJSON *item = cJSON_GetObjectItem(pg, "item"), *url = cJSON_GetObjectItem(pg, "url");
       if (!item && !url)
@@ -1477,10 +1529,10 @@ class Validator {
         string(pg, "url", p, true, 400);
         const std::string u = cJSON_IsString(url) ? url->valuestring : "";
         if (cJSON_IsString(url) && u.rfind("http://", 0) != 0 && u.rfind("https://", 0) != 0 &&
-            !(u.size() > 1 && u[0] == '/' && u[1] != '/'))
+            !(video && (u.rfind("rtsp://", 0) == 0 || u.rfind("rtsps://", 0) == 0)) && !(u.size() > 1 && u[0] == '/' && u[1] != '/'))
           fail(member(p, "url"), "must be an http(s) address or a path on the openHAB server (/...)");
       }
-      for (const auto &[name, low, high] : {std::tuple{"refresh", 0, 86400}, std::tuple{"pixel", 2, 6}})
+      for (const auto &[name, low, high] : {std::tuple{"refresh", 0, 86400}, std::tuple{"pixel", 2, 6}, std::tuple{"volume", 1, 100}})
         if (const cJSON *v = cJSON_GetObjectItem(pg, name);
             v && (!cJSON_IsNumber(v) || v->valuedouble != v->valueint || v->valueint < low || v->valueint > high))
           fail(member(p, name), "must be a whole number from " + std::to_string(low) + " to " + std::to_string(high));

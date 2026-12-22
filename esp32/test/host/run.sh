@@ -24,7 +24,7 @@ g++ $FLAGS -Icomponents/nextion/include \
 g++ $FLAGS -Icomponents/app_display/include -Icomponents/app_openhab/include -Icomponents/app_config/include -Iboards/nspanel/board \
     test/host/format_test.cpp components/app_display/src/Format.cpp components/app_display/src/Icons.cpp \
     test/host/build/cJSON.o -o test/host/build/format_test
-python3 tools/gen_display_assets.py --raw test/host/build/icons.bin
+python3 ../shared/design/icon_set.py --raw test/host/build/icons.bin
 g++ $FLAGS -Icomponents/app_display/include -Icomponents/app_openhab/include -Icomponents/app_config/include \
     -Icomponents/nextion/include -Icomponents/qrcodegen/include -Icomponents/sound/include \
     test/host/engine_test.cpp components/app_display/src/Engine.cpp components/app_display/src/Engine[A-Z]*.cpp \

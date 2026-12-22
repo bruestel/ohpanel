@@ -1,5 +1,5 @@
 {
-  "_comment": "The panel's words in every display language (display.language): the firmware's tables (Format.cpp) and the web interface's preview (www/index.html) are written from this file by tools/gen_texts.py -- edit here, then run it. Only letters the display's text font has (Latin, Greek, Cyrillic: tools/gen_texts.py checks). boot_device, boot_wifi, boot_address: 8 characters (16 bytes) at most. decimal, group: the separators of a number (1.234,5); date: the date format when display.date_format is not set, short enough for the home screen's field.",
+  "_comment": "The panel's words in every display language (display.language): the firmware's tables (Format.cpp) and the web interface's preview (esp32/www/index.html) are written from this file by esp32/tools/gen_texts.py -- edit here, then run it. Only letters the display's text font has (Latin, Greek, Cyrillic: esp32/tools/gen_texts.py checks). boot_device, boot_wifi, boot_address: 8 characters (16 bytes) at most. decimal, group: the separators of a number (1.234,5); date: the date format when display.date_format is not set, short enough for the home screen's field.",
   "languages": [
     {
       "code": "en", "name": "English", "decimal": ".", "group": ",", "date": "%a, %e %b",
@@ -306,7 +306,7 @@
                       ["åpen", "lukket", "åpner", "lukker"], ["åpen", "lukket", "åpner", "lukker"]],
       "cover_all": "Alle", "cover_both": "Begge", "thermostat_target": "Mål", "heating": "varmer", "cooling": "kjøler",
       "keypad_sent": "Sendt", "keypad_refused": "Ikke godtatt", "keypad_enter": "Tast inn koden",
-      "feed_loading": "Laster...", "feed_no_answer": "Ikke svar fra openHAB", "feed_too_long": "Listen er for lang",
+      "feed_loading": "Laster...", "feed_no_answer": "Ingen svar fra openHAB", "feed_too_long": "Listen er for lang",
       "feed_invalid": "Ugyldig liste (JSON)",
       "confirm_on": "Slå på?", "confirm_off": "Slå av?", "confirm_do": "Utfør?", "confirm_yes": "Ja", "confirm_no": "Avbryt",
       "qr_wifi": "WiFi", "qr_password": "Passord"
@@ -493,7 +493,7 @@
       "system": ["Firmware", "Zaslon", "Rad", "Memorija", "PSRAM", "WiFi", "IP adresa", "openHAB"],
       "design_outdated": "dizajn zastario", "free": "slobodno", "settings_title": "Postavke",
       "settings": ["Svjetlina u uporabi", "Prigušena svjetlina", "Priguši nakon"],
-      "never": "nikad", "restart": "Ponovno pokreni", "restart_confirm": "Dodirnite ponovno za pokretanje",
+      "never": "nikad", "restart": "Ponovno pokreni", "restart_confirm": "Dodirnite za ponovno pokretanje",
       "boot_starting": "Pokreće se", "boot_setup": "Postavljanje", "boot_device": "Uređaj", "boot_wifi": "WiFi",
       "boot_address": "Adresa", "boot_connected": "povezano", "boot_connecting": "povezivanje...",
       "volume_title": "Glasnoća", "mute": "Utišaj",
@@ -633,7 +633,7 @@
       "system": ["Firmware", "Wyświetlacz", "Czas pracy", "Pamięć", "PSRAM", "WiFi", "Adres IP", "openHAB"],
       "design_outdated": "nieaktualny projekt", "free": "wolne", "settings_title": "Ustawienia",
       "settings": ["Jasność w użyciu", "Jasność przyciemniona", "Przyciemnij po"],
-      "never": "nigdy", "restart": "Uruchom ponownie", "restart_confirm": "Dotknij ponownie, aby uruchomić",
+      "never": "nigdy", "restart": "Uruchom ponownie", "restart_confirm": "Dotknij, aby uruchomić ponownie",
       "boot_starting": "Uruchamianie", "boot_setup": "Konfiguracja", "boot_device": "Urządz.",
       "boot_wifi": "WiFi", "boot_address": "Adres", "boot_connected": "połączono",
       "boot_connecting": "łączenie...", "volume_title": "Głośność", "mute": "Wycisz",

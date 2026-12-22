@@ -5,6 +5,8 @@
 
 #include "panel/Schema.h"
 
+#include <cJSON.h>
+
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -48,10 +50,51 @@ void expect_issue(const std::string &name, const std::string &json, const std::s
 
 std::string doc(const std::string &body) { return "{\"version\":1," + body + "}"; }
 
+/* The cases the ESP32 and the NSPanel Pro share (shared/test/cases.json; the NSPanel Pro runs them against
+   docs/panel-config.schema.json): each valid one taken, each other refused with an issue at its path or below it. */
+void shared_cases() {
+  cJSON *cases = cJSON_Parse(read("../shared/test/cases.json").c_str());
+  if (!cJSON_IsArray(cases)) {
+    std::fprintf(stderr, "FAIL shared/test/cases.json does not parse\n");
+    g_failures++;
+    return;
+  }
+  const auto under = [](const std::string &path, const std::string &at) {
+    return path == at || path.rfind(at + ".", 0) == 0 || path.rfind(at + "[", 0) == 0;
+  };
+  for (const cJSON *c = cases->child; c; c = c->next) {
+    const std::string name = cJSON_GetStringValue(cJSON_GetObjectItem(c, "name"));
+    std::string json;
+    if (const char *file = cJSON_GetStringValue(cJSON_GetObjectItem(c, "file"))) {
+      json = read(("../" + std::string(file)).c_str());   // its paths from the repository's root
+    } else {
+      char *text = cJSON_PrintUnformatted(cJSON_GetObjectItem(c, "config"));
+      json = text;
+      cJSON_free(text);
+    }
+    std::vector<panel::Issue> issues;
+    const bool valid = panel::validate(json, issues);
+    const char *at = cJSON_GetStringValue(cJSON_GetObjectItem(c, "issue"));
+    bool found = false;
+    for (const auto &i : issues)
+      found = found || (at && under(i.path, at));
+    const bool ok = cJSON_IsTrue(cJSON_GetObjectItem(c, "valid")) ? valid : !valid && found;
+    if (!ok) {
+      std::fprintf(stderr, "FAIL shared case %s: expected %s%s%s, got:\n", name.c_str(), at ? "an issue at \"" : "valid",
+                   at ? at : "", at ? "\"" : "");
+      for (const auto &i : issues)
+        std::fprintf(stderr, "    %s: %s\n", i.path.c_str(), i.message.c_str());
+      g_failures++;
+    }
+  }
+  cJSON_Delete(cases);
+}
+
 }  // namespace
 
 int main() {
-  const std::string office = read("test/host/data/office.json");
+  shared_cases();
+  const std::string office = read("../shared/test/office.json");
   expect_valid("office example", office);
   expect_valid("minimal", "{\"version\":1}");
   // a hardware button that opens a page: nothing else; its relay left alone or on an item of its own
@@ -178,7 +221,7 @@ int main() {
                "pages[0].buttons[1].open");
   expect_issue("too many buttons",
                doc("\"pages\":[{\"id\":\"b\",\"type\":\"buttons\",\"title\":\"x\",\"buttons\":"
-                   "[null,null,null,null,null,null,null,null,null]}]"),
+                   "[null,null,null,null,null,null,null,null,null,null,null,null,null]}]"),   // 13: 12 at most (NSPanel Pro)
                "pages[0].buttons");
   expect_issue("toggle without item",
                doc("\"pages\":[{\"id\":\"b\",\"type\":\"buttons\",\"title\":\"x\",\"buttons\":["
@@ -317,8 +360,8 @@ int main() {
                doc("\"pages\":[{\"id\":\"q\",\"type\":\"qr\",\"title\":\"x\",\"text\":\"t\",\"style\":\"round\"}]"),
                "pages[0].style");
 
-  expect_valid("display", doc("\"display\":{\"language\":\"de\",\"date_format\":\"%a, %e. %b %y\","
-                                "\"texts\":{\"on\":\"Ein\",\"weekdays_short\":[\"So\",\"Mo\",\"Di\",\"Mi\",\"Do\",\"Fr\",\"Sa\"]}}"));
+  expect_valid("display", doc("\"display\":{\"language\":\"de\",\"date_format\":\"%a, %e. %b %y\"}"));
+  expect_valid("texts of an older configuration", doc("\"display\":{\"texts\":{\"on\":\"Ein\"}}"));
   expect_issue("unknown language", doc("\"display\":{\"language\":\"xx\"}"), "display.language");
   expect_valid("display: French", doc("\"display\":{\"language\":\"fr\"}"));
   expect_valid("display: Polish", doc("\"display\":{\"language\":\"pl\"}"));
@@ -520,7 +563,6 @@ int main() {
   expect_issue("home after: too long", doc("\"display\":{\"home_after\":3601}"), "display.home_after");
   expect_issue("home after: fraction", doc("\"display\":{\"home_after\":1.5}"), "display.home_after");
   expect_issue("home after: text", doc("\"display\":{\"home_after\":\"60\"}"), "display.home_after");
-  expect_issue("weekday count", doc("\"display\":{\"texts\":{\"weekdays\":[\"a\"]}}"), "display.texts.weekdays");
   expect_issue("too many relays", doc("\"home\":{\"relays\":[{},{},{}]}"), "home.relays");
   expect_valid("notifications that wake from a level",
                doc("\"display\":{\"notifications\":{\"item\":\"N\",\"wake_and_keep_on\":\"alert\"}}"));

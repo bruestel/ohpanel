@@ -9,7 +9,7 @@ the display has them (fonts.own), side by side in the row's icon field -- for ev
   - the badge lies within SLACK px of where an icon's ink is centred: the field centres it by its advance, which is
     the band's.
 
-Needs Pillow and the fonts in boards/nspanel/nextion/assets/fonts.
+Needs Pillow and the fonts in shared/design/fonts.
 """
 
 import itertools
