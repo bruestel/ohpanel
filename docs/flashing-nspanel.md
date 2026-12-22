@@ -1,11 +1,14 @@
-# Flashing
+# Flashing the NSPanel
+
+For the NSPanel with an ESP32, EU and US. The step by step guide is [Installation: NSPanel](install-nspanel.md); this page has
+the details. The NSPanel Pro is not flashed, see [Installation: NSPanel Pro](install-nspanel-pro.md).
 
 The first installation goes over the serial port; afterwards everything comes
 over WiFi from the web interface (Settings > Firmware): the firmware (with the
 icon set embedded) and the display firmware.
 
 A serial flash is needed again only when the partition table changes
-(`boards/nspanel/partitions.csv`). That last happened on 17 October 2026, when the panel
+(`esp32/boards/nspanel/partitions.csv`). That last happened on 17 October 2026, when the panel
 configuration moved from a LittleFS partition into an NVS partition of its own and the
 firmware slots grew to 1.94 MB (see below).
 
@@ -14,7 +17,7 @@ firmware slots grew to 1.94 MB (see below).
 | Offset | Part | From |
 |---|---|---|
 | `0x1000` | bootloader | ESP-IDF |
-| `0x8000` | partition table | `boards/nspanel/partitions.csv` |
+| `0x8000` | partition table | `esp32/boards/nspanel/partitions.csv` |
 | `0xe000` | OTA data (boot the first slot) | ESP-IDF |
 | `0x10000` | firmware, the icon set embedded | the build |
 
@@ -32,17 +35,19 @@ switch the power off and on again.
 
 ## With PlatformIO
 
+In `esp32/`:
+
     pio run -e nspanel -t upload        # the NSPanel EU
     pio run -e nspanel-us -t upload     # the NSPanel US
     pio run -e nspanel-us-landscape -t upload   # the NSPanel US on its side, its buttons on the right
 
-writes every part of the table. The US firmware's files are in `.pio/build/nspanel-us/` and are named
+writes every part of the table. The US firmware's files are in `esp32/.pio/build/nspanel-us/` and are named
 `ohpanel-nspanel-us-...`; the rest of this page names the EU's.
 
 ## With esptool alone
 
 Every build also writes the parts merged into one file,
-`.pio/build/nspanel/ohpanel-nspanel-eu-factory-<version>.bin`, to be written at offset 0:
+`esp32/.pio/build/nspanel/ohpanel-nspanel-eu-factory-<version>.bin`, to be written at offset 0:
 
     esptool --chip esp32 --port /dev/ttyUSB0 --baud 460800 \
         --before no_reset --after no_reset \
@@ -63,7 +68,7 @@ save one (the log says "No panel partition"). Once over serial:
 2. Flash the parts one by one, not the merged file, which erases `nvs` too
    (WiFi, passwords, openHAB, the https keys):
 
-        cd .pio/build/nspanel
+        cd esp32/.pio/build/nspanel
         esptool --chip esp32 --port /dev/ttyUSB0 --baud 460800 \
             --before no_reset --after no_reset write_flash \
             0x1000 bootloader.bin 0x8000 partitions.bin 0xe000 ota_data_initial.bin 0x10000 firmware.bin
@@ -101,7 +106,7 @@ stored goes (WiFi, web password, device name and settings, openHAB, the
 panel configuration) and the panel restarts into the hotspot.
 
 The display itself still runs whatever design it had. Write the panel's
-(`ohpanel-nspanel-eu-display-<version>.tft`, built by `boards/nspanel/nextion/build.sh`) from
+(`ohpanel-nspanel-eu-display-<version>.tft`, built by `esp32/boards/nspanel/nextion/build.sh`) from
 Settings > Firmware > Display firmware. The version in the name is the design's: while the display runs
 another one (or a design that is not OHpanel's), every page of the web interface says so and names the file
 it needs; not in the hotspot.
@@ -116,7 +121,7 @@ the internet, the panel does not. Nothing is looked for unless the button is pre
 
 By hand: a firmware update over WiFi (Settings > Firmware,
 `ohpanel-nspanel-eu-firmware-<version>.bin`, next to the factory image in
-`.pio/build/nspanel/`) replaces only the firmware (the icon set is part of it). If the new firmware was built for another display design, the web
+`esp32/.pio/build/nspanel/`) replaces only the firmware (the icon set is part of it). If the new firmware was built for another display design, the web
 interface says so on every page and names the file: write
 `ohpanel-nspanel-eu-display-<version>.tft` of the same release under Settings >
 Firmware > Display firmware.

@@ -1,6 +1,6 @@
 # openHAB items for the example
 
-The items [`demo/config.json`](../demo/config.json) names (the configuration the
+The items [`esp32/demo/config.json`](../esp32/demo/config.json) names (the configuration the
 [demo](https://bruestel.github.io/ohpanel/demo/) shows), as one `.items` file. The panel only needs the items:
 how they get their states (a binding's channel, a rule, a profile) is up to you. The channels below show what usually
 feeds them; `<...>` stands for your own Thing. Items made in the Main UI work the same.
@@ -44,6 +44,9 @@ String Bus1_Departure        "Next bus departure"
 String Bus2_Line             "Second bus line"
 String Bus2_Destination      "Second bus destination"
 String Bus2_Departure        "Second bus departure"
+// the departures page and the weather page: a list as JSON, written by a rule (panel-config.md, "feed")
+String Bus_Departures        "Departures"
+String Weather_Days          "Forecast"
 
 // --- Light (type "light") -------------------------------------------------------------------------------------
 

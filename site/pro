@@ -1,0 +1,61 @@
+#!/system/bin/sh
+# OHpanel onto a Sonoff NSPanel Pro, from the panel itself: no computer, no ADB. Typed into Termux on the panel:
+#
+#     curl https://bruestel.github.io/ohpanel/pro | su
+#
+# It fetches the latest release's APK (the files of tools/pages_updates.py), checks it, installs it and starts it.
+# Run again it installs the latest release over the one there, its data kept. Changes nothing else on the panel.
+# The guide: docs/install-nspanel-pro.md. Runs on the panel's own shell (Android 8.1 and 11) as root.
+
+UPDATES=https://bruestel.github.io/ohpanel/update/stable
+APK=/data/local/tmp/ohpanel-install.apk
+APP=net.bruestel.ohpanel
+
+fail() {
+  rm -f "$APK"
+  echo
+  echo "Not installed: $*"
+  exit 1
+}
+
+# Termux's curl with Termux's certificates, as root
+get() { LD_LIBRARY_PATH=$TERMUX/lib "$TERMUX/bin/curl" --cacert "$TERMUX/etc/tls/cert.pem" -fL "$@"; }
+
+main() {
+  unset LD_PRELOAD   # Termux's, for its own programs only
+  TERMUX=/data/data/com.termux/files/usr
+  [ "$(id -u)" = 0 ] || fail "this needs root: ... | su"
+  pm path com.eWeLinkControlPanel >/dev/null 2>&1 || fail "this is not an NSPanel Pro (no eWeLink app)"
+  [ -x "$TERMUX/bin/curl" ] || fail "run it in Termux"
+
+  info=$(get -sS "$UPDATES/update.json" | tr -d ' \n\r\t')
+  [ -n "$info" ] || fail "GitHub was not reached. Does the panel have internet?"
+  version=$(echo "$info" | sed -n 's/^{"version":"\([^"]*\)".*/\1/p')
+  app=$(echo "$info" | sed -n 's/.*"nspanel-pro":{\([^}]*\)}.*/\1/p')
+  file=$(echo "$app" | sed -n 's/.*"apk":"\([^"]*\)".*/\1/p')
+  sum=$(echo "$app" | sed -n 's/.*"sha256":"\([^"]*\)".*/\1/p')
+  { [ -n "$file" ] && [ -n "$sum" ]; } || fail "the latest release ($version) has no app for the NSPanel Pro"
+
+  echo
+  echo "OHpanel $version: downloading"
+  COLUMNS=40 get -# -o "$APK" "$UPDATES/$file" || fail "the download broke off"
+  [ "$(sha256sum "$APK" | cut -d ' ' -f 1)" = "$sum" ] || fail "the download is damaged, try again"
+
+  echo "Installing, this takes a moment"
+  chmod 644 "$APK"
+  # -i: the eWeLink app's menu "Apps" lists only what Android's package installer (or F-Droid) installed.
+  # From a file pm installs the whole APK, never incrementally (an incremental install ends in a boot loop).
+  out=$(pm install -r -i com.android.packageinstaller "$APK" 2>&1)
+  case "$out" in
+    *Success*) ;;
+    *UPDATE_INCOMPATIBLE*) fail "the OHpanel on this panel is signed with another key (a build of your own?). Make a backup, uninstall it, then run this again." ;;
+    *DOWNGRADE*) fail "the OHpanel on this panel is newer than $version" ;;
+    *) fail "$out" ;;
+  esac
+  rm -f "$APK"
+  pm grant $APP android.permission.ACCESS_FINE_LOCATION 2>/dev/null   # the WiFi's name
+  echo "OHpanel $version is installed and starts now."
+  am start -n $APP/.MainActivity >/dev/null 2>&1
+}
+
+main   # on the last line: a script cut off on its way does nothing

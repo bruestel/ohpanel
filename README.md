@@ -1,23 +1,42 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="logo/ohpanel-logo-nspanel-dark.svg">
-    <img src="logo/ohpanel-logo-nspanel.svg" alt="OHpanel for NSPanel" width="420">
+    <source media="(prefers-color-scheme: dark)" srcset="logo/ohpanel-logo-dark.svg">
+    <img src="logo/ohpanel-logo.svg" alt="OHpanel" width="380">
   </picture>
 </p>
 
 <p align="center">
-  Firmware for the Sonoff NSPanel that talks to <a href="https://www.openhab.org">openHAB</a> directly.<br>
+  Turns the Sonoff NSPanel and NSPanel Pro into a panel for <a href="https://www.openhab.org">openHAB</a>, with nothing in between.<br>
   <b><a href="https://bruestel.github.io/ohpanel/demo/">Try the demo</a></b> ·
-  <a href="docs/install.md">Install</a> ·
-  <a href="https://bruestel.github.io/ohpanel/flash/">Flash from the browser</a> ·
+  <a href="#supported-panels">Supported panels</a> ·
+  <a href="#installation">Install</a> ·
   <a href="docs/panel-config.md">Configure</a>
 </p>
 
 <p align="center"><img src="docs/images/hero.png" alt="The panel's home screen and the web interface" width="900"></p>
 
-OHpanel replaces the NSPanel's firmware: item states arrive over openHAB's event stream, commands go to its
-REST API. No MQTT broker, no rules to keep the panel in sync, no Home Assistant. The panel is set up in its own
-web interface, which shows a live preview of the display: what you change there is what the panel shows.
+Item states arrive over openHAB's event stream, commands go to its REST API. No MQTT broker, no rules to keep the
+panel in sync, no Home Assistant. The panel is set up in its own web interface, which shows a live preview of the
+display: what you change there is what the panel shows.
+
+OHpanel comes in two forms, with the same pages and the same configuration: a **firmware** for the
+NSPanel (ESP32), in place of Sonoff's, and an **Android app** for the NSPanel Pro, beside the eWeLink app.
+
+## Supported panels
+
+| Panel | Screen | OHpanel is | Status | Installation |
+|---|---|---|---|---|
+| **NSPanel EU** (square) | 480 x 320 | the firmware | ✅ Stable | [Guide](docs/install-nspanel.md#nspanel-eu) |
+| **NSPanel US** (tall, upright) | 320 x 480 | the firmware | ✅ Stable | [Guide](docs/install-nspanel.md#nspanel-us) |
+| **NSPanel US** on its side, buttons on the right | 480 x 320 | the firmware | ✅ Stable | [Guide](docs/install-nspanel.md#nspanel-us-landscape) |
+| **NSPanel Pro Gen2** (86 type, two relays) | 480 x 480 | an Android app | 🧪 Experimental, tested | [Guide](docs/install-nspanel-pro.md#nspanel-pro-gen2) |
+| **NSPanel Pro 120** (first generation), lying or upright | 1334 x 750 | an Android app | 🧪 Experimental, tested | [Guide](docs/install-nspanel-pro.md#nspanel-pro-120) |
+| **NSPanel Pro 86** (first generation) | 480 x 480 | an Android app | ❔ Should run, not tested | [Guide](docs/install-nspanel-pro.md#nspanel-pro-86-first-generation) |
+
+- **Stable:** in every [release](https://github.com/bruestel/ohpanel/releases/latest), with updates from the web interface.
+- **Experimental:** runs on the author's panels and changes often. The releases after 0.28.1 have its APK; until then you
+  [build it yourself](docs/install-nspanel-pro.md#get-the-apk).
+- **Not tested:** nobody has tried it yet. [Tell us](https://github.com/bruestel/ohpanel/issues) if you do.
 
 ## What it does
 
@@ -26,22 +45,35 @@ web interface, which shows a live preview of the display: what you change there 
   presets), thermostats, a keypad (an alarm system's modes, a door code), a media player with its cover and a
   station list, the weather forecast, QR codes, a picture (a camera's snapshot)
 - **A home screen** with the weather, temperatures, status icons and shortcuts (animated, e.g. a turning
-  washing machine), two info lines (the next bus, say) and the two hardware buttons with their relays,
-  which openHAB can switch too
+  washing machine), two info lines (the next bus, say) and the panel's two relays, which openHAB can switch too: on
+  the NSPanel with its two hardware buttons, on the NSPanel Pro Gen2 with buttons on the screen
 - **openHAB in charge**: notifications as cards over the page (a warning, an alert), and a page opened by an
   item, e.g. the alarm's keypad when the door opens
-- **Sound** from the panel's buzzer: a tone for touches and one per notification level, their volumes and a tone
-  or a melody (RTTTL) to play set by items (the doorbell on the panel)
-- **Setup without a cable** after the first flash: the panel opens a hotspot, finds openHAB in the network
-  and is updated over WiFi, both the firmware and the display's design
+- **Sound** from the panel's buzzer (on the NSPanel Pro its speaker): a tone for touches and one per notification level, their
+  volumes and a tone or a melody (RTTTL) to play set by items (the doorbell on the panel)
+- **Setup and updates over WiFi:** the panel finds openHAB in the network and is updated from its web interface; only
+  the NSPanel's first installation needs a cable
 - **Themes**: five backgrounds (Aurora, Black, Dunes, Forest and White, a light one: black on white, a ring
   marks what is on), each with its own accent and text colours; any of the three colours can be set to one of your
   own
 - **Night and idle**: dimmed when idle, off at night, back to home after a while
 - **HTTPS** with a certificate authority of the panel's own, or one shared by all your panels
-- **Backups** of everything, to move a configuration to another panel
+- **Backups** of everything, to move a configuration to another panel, also between NSPanel and NSPanel Pro
+
+Only on the **NSPanel Pro**: a camera's stream or a video as a page, moving weather icons, a background picture of your
+own, starting other apps, brightness by the light sensor and waking as someone comes close
+([all differences](docs/panel-config.md#nspanel-pro)).
 
 ## Screens
+
+The home screen on the NSPanel Pro 120 and Gen2:
+
+<p>
+<img src="docs/images/nspanel-pro/home-120.png" alt="NSPanel Pro 120" height="250">
+<img src="docs/images/nspanel-pro/home-gen2.png" alt="NSPanel Pro Gen2" height="250">
+</p>
+
+The pages, on the NSPanel EU; the other panels show the same ones at their own size:
 
 <table>
 <tr>
@@ -85,36 +117,51 @@ web interface, which shows a live preview of the display: what you change there 
 All of them, and the web interface, are in the [demo](https://bruestel.github.io/ohpanel/demo/): the real
 web interface with invented data, the preview working.
 
-## What you need
+## Installation
 
-- A **Sonoff NSPanel**, EU version (the square one) or US version (the tall one, upright or on its side with its
-  buttons on the right); not the NSPanel Pro
-- **openHAB**, reachable from the panel's WiFi (tested with openHAB 5.1)
-- For the first installation once: a **USB serial adapter with 3.3 V**, a few jumper wires and a small
-  flat screwdriver or another thin tool (see [Installation](docs/install.md))
+All panels need **openHAB**, reachable from the panel's network (tested with openHAB 5.1).
 
-## Quick start
+### NSPanel (EU and US)
 
-1. Open the panel and connect the serial adapter ([with photos](docs/install.md#connect-the-serial-adapter)).
-2. Flash OHpanel in the [browser](https://bruestel.github.io/ohpanel/flash/), or with esptool:
-   `ohpanel-nspanel-eu-factory-<version>.bin` from `ohpanel-nspanel-eu-<version>.zip` of the
-   [latest release](https://github.com/bruestel/ohpanel/releases/latest) (`-us-` for the US version, `-us-landscape-` for it on its side).
-3. Close the panel, switch it on and join its open WiFi `ohpanel-xxxxxx`: the setup page opens. Choose your WiFi.
-4. In the web interface: connect openHAB (it is found by itself), then write the display design
-   (`ohpanel-nspanel-eu-display-<version>.tft`, or `-us-`; about 15 minutes).
+You need a **USB serial adapter with 3.3 V**, a few jumper wires and a small flat screwdriver or another thin tool, for
+the first installation only.
+
+1. Take the panel off mains, open it and connect the serial adapter
+   ([with photos](docs/install-nspanel.md#connect-the-serial-adapter)).
+2. Flash OHpanel in the [browser](https://bruestel.github.io/ohpanel/flash/), or with esptool.
+3. Close the panel, switch it on and join its open WiFi `ohpanel-xxxxxx`. On the setup page (`http://192.168.4.1`)
+   choose your WiFi.
+4. In the web interface: connect openHAB (it is found by itself), then write the display design (about 15 minutes).
 5. Build your pages in the web interface, with the preview beside them.
 
-The [installation guide](docs/install.md) has every step, and what to do when one goes wrong.
+Every step, the files for each panel and what to do when something goes wrong: **[Installation: NSPanel](docs/install-nspanel.md)**.
+
+### NSPanel Pro
+
+You need nothing but the panel. It stays on the wall, and Sonoff's firmware and the eWeLink app stay on it.
+
+1. On the panel, open **F-Droid**, search for **Termux** and open it.
+2. Type `curl https://bruestel.github.io/ohpanel/pro | su`: the panel downloads and installs OHpanel (from the release
+   after 0.28.1 on). Or install the APK [from a computer with adb](docs/install-nspanel-pro.md#install-from-a-computer-adb).
+3. Choose on the panel whether OHpanel is its interface or runs beside the eWeLink app.
+4. In the web interface (`https://<address of the panel>:8443`): set a password, connect openHAB, build your pages.
+
+Every step with pictures, the commands and what is special about each model:
+**[Installation: NSPanel Pro](docs/install-nspanel-pro.md)**.
 
 ## Documentation
 
-- [Installation](docs/install.md): from the box to the first page
-- [Panel configuration](docs/panel-config.md): pages, home screen, display settings, the JSON reference
+- Installation: [NSPanel](docs/install-nspanel.md) and [NSPanel Pro](docs/install-nspanel-pro.md), from the box to the first page
+- [Panel configuration](docs/panel-config.md): every page type and option with pictures and examples, and what works on
+  which panel
 - [openHAB items for the example](docs/openhab-items.md): the items of the example configuration, as an `.items` file
 - [Weather codes and icons](docs/weather-codes.md): which icon each code of an openHAB weather add-on shows
-- [Flashing in detail](docs/flashing.md): what is on the flash, esptool and PlatformIO, migrating
-- [Crash analysis](docs/crash-analysis.md): core dumps
+- [openHAB's icons on the panel](docs/openhab-icons.md): which icon an item's category shows
 - [Development](docs/development.md): building, the layout of the repository, the demo and the screenshots
+- NSPanel: [Flashing in detail](docs/flashing-nspanel.md) (what is on the flash, esptool and PlatformIO, migrating),
+  [Crash analysis](docs/crash-analysis-nspanel.md) (core dumps)
+- NSPanel Pro: [The Android app](android/README.md) (how it runs, building, updates),
+  [Inside the NSPanel Pro](docs/nspanel-pro-gen2.md) (its hardware, the eWeLink app, ADB, the relays)
 
 ## Credits
 

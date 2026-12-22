@@ -3,7 +3,7 @@
 Everything a panel shows (pages, buttons, entries, the home screen) is one
 JSON document, stored on the panel and edited in its web interface (tab
 *Panel*). One firmware serves every room; the rooms differ only in this file.
-[`demo/config.json`](../demo/config.json) is an example with every page type, the one the
+[`esp32/demo/config.json`](../esp32/demo/config.json) is an example with every page type, the one the
 [demo](https://bruestel.github.io/ohpanel/demo/) shows; [openHAB items for the example](openhab-items.md) has the
 items it names, as an `.items` file.
 
@@ -13,16 +13,58 @@ item's pattern, MAP transformation or option label, with unit). The
 configuration therefore says *which* item goes *where*; how a value is
 written can be set as well, see [Formatting values](#formatting-values).
 
+## The pages at a glance
+
+<table>
+<tr>
+<td width="25%" valign="top"><a href="#home-screen"><img src="images/screens/display-home.png" alt="Home screen" width="200"></a><br><b><a href="#home-screen">Home screen</a></b><br>clock, weather, values, shortcuts<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
+<td width="25%" valign="top"><a href="#buttons-up-to-12-buttons"><img src="images/screens/display-buttons.png" alt="Buttons" width="200"></a><br><b><a href="#buttons-up-to-12-buttons">Buttons</a></b><br>switch, open pages, start something<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
+<td width="25%" valign="top"><a href="#light"><img src="images/screens/display-light.png" alt="Light" width="200"></a><br><b><a href="#light">Light</a></b><br>brightness, white, colour<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
+<td width="25%" valign="top"><a href="#cover"><img src="images/screens/display-cover.png" alt="Cover" width="200"></a><br><b><a href="#cover">Cover</a></b><br>blinds and awnings, alone or a group<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
+</tr>
+<tr>
+<td width="25%" valign="top"><a href="#thermostat"><img src="images/screens/display-thermostat.png" alt="Thermostat" width="200"></a><br><b><a href="#thermostat">Thermostat</a></b><br>the target temperature on a ring<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
+<td width="25%" valign="top"><a href="#media"><img src="images/screens/display-media.png" alt="Media player" width="200"></a><br><b><a href="#media">Media player</a></b><br>what plays, its cover, the volume<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
+<td width="25%" valign="top"><a href="#media_favorites-stations-to-choose-from"><img src="images/screens/display-favorites.png" alt="Stations" width="200"></a><br><b><a href="#media_favorites-stations-to-choose-from">Stations</a></b><br>stations and playlists to choose from<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
+<td width="25%" valign="top"><a href="#entities-a-list-of-states"><img src="images/screens/display-entities-cards.png" alt="List of values" width="200"></a><br><b><a href="#entities-a-list-of-states">List of values</a></b><br>as a list, cards or rows<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
+</tr>
+<tr>
+<td width="25%" valign="top"><a href="#weather"><img src="images/screens/display-weather.png" alt="Weather" width="200"></a><br><b><a href="#weather">Weather</a></b><br>the forecast, a day a sheet<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
+<td width="25%" valign="top"><a href="#keypad"><img src="images/screens/display-keypad.png" alt="Keypad" width="200"></a><br><b><a href="#keypad">Keypad</a></b><br>an alarm system, a door code<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
+<td width="25%" valign="top"><a href="#qr"><img src="images/screens/display-qr.png" alt="QR code" width="200"></a><br><b><a href="#qr">QR code</a></b><br>the guest WiFi to scan<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
+<td width="25%" valign="top"><a href="#image"><img src="images/screens/camera.svg" alt="Image" width="200"></a><br><b><a href="#image">Image</a></b><br>a camera's snapshot<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
+</tr>
+<tr>
+<td width="25%" valign="top"><a href="#video"><img src="images/screens/camera.svg" alt="Video" width="200"></a><br><b><a href="#video">Video</a></b><br>a camera's stream, a clip<br><sub><del>NSPanel</del> · Pro Gen2 · Pro 1st gen</sub></td>
+<td width="25%" valign="top"><a href="#system"><img src="images/screens/display-info.png" alt="Info" width="200"></a><br><b><a href="#system">Info</a></b><br>network, versions, memory<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
+</tr>
+</table>
+
+Struck through: not on that panel. The *Pro 1st gen* is the NSPanel Pro 120 and the NSPanel Pro 86.
+
+## What works on which panel
+
+| | NSPanel | Pro Gen2 | Pro 1st gen |
+|---|:---:|:---:|:---:|
+| Pages: [buttons](#buttons-up-to-12-buttons), [entities](#entities-a-list-of-states), [cover](#cover), [light](#light), [thermostat](#thermostat), [keypad](#keypad), [media](#media), [stations](#media_favorites-stations-to-choose-from), [weather](#weather), [QR code](#qr), [image](#image), [info](#system) | ✓ | ✓ | ✓ |
+| Page: [video](#video), a camera's stream | – | ✓ | ✓ |
+| [Home screen](#home-screen), swipe row, notifications, sounds | ✓ | ✓ | ✓ |
+| Relays | two, with hardware buttons | two, with buttons on the screen | none |
+| A picture of your own as the [background](#display) | – | ✓ | ✓ |
+| Moving weather icons | – | ✓ | ✓ |
+| Tiles that start an app | – | ✓ | ✓ |
+| Brightness by the light sensor, waking as someone comes close | – | ✓ | ✓ |
+
 ## Conventions
 
 - Every member called `item` is an openHAB item name and is subscribed
   automatically. Item names consist of `A-Z a-z 0-9 _`.
 - `icon` is a [Material Design Icons](https://pictogrammers.com/library/mdi/)
   name, e.g. `desk-lamp` (the display font contains all of them; the
-  release is in `boards/nspanel/nextion/icon-meta.json`, `tools/update_mdi.py` brings a newer
+  release is in `shared/design/icon-meta.json`, `tools/update_mdi.py` brings a newer
   one). Names an older release used and the current one keeps as an alias
   still work. Besides MDI the panel has its own icons, all named
-  `ohpanel-...` (category "OHpanel" in the icon chooser, `boards/nspanel/nextion/own_icons.py`):
+  `ohpanel-...` (category "OHpanel" in the icon chooser, `shared/design/own_icons.py`):
   animations whose frames keep still what does not move
   (`ohpanel-equalizer-1` .. `-8`, `ohpanel-equalizer-retro-1` .. `-8` (a hi-fi
   spectrum display with peak hold), `ohpanel-speaker-wave-1` .. `-3`),
@@ -42,6 +84,78 @@ written can be set as well, see [Formatting values](#formatting-values).
   `swipe` refer to. `next` and `previous` are taken: a hardware button steps
   through the swipe row with them.
 - Strings shown on the display are cut to what the display field holds.
+- **Panel** says which panels a member does something on: `all`, or only `NSPanel` (the ESP32, EU and US),
+  `NSPanel Pro` (both generations) or `Pro Gen2`. A table without this column, a page type without a line *Panels*:
+  all. A panel takes a configuration with members of another and keeps them, they do nothing there: one configuration
+  for all.
+
+## Schema
+
+[`panel-config.schema.json`](panel-config.schema.json) (JSON Schema 2020-12) describes the configuration for both
+panels, the ESP32 NSPanel and the NSPanel Pro: a configuration of one can be taken to the other. An editor that
+knows JSON Schema (VS Code, for one) completes and checks a file with it. The ESP32 checks a configuration with
+its own code (`esp32/components/panel/src/Schema.cpp`: a schema validator would not fit the panel); the NSPanel Pro
+checks it against the schema itself. What a schema cannot say both check in code: a page that is opened exists,
+each page id once (not `settings`; `info` only for the info page), the swipe row's page types, a rule without a
+condition last, a thermostat's `max` above its `min`, each melody plays, a tone names a melody that exists.
+
+The cases in [`shared/test/cases.json`](../shared/test/cases.json) run on both (`esp32/test/host/schema_test.cpp` and the
+NSPanel Pro's `ConfigSchemaTest`): each valid one taken, each other refused with an issue at its path. A change to
+the configuration goes to the schema, to `Schema.cpp` and into a case, so the two do not drift apart.
+
+## NSPanel Pro
+
+*Panels: NSPanel Pro*
+
+The NSPanel Pro takes the same configuration. Where it can do more or does it otherwise:
+
+| Member | |
+|---|---|
+| `display.screen.control` | `"ohpanel"` or `"ewelink"`: who drives the screen, OHpanel or the eWeLink app; by default OHpanel when it is the panel's interface |
+| `display.screen.auto_brightness` | the brightness in use by the light sensor, between `brightness_dark` (1 to 100, default 20) and `brightness_bright` (1 to 100, default 100) instead of `brightness` |
+| `display.screen.wake_on_approach` | someone coming close counts as a touch (the proximity sensor; default `true`): a dimmed or dark screen wakes and its time to dim starts anew; `false` keeps it dark until touched, for a panel that would light up at everyone passing by |
+| `home.relay_style` | how home shows the relays (the Gen2 has two and no buttons for them): `label` the ESP32's label with a bar under it, a touch on it switching; `pills`, `tiles` (icon, state and name), `switches` (a row with a switch), `framed` (a key in a dark frame with a bar lit in the accent, after the eWeLink app's), `stacked` (a key without a frame, its icon above the name, a bar across), `gradient` (a card filled with a gradient from the accent while on, its icon large and faint), `gradient_info` (the same, its icon in a disc, under the name on or off and the value of the relay's `info` item), `glass` (default: a frosted card, tinted in the accent while on), `fill` (a tile filled from the accent while on, fading to the right), `outline` (an edge only, filled while on), `round` (a disc with the icon at the screen's edge, the name and on or off beside it), `neon` (a thin edge, glowing in the accent while on), `app_icon` (the icon in a rounded square, filled in the accent while on, the name and on or off beside it), `dock` (both buttons one translucent bar, a mark at the top of each lit while on), `ring` (the icon in a ring, filled in the accent while on): buttons to touch, lit while on; `home.relay_height` `low` draws each of them lower; `none`: nothing, no label, no bar. A relay without an entry in `relays` shows as a button too, named by its number. The web interface's Panel page chooses it |
+| `home.relays[].icon` | the relay's icon on its pill, tile or row (default `power`) |
+| `display.background_picture` | a picture of your own behind the pages in place of the theme's; it stays when the theme (`background`) is changed, which then sets the colours only. Its id: the web interface sends the picture (Panel page, "Own background picture…") and sets it. A backup with the panel configuration holds the picture too. It fills the screen, its middle showing: best in the screen's own size (480 x 480 on the square panels, 1334 x 750 on the wide ones, 750 x 1334 upright); a larger one is made smaller |
+| `display.background_dim` | that picture darkened by so many % (0 to 90, default 0), lightened with a light theme (White), so the text on it reads well |
+| `display.weather_animation` | the weather icons moving, home's and the weather page's (Meteocons' animations, drawn as vectors): how fast, in % of Meteocons' own pace (1 to 100, default 15: calm); `0`: still. The web interface's Panel page has a slider for it. The White background keeps the design's still pictures |
+
+These are marked `"x-nspanel-pro"` in the schema; the ESP32 takes them and ignores them. Those only the ESP32 reads
+are marked `"x-esp32"`: `display.page_fade`, `display.cover_reveal`, `home.weather_feed` and an image
+page's `pixel`; the NSPanel Pro takes them and ignores them.
+
+- **Sound:** the speaker instead of the buzzer. The tones and melodies are the same, as sine tones; the volume
+  is the panel's own, played as media, whose volume is at its top.
+- **Its own screen** draws the whole configuration as the ESP32 draws its display: home (both styles), every page
+  type, the swipe row, the notifications, `open_page` and `current_page`, the settings and info pages -- in the same
+  design (the backgrounds made anew at its size, the same fonts and icons, the openHAB icons, the weather pictures),
+  rendered smoothly and with animations. Where it does otherwise:
+  - The screen is another one: square on the Gen2 and the first generation's 86 (480 x 480), wide or upright on the 120
+    (1334 x 750, 750 x 1334). Each part of a page stays as the design has it, the room a taller screen has goes between
+    them; lists, cards and sheets hold as many rows as fit; a button page and the media favourites three
+    rows of four where they fit (not with home's buttons on every page).
+  - It has no front buttons: the relays' buttons on home (`relay_style`) take their place -- a tap, two or three taps
+    and a hold do what the ESP32's presses do (`double`, `triple`, `hold`, `events`, `open: next` / `previous`).
+  - Tiles, shortcuts and the home buttons' `double`, `triple` and `hold` may start an app (`app`) installed on the
+    panel; tiles and shortcuts may switch a relay (`relay`, the Gen2's). Back to OHpanel: OHpanel's handle at the
+    screen's left edge (a tap is Back, a long press brings OHpanel up).
+  - The first generation has no relays: home shows the buttons configured in `home.relays` (up to two, as the
+    Gen2's, `relay_style` the same), each switching its `item` only, lit while the item is on; `relay` does nothing.
+    `page_fade` does nothing (the pages slide).
+  - The info page shows the panel's model and its processor (load, temperature) where the ESP32 shows its display
+    design and its PSRAM; the IP card opens the network page as there.
+  - The media page's volume opens as a card over the player; a cover fades in softly, `cover_reveal` does
+    nothing.
+  - A QR code takes the room the page has.
+- Its web interface's Panel page is the ESP32's editor (a copy of the ESP32 page's panel tab,
+  android/panel-editor, kept in step with it by hand: its sync.sh shows what changed since), with
+  what the NSPanel Pro has otherwise: the preview drawn by the panel itself (its own screen's code, at its size, with
+  the configuration not yet saved), its screen (the eWeLink app's or OHpanel's, the light and proximity sensors), the
+  buttons on home (`relay_style`, an icon and a value per button; the first generation's switch items only), the
+  weather pictures moving; what it does not have is left out (`page_fade`).
+- Its web interface reads `display.screen` with `proximity` and `light` (which sensors the panel has) and
+  `ewelink` (the eWeLink app's own screen settings, which live there): they are not part of the configuration
+  and are not kept.
 
 ## Top level
 
@@ -50,7 +164,7 @@ written can be set as well, see [Formatting values](#formatting-values).
 | `version` | `1` | required; a document with another version is refused |
 | `display` | object | language and formats of the display texts, see below |
 | `home` | object | the home screen, see below |
-| `swipe` | array of page ids | the pages reached by swiping, in this order, round from the last to the first. The **first is the start page**: the panel starts there and goes back to it (close cross, `home_after`); it has no close cross unless it is home. Home is only in the row if named (`"home"`); without a row: home alone. Allowed: `buttons`, `entities`, `weather`, `qr`, `image`, `thermostat` and `keypad` pages and `info`; a list's or the weather's sheets come before the next page. On a thermostat a swipe on the ring sets the target instead; a thermostat and a keypad show no page dots. Other pages open from a tile or a shortcut |
+| `swipe` | array of page ids | the pages reached by swiping, in this order, round from the last to the first. The **first is the start page**: the panel starts there and goes back to it (close cross, `home_after`); it has no close cross unless it is home. Home is only in the row if named (`"home"`); without a row: home alone. Allowed: `buttons`, `entities`, `weather`, `qr`, `image`, `video` (NSPanel Pro only), `thermostat` and `keypad` pages and `info`; a list's or the weather's sheets come before the next page. On a thermostat a swipe on the ring sets the target instead; a thermostat and a keypad show no page dots. Other pages open from a tile or a shortcut |
 | `pages` | array of pages | every other page |
 
 ## Formatting values
@@ -92,33 +206,40 @@ with a `format` it shows the whole text instead.
 
 ## Display
 
-| Member | Type | |
-|---|---|---|
-| `language` | `en` (default), `bg`, `cs`, `da`, `de`, `el`, `es`, `et`, `fi`, `fr`, `ga`, `hr`, `hu`, `it`, `lt`, `lv`, `mt`, `nb`, `nl`, `pl`, `pt`, `ro`, `sk`, `sl`, `sv` | language of the texts the panel itself writes (on/off, weekdays, months, "no value", the info, settings, cover and thermostat words) and how it writes numbers: `1,234.5` (en, ga, mt), `1.234,5` (de, da, el, es, hr, it, nl, ro, sl), `1 234,5` (bg, cs, et, fi, fr, hu, lt, lv, nb, pl, pt, sk, sv) |
-| `date_format` | string | how dates are written; default: the language's own, short enough for the home screen (`%a, %e %b` "Mon, 5 Oct", `%a, %e. %b` "Mo, 5. Okt.", `%a %e %b` "lun 5 oct", `%a %-d.%-m.` "ma 5.10." ...); e.g. `%a, %e. %b %y` ("Mo, 5. Okt. 26") or `%d/%m/%Y` |
-| `time_format` | string | e.g. `%H:%M` (default, "09:35"), `%-H:%M` ("9:35"), `%I:%M %p` ("01:35 PM") or `%-I:%M %p` ("1:35 PM"); with `%p` the display shows AM/PM small above the minutes |
-| `home_after` | number | seconds without a touch (on the screen or a button) after which another page goes back to the start page (the swipe row's first, home unless the row begins with another one); not a media page while its player plays (paused, it counts from then), nor a keypad with `stay`; default 60, 0: never; at most 3600 |
-| `page_fade` | number | a swipe to another page fades the screen out and in again, that many ms each way (in 4 steps), hiding how the display draws the new page; default 0 (not), at most 1000 |
-| `cover_reveal` | string | how the media page's cover appears: `dissolve` (in a random order, the default), `center` (from the middle outwards), `sharpen` (blurred first, 8 x 8 and then 4 x 4 points averaged, then sharp; a third more to draw), `wipe` (row by row from the top) |
-| `screen` | object | the screen's brightness, see below |
-| `sound` | object | the buzzer: a tone for touches and notifications, their volumes, an item that plays one, see below |
-| `notifications` | `{"item", "wake_and_keep_on"?}` | a String item whose new states show as notifications, see below |
-| `open_page` | `{"item"}` | a String item: a page id set on it opens that page, see below |
-| `start_page` | `{"item"}` | a String item: while its state is the id of a page in the swipe row, that page is the start page, see below |
-| `current_page` | `{"item"}` | a String item the id of each page that opens is sent to, see below |
-| `background` | background id | the picture behind every page: `aurora` (default), `dunes`, `forest`, `black`, `white`: the backgrounds of the display design, listed in `boards/nspanel/nextion/display-manifest-<variant>.json`. **White** is a light one: black on white, a tile that is on marked by a ring in the accent -- see [White](#the-white-background). One the design does not have (`candy`, before 0.25.0) shows as the default |
-| `theme` | `{"accent", "text", "dim"}`, each a colour (see above) | the colours the panel draws with; each one left out is the background's own (Aurora: a light blue accent, white text, light grey dim). `accent` marks what is active or chosen: lit buttons and icons, sliders, the chosen pill, the thermostat's ring, the QR code; `text` is the texts' colour; `dim` the quieter ones: the date, small labels, inactive icons. The web interface's *Display* card picks them, and resets one to the background's |
-| `texts` | object | overrides single texts of the language: `on`, `off`, `undefined` (shown for NULL/UNDEF states), the name lists `weekdays`, `weekdays_short` (7, starting with Sunday), `months`, `months_short` (12), and the settings page's `settings_title`, `settings` (its 3 slider labels), `never`, `restart`, `restart_confirm` |
+| Member | Panel | Type | |
+|---|---|---|---|
+| `language` | all | `en` (default), `bg`, `cs`, `da`, `de`, `el`, `es`, `et`, `fi`, `fr`, `ga`, `hr`, `hu`, `it`, `lt`, `lv`, `mt`, `nb`, `nl`, `pl`, `pt`, `ro`, `sk`, `sl`, `sv` | language of the texts the panel itself writes (on/off, weekdays, months, "no value", the info, settings, cover and thermostat words) and how it writes numbers: `1,234.5` (en, ga, mt), `1.234,5` (de, da, el, es, hr, it, nl, ro, sl), `1 234,5` (bg, cs, et, fi, fr, hu, lt, lv, nb, pl, pt, sk, sv) |
+| `date_format` | all | string | how dates are written; default: the language's own, short enough for the home screen (`%a, %e %b` "Mon, 5 Oct", `%a, %e. %b` "Mo, 5. Okt.", `%a %e %b` "lun 5 oct", `%a %-d.%-m.` "ma 5.10." ...); e.g. `%a, %e. %b %y` ("Mo, 5. Okt. 26") or `%d/%m/%Y` |
+| `time_format` | all | string | e.g. `%H:%M` (default, "09:35"), `%-H:%M` ("9:35"), `%I:%M %p` ("01:35 PM") or `%-I:%M %p` ("1:35 PM"); with `%p` the display shows AM/PM small above the minutes |
+| `home_after` | all | number | seconds without a touch (on the screen or a button) after which another page goes back to the start page (the swipe row's first, home unless the row begins with another one); not a media page while its player plays (paused, it counts from then), a [video](#video) with `keep_on` or a clip while it plays, nor a keypad with `stay`; default 60, 0: never; at most 3600 |
+| `page_fade` | NSPanel | number | a swipe to another page fades the screen out and in again, that many ms each way (in 4 steps), hiding how the display draws the new page; default 0 (not), at most 1000 |
+| `background_picture` | NSPanel Pro | string | a picture of your own in place of the background's, by its id |
+| `background_dim` | NSPanel Pro | number | that picture darkened by so many %, 0 to 90 (default 0) |
+| `weather_animation` | NSPanel Pro | number | the weather icons moving, in % of Meteocons' own pace (default 15; 0: still) |
+| `cover_reveal` | NSPanel | string | how the media page's cover appears: `dissolve` (in a random order, the default), `center` (from the middle outwards), `sharpen` (blurred first, 8 x 8 and then 4 x 4 points averaged, then sharp; a third more to draw), `wipe` (row by row from the top) |
+| `screen` | all | object | the screen's brightness, see below |
+| `sound` | all | object | the buzzer: a tone for touches and notifications, their volumes, an item that plays one, see below |
+| `notifications` | all | `{"item", "wake_and_keep_on"?}` | a String item whose new states show as notifications, see below |
+| `open_page` | all | `{"item"}` | a String item: a page id set on it opens that page, see below |
+| `start_page` | all | `{"item"}` | a String item: while its state is the id of a page in the swipe row, that page is the start page, see below |
+| `current_page` | all | `{"item"}` | a String item the id of each page that opens is sent to, see below |
+| `background` | all | background id | the picture behind every page: `aurora` (default), `dunes`, `forest`, `black`, `white`: the backgrounds of the display design, listed in `esp32/boards/nspanel/nextion/display-manifest-<variant>.json`. **White** is a light one: black on white, a tile that is on marked by a ring in the accent -- see [White](#the-white-background). One the design does not have (`candy`, before 0.25.0) shows as the default |
+| `theme` | all | `{"accent", "text", "dim"}`, each a colour (see above) | the colours the panel draws with; each one left out is the background's own (Aurora: a light blue accent, white text, light grey dim). `accent` marks what is active or chosen: lit buttons and icons, sliders, the chosen pill, the thermostat's ring, the QR code; `text` is the texts' colour; `dim` the quieter ones: the date, small labels, inactive icons. The web interface's *Display* card picks them, and resets one to the background's |
+
+`texts` (words of your own in place of the language's) from older configurations is still accepted and does nothing.
 
 `display.screen` sets how bright the screen is and when it is off:
 
-| Member | Type | |
-|---|---|---|
-| `brightness` | number or `{"value", "item"}` | % while in use, 1 to 100 (default 85) |
-| `idle_brightness` | number or `{"value", "item"}` | % once nothing touched the panel for `idle_after` seconds, 0 to 100 (default 60); 0: off |
-| `idle_after` | number or `{"value", "item"}` | seconds, 0 to 3600 (default 60); 0: never idle |
-| `night` | `{"from", "to"}` or `{"item"}` | off at night, once idle: by the clock (`"23:00"` .. `"06:00"`, across midnight too) or while a Switch item is ON |
-| `wake` | `{"item"}` | while this item is ON (a Switch: a motion sensor, a doorbell; a Contact: OPEN), the screen is on as if touched all the while, at night too; `idle_after` counts from when it goes off |
+| Member | Panel | Type | |
+|---|---|---|---|
+| `brightness` | all | number or `{"value", "item"}` | % while in use, 1 to 100 (default 85) |
+| `idle_brightness` | all | number or `{"value", "item"}` | % once nothing touched the panel for `idle_after` seconds, 0 to 100 (default 60); 0: off |
+| `idle_after` | all | number or `{"value", "item"}` | seconds, 0 to 3600 (default 60); 0: never idle |
+| `night` | all | `{"from", "to"}` or `{"item"}` | off at night, once idle: by the clock (`"23:00"` .. `"06:00"`, across midnight too) or while a Switch item is ON |
+| `wake` | all | `{"item"}` | while this item is ON (a Switch: a motion sensor, a doorbell; a Contact: OPEN), the screen is on as if touched all the while, at night too; `idle_after` counts from when it goes off; on the NSPanel Pro while OHpanel drives the screen (`control`) |
+| `control` | NSPanel Pro | `"ohpanel"`, `"ewelink"` | who drives the screen, OHpanel or the eWeLink app |
+| `auto_brightness`, `brightness_dark`, `brightness_bright` | NSPanel Pro | boolean, number, number | the brightness in use by the light sensor, between the two |
+| `wake_on_approach` | NSPanel Pro | boolean | someone coming close counts as a touch (the proximity sensor): a dimmed or dark screen wakes and its time to dim starts anew. `false`: it stays dark until touched, for a panel that would light up at everyone passing by (in a hallway, say) |
 
 Off (at night, or idle at 0 %), the display shows a black page; a touch on
 it only wakes the screen (it presses nothing) and opens home. The two front
@@ -327,28 +448,38 @@ logo's words are dark.
 
 ## Home screen
 
+| NSPanel | Pro Gen2 | Pro 1st gen (120) |
+|:---:|:---:|:---:|
+| <img src="images/screens/display-home.png" alt="NSPanel" height="170"> | <img src="images/screens/pro-gen2/home.jpg" alt="NSPanel Pro Gen2" height="170"> | <img src="images/screens/pro-120/home.jpg" alt="NSPanel Pro 120" height="170"> |
+
 The start page, unless the swipe row begins with another one (see `swipe`). Taken out of the row, its clock,
 weather, status icons and info lines do not show; the hardware buttons still switch, only their labels are gone.
 
-| Member | Type | |
-|---|---|---|
-| `style` | `normal`, `clock` | `normal` (default): the clock top right, the weather, value rows, info lines, the shortcuts in three rows of four. `clock`: the clock large across the width (to read from across the room), the date and the weather (an icon and the temperature) in one line under it, the shortcuts in one row (up to 7, upright 5: the first configured ones, centred); the status icons and the relays as before, no value rows and no info lines. Needs the display design of 0.27.0 |
-| `relays` | up to 2 relays | what the two hardware buttons do, see below |
-| `values` | up to 2 value rows | below the weather: an icon and a value each, `{"item", "icon"?, "color"?, "format"?, "factor"?, "decimals"?, "value_style"?}` (`indoor_temperature: {item}` is the older name of the first, with a house as its icon) |
-| `outdoor_temperature` | `{item, decimals?}` | beside the weather icon, large, on the clock's line; a temperature as weather apps show it (`17°`) |
-| `outdoor_high`, `outdoor_low` | `{item, decimals?}` | today's high and low under it, on the date's line, each after an arrow (`↑22° ↓9°`, the high first as on the weather page; up to `-12°` each), e.g. items linked to a weather add-on's daily forecast for today (OpenWeatherMap: `forecastToday#max-temperature` / `#min-temperature`); not in the style `clock` (its items are not subscribed then) |
-| `weather_feed` | `{item, codes}` | today's icon, high and low (and the temperature now) from the days a rule writes to one item, as a weather page's `feed` (see [`weather`](#weather)); a value set with its own item above still counts |
-| `weather_icon` | `{item, codes}` | an item holding a weather condition code; `codes` names the code set of the openHAB channel the item is linked to (`boards/nspanel/nextion/weather-icons.json`): `openweathermap` (default; OpenWeatherMap and Open-Meteo `icon-id`: `01d`, `10n`, ...), `openweathermap-condition` (OpenWeatherMap `condition-id`, 200 ... 804), `weathercompany` (`iconCode` 0 ... 47), `meteoblue` (`condition`, pictocode 1 ... 17), `smhi` (`symbol_code`), `fmi` (FMI `weather-id`), `wmo` (Open-Meteo `weather-code`), `darksky` (Pirate Weather `icon-id`, Visual Crossing `icon`), `bom` (Australia's Bureau of Meteorology `icon_descriptor`: `sunny`, `partly_cloudy`, `shower`, ...). The icons are [Meteocons](https://github.com/basmilius/weather-icons) (fill). |
-| `weather_page` | page id | opened by tapping the weather icon |
-| `clock_page` | page id | opened by tapping the clock or the date |
-| `status_icons` | up to 10 indicators | the small icons in the top row |
-| `shortcuts` | up to 12 indicators | the large icons, three rows of four, numbered as read (the first four the top row, right-aligned); each may `open` a page, tapped while it is shown |
-| `info` | up to 2 lines | two text lines below the value rows, see below |
+| Member | Panel | Type | |
+|---|---|---|---|
+| `style` | all | `normal`, `clock` | `normal` (default): the clock top right, the weather, value rows, info lines, the shortcuts in three rows of four. `clock`: the clock large across the width (to read from across the room), the date and the weather (an icon and the temperature) in one line under it, the shortcuts in one row, each at a place of its own (shortcuts 1 to 7, upright 1 to 5; those after them do not show in this style); the status icons and the relays as before, no value rows and no info lines. Needs the display design of 0.27.0 |
+| `relays` | all | up to 2 relays | what the two hardware buttons do, see below |
+| `relay_style` | NSPanel Pro | `label`, `pills`, `tiles`, `switches`, `framed`, `stacked`, `gradient`, `gradient_info`, `glass`, `fill`, `outline`, `round`, `neon`, `app_icon`, `dock`, `ring`, `none` | how the relays' buttons show on its screen (default `glass`; `glass` a frosted card tinted in the accent while on, `fill` filled from the accent while on, `outline` an edge only, filled while on, `round` a disc at the screen's edge, the name beside it); a label that does not fit is drawn up to a fifth smaller, only then cut |
+| `relay_height` | NSPanel Pro | `high`, `low` | the buttons' height: every look alike: `high` (default) 84 px, `low` 60 px, the page above it that much more room; `label` and `none` ignore it |
+| `relays_on` | NSPanel Pro | `home`, `all` | where the relays' buttons show: `home` (default) on home only, `all` on every page too, at the bottom (the page above them that much smaller); a Gen2 set up anew (no configuration yet) starts with `all` |
+| `values` | all | up to 2 value rows | below the weather: an icon and a value each, `{"item", "icon"?, "color"?, "format"?, "factor"?, "decimals"?, "value_style"?}` (`indoor_temperature: {item}` is the older name of the first, with a house as its icon) |
+| `outdoor_temperature` | all | `{item, decimals?}` | beside the weather icon, large, on the clock's line; a temperature as weather apps show it (`17°`) |
+| `outdoor_high`, `outdoor_low` | all | `{item, decimals?}` | today's high and low under it, on the date's line, each after an arrow (`↑22° ↓9°`, the high first as on the weather page; up to `-12°` each), e.g. items linked to a weather add-on's daily forecast for today (OpenWeatherMap: `forecastToday#max-temperature` / `#min-temperature`); not in the style `clock` (its items are not subscribed then) |
+| `weather_feed` | NSPanel | `{item, codes}` | today's icon, high and low (and the temperature now) from the days a rule writes to one item, as a weather page's `feed` (see [`weather`](#weather)); a value set with its own item above still counts |
+| `weather_icon` | all | `{item, codes}` | an item holding a weather condition code; `codes` names the code set of the openHAB channel the item is linked to (`shared/design/weather-icons.json`): `openweathermap` (default; OpenWeatherMap and Open-Meteo `icon-id`: `01d`, `10n`, ...), `openweathermap-condition` (OpenWeatherMap `condition-id`, 200 ... 804), `weathercompany` (`iconCode` 0 ... 47), `meteoblue` (`condition`, pictocode 1 ... 17), `smhi` (`symbol_code`), `fmi` (FMI `weather-id`), `wmo` (Open-Meteo `weather-code`), `darksky` (Pirate Weather `icon-id`, Visual Crossing `icon`), `bom` (Australia's Bureau of Meteorology `icon_descriptor`: `sunny`, `partly_cloudy`, `shower`, ...). The icons are [Meteocons](https://github.com/basmilius/weather-icons) (fill). |
+| `weather_page` | all | page id | opened by tapping the weather icon |
+| `clock_page` | all | page id | opened by tapping the clock or the date |
+| `status_icons` | all | up to 10 indicators | the small icons in the top row |
+| `shortcuts` | all | up to 12 indicators | the large icons, three rows of four, numbered as read (the first four the top row, right-aligned); each may `open` a page, tapped while it is shown; on the NSPanel Pro instead start an app (`"app": "com.spotify.music"`, without `icon` it shows the app's own) or switch a relay (`"relay": 1` or `2`, the Gen2's; the ESP32's too), one of the three |
+| `info` | all | up to 2 lines | two text lines below the value rows, see below |
 
 A **relay** is `{"label", "text"?, "item"?, "relay"?, "hidden"?, "open"?, "double"?, "triple"?, "hold"?, "events"?}` and describes one of the two
 hardware buttons with the relay next to it. `text` (`{item, format?, factor?}`, in the web interface under
 *Advanced*) takes the label from an item's state, e.g. a String item a rule writes; while that item is NULL, UNDEF
 or empty, `label` shows.
+On the NSPanel Pro a relay has an `icon` too (its button's, default `power`) and `info`
+(`{item}`: a value beside on or off, `relay_style` `gradient_info`); on its first generation, without relays, a
+button acts on its `item` only and `relay` does nothing.
 
 - without `item`, the button switches the relay directly;
 - with `item` (a Switch), the relay is exposed to openHAB through that item:
@@ -400,7 +531,8 @@ does:
   own, `"relay": {"item"}`: that item is sent `ON` or `OFF`, the relay follows it; the web interface does not offer
   it for a button that "does nothing", whose load must not be switched at the wall);
 - `{"item": "..."}` toggles an item, as a tile does;
-- `{"open": "..."}` opens a page, or `next` / `previous` in the swipe row.
+- `{"open": "..."}` opens a page, or `next` / `previous` in the swipe row;
+- `{"app": "..."}` starts an app (an Android package, the NSPanel Pro's).
 
 `events` names an item (a String) that is sent every press as a command, as Tasmota names them:
 `SINGLE`, `DOUBLE`, `TRIPLE`, `HOLD` and `CLEAR` (let go after a hold), for a rule on "received
@@ -484,24 +616,38 @@ still accepted and does nothing.
 
 Every page has `id`, `type` and `title` (optional for `system`). The types:
 
-### `buttons`: up to 8 buttons
+### `buttons`: up to 12 buttons
 
-`buttons` is an array of up to 8 entries; `null` leaves a slot empty, so the
-others keep their place.
+| NSPanel | Pro Gen2 | Pro 1st gen (120) |
+|:---:|:---:|:---:|
+| <img src="images/screens/display-buttons.png" alt="NSPanel" height="170"> | <img src="images/screens/pro-gen2/buttons.jpg" alt="NSPanel Pro Gen2" height="170"> | <img src="images/screens/pro-120/buttons.jpg" alt="NSPanel Pro 120" height="170"> |
 
-| Member | | |
-|---|---|---|
-| `label` | string | |
-| `icon`, `color` | | |
-| `item` | item | the item the button shows and acts on |
-| `action` | `toggle`, `command`, `open`, `none` | default: `open` if `open` is set, else `toggle` if there is an item, else `none` |
-| `command` | string | sent to the item for `action: command`, e.g. `dock`, `ON`, `50` |
-| `open` | page id | opened by the button (cover, light, media, entities, qr ...) |
-| `value` | `on_off`, `percent`, `none` | what the state line above the name shows (`percent` with a bar); default by the item, whatever the button does: `percent` for one in % (a dimmer, a rollershutter), `on_off` for a switch or a contact, else `none` |
-| `always_active` | bool | draw the button active regardless of the item's state |
-| `value_style` | rules (see below) | by the item's state: `"active": true / false` draws the button active or not (else its state decides: `on`, else ON / OPEN / above 0), `"layout": "corner" / "center"` places its icon (else its own `layout`), `color` the icon's colour, `blink`, `icon` another icon, e.g. `[{"above": 65, "active": true, "color": "red"}]`; `always_active` still wins |
-| `layout` | string | `corner` (default): the icon top left, the name on the bottom line, the state (`value`) above it and, for a value in %, a bar below; `center`: the icon in the middle of the tile, large (48 px), the name centred under it, no state |
-| `confirm` | `true` or an object | asks before the button switches (`toggle`, `command`): `true` the standard question (the label as the title, "Switch on?" / "Switch off?" / "Carry this out?", *Yes* and *Cancel* in the display language), or a question of one's own; see *Asking before a button switches* below |
+The smallest one:
+
+```json
+{"id": "kitchen", "type": "buttons", "title": "Kitchen",
+ "buttons": [{"label": "Light", "icon": "lightbulb", "item": "Kitchen_Light"}]}
+```
+
+`buttons` is an array of up to 12 entries; `null` leaves a slot empty, so the
+others keep their place. The ESP32 shows the first 8 (two rows of four); the NSPanel Pro all 12, in three rows where
+they fit, else the ninth on a second sheet.
+
+| Member | Panel | | |
+|---|---|---|---|
+| `label` | all | string | |
+| `icon`, `color` | all | | |
+| `item` | all | item | the item the button shows and acts on |
+| `action` | all | `toggle`, `command`, `open`, `app`, `relay`, `none` | default: `open` if `open` is set, else `toggle` if there is an item, else `none`; `app` is the NSPanel Pro's (the ESP32 does nothing) |
+| `command` | all | string | sent to the item for `action: command`, e.g. `dock`, `ON`, `50` |
+| `open` | all | page id | opened by the button (cover, light, media, entities, qr ...) |
+| `app` | NSPanel Pro | Android package | the app `action: app` starts, e.g. `com.spotify.music` (the web interface lists the panel's apps); without `icon` the tile shows the app's own icon, in colour |
+| `relay` | NSPanel, Pro Gen2 | `1`, `2` | the relay `action: relay` switches (the ESP32's and the NSPanel Pro Gen2's; the first generation has none), as its home button's `"relay": true` does (one following an item of its own: that item is sent `ON` / `OFF`); the tile is lit while the relay is on, its state line on / off; `confirm` asks first; not a relay whose home button leaves it alone (`"relay": false`): a tap does nothing then |
+| `value` | all | `on_off`, `percent`, `none` | what the state line above the name shows (`percent` with a bar); default by the item, whatever the button does: `percent` for one in % (a dimmer, a rollershutter), `on_off` for a switch or a contact, else `none` |
+| `always_active` | all | bool | draw the button active regardless of the item's state |
+| `value_style` | all | rules (see below) | by the item's state: `"active": true / false` draws the button active or not (else its state decides: `on`, else ON / OPEN / above 0), `"layout": "corner" / "center"` places its icon (else its own `layout`), `color` the icon's colour, `blink`, `icon` another icon, e.g. `[{"above": 65, "active": true, "color": "red"}]`; `always_active` still wins |
+| `layout` | all | string | `corner` (default): the icon top left, the name on the bottom line, the state (`value`) above it and, for a value in %, a bar below; `center`: the icon in the middle of the tile, large (48 px), the name centred under it, no state |
+| `confirm` | all | `true` or an object | asks before the button switches (`toggle`, `command`): `true` the standard question (the label as the title, "Switch on?" / "Switch off?" / "Carry this out?", *Yes* and *Cancel* in the display language), or a question of one's own; see *Asking before a button switches* below |
 
 Instead of `buttons`, a page may take the members of an openHAB group as its
 tiles, say to see which lights are on and switch them off:
@@ -543,6 +689,17 @@ language, or its `command`), so one question on a group's page serves all of its
 ```
 
 ### `entities`: a list of states
+
+| NSPanel | Pro Gen2 | Pro 1st gen (120) |
+|:---:|:---:|:---:|
+| <img src="images/screens/display-entities-list.png" alt="NSPanel" height="170"> | <img src="images/screens/pro-gen2/entities-list.jpg" alt="NSPanel Pro Gen2" height="170"> | <img src="images/screens/pro-120/entities-list.jpg" alt="NSPanel Pro 120" height="170"> |
+
+The smallest one:
+
+```json
+{"id": "washer", "type": "entities", "title": "Washing machine",
+ "rows": [{"item": "Washer_State", "label": "State", "icon": "washing-machine"}]}
+```
 
 Fixed `rows`, a `group`, or a `feed`:
 
@@ -769,6 +926,16 @@ page (or `ask` left on as well: the page then opens with the newest).
 
 ### `cover`
 
+| NSPanel | Pro Gen2 | Pro 1st gen (120) |
+|:---:|:---:|:---:|
+| <img src="images/screens/display-cover.png" alt="NSPanel" height="170"> | <img src="images/screens/pro-gen2/cover.jpg" alt="NSPanel Pro Gen2" height="170"> | <img src="images/screens/pro-120/cover.jpg" alt="NSPanel Pro 120" height="170"> |
+
+The smallest one:
+
+```json
+{"id": "blinds", "type": "cover", "title": "Living room", "item": "Living_Blinds"}
+```
+
 A roller shutter, a blind, an awning, a curtain, a garage door, a gate: one
 (`item`), two side by side (`pair`) or a group's members as rows (`group`).
 
@@ -859,6 +1026,16 @@ opens it as a cover page of its own; the close cross comes back.
 
 ### `light`
 
+| NSPanel | Pro Gen2 | Pro 1st gen (120) |
+|:---:|:---:|:---:|
+| <img src="images/screens/display-light.png" alt="NSPanel" height="170"> | <img src="images/screens/pro-gen2/light.jpg" alt="NSPanel Pro Gen2" height="170"> | <img src="images/screens/pro-120/light.jpg" alt="NSPanel Pro 120" height="170"> |
+
+The smallest one:
+
+```json
+{"id": "lamp", "type": "light", "title": "Lamp", "brightness": {"item": "Lamp_Brightness"}}
+```
+
 `icon`, `brightness` (`{item}`, Dimmer), optional `color` (`{item}`, Color) and
 `color_temperature` (`{item}`) with `unit`, either `kelvin` (by default with an
 item in K), `mired` (1,000,000 / K, as Zigbee lamps count: high is warm) or
@@ -884,6 +1061,16 @@ move (every 300 ms at most) and when let go; `"live": false` only when let go.
 
 ### `thermostat`
 
+| NSPanel | Pro Gen2 | Pro 1st gen (120) |
+|:---:|:---:|:---:|
+| <img src="images/screens/display-thermostat.png" alt="NSPanel" height="170"> | <img src="images/screens/pro-gen2/thermostat.jpg" alt="NSPanel Pro Gen2" height="170"> | <img src="images/screens/pro-120/thermostat.jpg" alt="NSPanel Pro 120" height="170"> |
+
+The smallest one:
+
+```json
+{"id": "heating", "type": "thermostat", "title": "Heating", "item": "Heating_Setpoint"}
+```
+
 A room's heating (or cooling): its target temperature set on a ring.
 
 | Key | Value | |
@@ -892,8 +1079,8 @@ A room's heating (or cooling): its target temperature set on a ring.
 | `current` | `{item}` | the temperature now, shown large in the middle |
 | `heating` | `{item}` | ON (OPEN, above 0) while it heats: "heating" under the target, in orange |
 | `cooling` | `{item}` | ... while it cools: "cooling", in blue |
-| `switch` | `{item, label?, icon?, locked?}` | a Switch item of its own, e.g. a heat pump's on / off or a boost: a pill in the ring's opening switches it (ON / OFF), lit while on. `label` on it (default: on / off as it is), `icon` before it (default `power`). With `"locked": true` off keeps the target: "off" instead of it, the ring grey, no minus and plus, no mode lit (the modes can still be chosen) |
-| `mode` | `{item, value_style?}` | its mode (a String, say), chosen with the pills under the ring; `value_style`: rules on its state with `"locked": true`: the target is not to be set in that mode (no minus and plus, the ring not dragged), e.g. `[{"equals": "schedule", "locked": true}]` |
+| `switch` | `{item, label?, icon?, locked?}` | a Switch item of its own, e.g. a heat pump's on / off or a boost: a pill in the ring's opening switches it (ON / OFF), lit while on. `label` on it (default: on / off as it is), `icon` before it (default `power`). With `"locked": true` off keeps the target: "off" instead of it, the ring grey and without its knob, no minus and plus, no mode lit (the modes can still be chosen) |
+| `mode` | `{item, value_style?}` | its mode (a String, say), chosen with the pills under the ring; `value_style`: rules on its state with `"locked": true`: the target is not to be set in that mode (no minus and plus, the ring without its knob and not dragged), e.g. `[{"equals": "schedule", "locked": true}]` |
 | `modes` | up to 4 `{"label", "value"}` | the pills: what each is called and what it sends to `mode`; without them the mode item's options in openHAB |
 | `min`, `max`, `step` | numbers | the target's range and step; by default the item's in openHAB (its state description), else 5, 30, 0.5 |
 | `unit` | up to 6 bytes | what follows the numbers instead of the degree sign and the item's unit: `%` on a dehumidifier, `°F`. Only what is shown: a command keeps the item's unit. A value now too wide with it for the large text is written smaller |
@@ -919,6 +1106,17 @@ item reports it (6 s at most); a command carries the item's unit ("21.5 °C").
 ```
 
 ### `keypad`
+
+| NSPanel | Pro Gen2 | Pro 1st gen (120) |
+|:---:|:---:|:---:|
+| <img src="images/screens/display-keypad.png" alt="NSPanel" height="170"> | <img src="images/screens/pro-gen2/keypad.jpg" alt="NSPanel Pro Gen2" height="170"> | <img src="images/screens/pro-120/keypad.jpg" alt="NSPanel Pro 120" height="170"> |
+
+The smallest one:
+
+```json
+{"id": "alarm", "type": "keypad", "title": "Alarm", "item": "Alarm_Command",
+ "buttons": [{"label": "Off", "command": "DISARM {code}"}]}
+```
 
 A code typed on the panel and sent with a button: an alarm system's modes, a door's "Open".
 
@@ -981,6 +1179,16 @@ A door: one button, the code alone to a String item a rule checks.
 
 ### `media`
 
+| NSPanel | Pro Gen2 | Pro 1st gen (120) |
+|:---:|:---:|:---:|
+| <img src="images/screens/display-media.png" alt="NSPanel" height="170"> | <img src="images/screens/pro-gen2/media.jpg" alt="NSPanel Pro Gen2" height="170"> | <img src="images/screens/pro-120/media.jpg" alt="NSPanel Pro 120" height="170"> |
+
+The smallest one:
+
+```json
+{"id": "speaker", "type": "media", "title": "Kitchen", "control": {"item": "Speaker_Control"}}
+```
+
 A speaker: what plays, its cover, previous / play-pause / next, the volume,
 and a star that opens a page of favourites.
 
@@ -1006,7 +1214,9 @@ Sonos a String item linked to `currentalbumarturl`) or the picture itself
 as a `data:image/jpeg;base64,...` address (an Image item linked to
 `currentalbumart`). The address is the lighter choice: openHAB sends an
 Image item's every new picture through the state stream, 50 to 150 KB as
-text, whether a panel shows it or not. The panel loads the picture when it
+text, whether a panel shows it or not (the NSPanel Pro lets one over 64 KB
+pass and fetches it when it shows it). On the NSPanel Pro the cover is a picture as
+any other, as large as the page has room for; on the NSPanel, the panel loads the picture when it
 changes, decodes it (JPEG, baseline or progressive; or PNG, not interlaced: Sonos sends a radio station's logo as
 one, transparent parts on the box's grey), takes the square in its middle
 and draws it 70 x 70 points large, each point 2 x 2 pixels, with rounded
@@ -1026,6 +1236,16 @@ cover the speaker sends wins over the logo.
 ```
 
 ### `media_favorites`: stations to choose from
+
+| NSPanel | Pro Gen2 | Pro 1st gen (120) |
+|:---:|:---:|:---:|
+| <img src="images/screens/display-favorites.png" alt="NSPanel" height="170"> | <img src="images/screens/pro-gen2/favorites.jpg" alt="NSPanel Pro Gen2" height="170"> | <img src="images/screens/pro-120/favorites.jpg" alt="NSPanel Pro 120" height="170"> |
+
+The smallest one:
+
+```json
+{"id": "radio", "type": "media_favorites", "title": "Radio", "stations": {"item": "Radio_Stations"}, "player": "speaker"}
+```
 
 A station catalogue as tiles, on the button pages' design: eight on a sheet,
 more on further sheets (swiped), each with an icon (or the station's logo)
@@ -1097,6 +1317,17 @@ tools/station_logo.py logo.jpg --circle --preview logo-preview.png
 
 ### `weather`
 
+| NSPanel | Pro Gen2 | Pro 1st gen (120) |
+|:---:|:---:|:---:|
+| <img src="images/screens/display-weather.png" alt="NSPanel" height="170"> | <img src="images/screens/pro-gen2/weather.jpg" alt="NSPanel Pro Gen2" height="170"> | <img src="images/screens/pro-120/weather.jpg" alt="NSPanel Pro 120" height="170"> |
+
+The smallest one:
+
+```json
+{"id": "forecast", "type": "weather", "title": "Weather",
+ "days": [{"day": 0, "icon": {"item": "Weather_Icon"}, "max": {"item": "Weather_Max"}, "min": {"item": "Weather_Min"}}]}
+```
+
 The days of the forecast, a sheet each: swiped left and right, dots at the
 bottom. A sheet shows the day and its date as the title, the condition's icon,
 the high and the low in one line ("↑ 16°  ↓ 11°"; with the condition in words
@@ -1153,8 +1384,8 @@ time series, BOM's forecast:
 | `now.temp` | number | the temperature now: home's when `weather_feed` names the item and `outdoor_temperature` is not set |
 
 The page shows a day when the item changes and when a day begins; an item
-not set yet shows "–", a text that is no such JSON (or more than 6 KB) shows
-as it is. The home screen takes today's icon, high and low from the same
+not set yet shows "–", a text that is no such JSON shows as it is, one of more
+than 6 KB as "List too long". The home screen takes today's icon, high and low from the same
 item with `"weather_feed": {"item": "Weather_Days", "codes": "bom"}`.
 
 A rule for the Bureau of Meteorology's forecast (JavaScript Scripting), after ubeaut: it fetches the daily
@@ -1256,6 +1487,16 @@ rules.JSRule({
 
 ### `qr`
 
+| NSPanel | Pro Gen2 | Pro 1st gen (120) |
+|:---:|:---:|:---:|
+| <img src="images/screens/display-qr.png" alt="NSPanel" height="170"> | <img src="images/screens/pro-gen2/qr.jpg" alt="NSPanel Pro Gen2" height="170"> | <img src="images/screens/pro-120/qr.jpg" alt="NSPanel Pro 120" height="170"> |
+
+The smallest one:
+
+```json
+{"id": "guests", "type": "qr", "title": "Guest WiFi", "text": "WIFI:T:WPA;S:Guests;P:welcome-home;;"}
+```
+
 A QR code on a white card, drawn by the panel itself, with a caption of up to two lines under it.
 
 | Key | Value | |
@@ -1273,23 +1514,30 @@ A QR code on a white card, drawn by the panel itself, with a caption of up to tw
 
 ### `image`
 
+The smallest one:
+
+```json
+{"id": "door", "type": "image", "title": "Front door", "item": "Door_Camera_Image"}
+```
+
 One picture under the title, as large as the page has room for, its shape kept: a camera's snapshot, a picture
-openHAB holds. The panel fetches it and draws it itself, in points of 3 x 3 pixels (the display takes no picture at
+openHAB holds. The NSPanel Pro shows it at its screen's own resolution. The NSPanel fetches it and draws it itself, in points of 3 x 3 pixels (the display takes no picture at
 runtime: a photo is a few thousand rectangles, a few seconds to draw; it appears as `display.cover_reveal` says,
 as the media page's cover, a picture fetched again over the last one too).
 
-| Key | Value | |
-|---|---|---|
-| `item` | item | an **Image** item (the panel fetches its picture from openHAB when the page shows it, and again when it changes), or a String item holding an address (`http(s)://...`, a path on the openHAB server `/static/...`, `data:image/...`) |
-| `url` | address | instead of `item`: a fixed address, `http(s)://...` or a path on the openHAB server (`/static/cam.jpg`) |
-| `refresh` | seconds, 0 ... 86400 | while the page shows, the picture is fetched again this long after the last one was drawn; default: 10 with `url`, 0 (only when the item changes) with `item` |
-| `pixel` | 2 ... 6 | how large a point is drawn (default 3): 2 is finer and takes about twice as long, 4 coarser and faster |
-| `icon` | icon | for the page list and shortcuts |
+| Key | Panel | Value | |
+|---|---|---|---|
+| `item` | all | item | an **Image** item (the panel fetches its picture from openHAB when the page shows it, and again when it changes), or a String item holding an address (`http(s)://...`, a path on the openHAB server `/static/...`, `data:image/...`) |
+| `url` | all | address | instead of `item`: a fixed address, `http(s)://...` or a path on the openHAB server (`/static/cam.jpg`) |
+| `refresh` | all | seconds, 0 ... 86400 | while the page shows, the picture is fetched again this long after the last one was drawn; default: 10 with `url`, 0 (only when the item changes) with `item` |
+| `pixel` | NSPanel | 2 ... 6 | how large a point is drawn (default 3): 2 is finer and takes about twice as long, 4 coarser and faster |
+| `icon` | all | icon | for the page list and shortcuts |
 
-The panel reads JPEG (baseline and progressive) and PNG, decoded as they download: the file's size does not count (an Image item's picture, which comes as text: up to 400 KB), a progressive JPEG up to about 2 megapixels, a PNG of 8192 x 8192 at most -- a large one takes long, a 2400 x 1600 PNG some 45 s (a PNG's transparent parts show dark grey). Smaller is faster: the display shows at most
-about 140 x 80 points anyway, so ask the camera for a small picture. Frigate:
+The NSPanel reads JPEG (baseline and progressive) and PNG, decoded as they download: the file's size does not count (an Image item's picture, which comes as text: up to 400 KB), a progressive JPEG up to about 2 megapixels, a PNG of 8192 x 8192 at most -- a large one takes long, a 2400 x 1600 PNG some 45 s (a PNG's transparent parts show dark grey). Smaller is faster: its display shows at most
+about 140 x 80 points anyway, so ask the camera for a small picture; for the NSPanel Pro one about as large as its
+screen. Frigate:
 `http://frigate:5000/api/<camera>/latest.jpg?h=320`. An address the panel cannot reach, or a picture it cannot
-read: the page stays empty, the log says why (Diagnostics).
+read: the page stays empty (the NSPanel Pro keeps the last picture), the log says why (Diagnostics).
 
 ```json
 {"id": "driveway", "type": "image", "title": "Driveway", "url": "http://frigate:5000/api/driveway/latest.jpg?h=320",
@@ -1297,10 +1545,65 @@ read: the page stays empty, the log says why (Diagnostics).
 ```
 
 A picture a rule writes into an Image item (a doorbell's snapshot) shows when the item changes:
-`{"id": "door", "type": "image", "title": "Front door", "item": "Doorbell_Snapshot"}`. openHAB's event stream does
-not carry the picture itself, only that it changed: the panel fetches it from openHAB's REST API, with its token.
+`{"id": "door", "type": "image", "title": "Front door", "item": "Doorbell_Snapshot"}`. A picture
+too large for the panel to take from openHAB's event stream it fetches from openHAB's REST API, with its token.
+
+### `video`
+
+*Panels: NSPanel Pro*
+
+The smallest one:
+
+```json
+{"id": "door", "type": "video", "title": "Front door", "url": "rtsp://go2rtc:8554/door"}
+```
+
+A camera's stream or a clip under the title. It plays as the page opens and stops as it is left (the
+camera's connection is let go) or the screen goes dark; a clip then goes on where it was. The ESP32 takes the page in its
+configuration and leaves it out: it is not in the swipe row there, and what opens it does nothing.
+
+| Key | Value | |
+|---|---|---|
+| `item` | item | a String item holding the address: a rule chooses what plays |
+| `url` | address | instead of `item`: `rtsp://...`, `rtsps://...`, `http(s)://...` or a path on the openHAB server (`/static/clip.mp4`) |
+| `user`, `password` | text | the camera's login, as it is; instead, it can be in the address (`rtsp://user:password@camera/stream`, special characters written as `%40`), which then counts. Over http(s) as the camera asks for it, Basic or Digest. The password is stored in the panel configuration; a backup holds it only with the passwords |
+| `fit` | `whole`, `fill` | the whole picture (default), or the room filled, the picture's edges cut |
+| `sound` | true / false | with its sound from the start (default false: a touch on the loudspeaker switches it on until the page closes) |
+| `volume` | 1 ... 100 | how loud it starts, in % of the panel's own volume (default 40; 100: as loud as the panel can). The slider over the loudspeaker changes it until the page closes |
+| `repeat` | true / false | a clip starts over at its end (default false) |
+| `keep_on` | true / false | the screen stays bright and the page open while it plays, instead of `home_after` and the screen's dimming (default false). A clip that ends does so anyway |
+| `tls_verify` | true / false | false: the certificate of a camera (`https://`, `rtsps://`) is not checked, for one it made itself (default true). The connection is encrypted still, but whoever is in between could pose as the camera and read its password. A video from openHAB goes by openHAB's own setting (Settings > openHAB) |
+| `icon` | icon | for the page list and shortcuts |
+
+What it plays: **RTSP** (over TCP, H.264; H.265 did not show a picture on every panel, set the camera to H.264 then; `rtsps://` encrypted, port 322 where none is named, without SRTP: UniFi Protect's address
+without its `?enableSrtp`), **HLS** (`.m3u8`), **MJPEG** (`multipart/x-mixed-replace`), and **files** over
+http(s) (mp4, webm, mkv, ts). What an address is, its ending or the server's answer tells. The log leaves the login out. A camera's smaller
+stream (up to about 1280 x 720) is enough for the panel and starts sooner. WebRTC is not among them: go2rtc and Frigate offer
+the same camera as RTSP (`rtsp://<host>:8554/<camera>`).
+
+A touch shows the controls for a few seconds: the whole screen, the sound and its volume where there is one, pause and play, and a clip's place. A stream paused lets go of its connection and keeps its last picture; play shows what is live then, as does coming back to the page or the screen coming on again.
+A camera that describes its stream badly (its picture's parameter sets left out, a second format named that it does not send,
+its AAC sound packed twice, as Bosch cameras do) is played all the same; the log names what it offers. A sound the panel cannot
+read is left out.
+
+A stream that breaks off or cannot be reached is taken up again by itself, first after 2 seconds, then up to every 30; the log
+says why (Diagnostics).
+
+```json
+{"id": "door", "type": "video", "title": "Front door", "icon": "cctv", "url": "rtsp://go2rtc:8554/door", "keep_on": true}
+```
+
+With `display.open_page` a rule opens the page as the doorbell rings.
 
 ### `system`
+
+<img src="images/screens/display-info.png" alt="system" width="360">
+
+The smallest one:
+
+```json
+{"id": "info", "type": "system"}
+```
 
 The info page is built in, like the settings page: always there with the id
 `info`, never deleted; a page `{"id": "info", "type": "system", "title"}` in
@@ -1310,8 +1613,7 @@ an icon, a small label and the value each (a value too long for its line in
 two smaller lines): the firmware, the display design (or that it is
 outdated), the uptime, the free memory, the PSRAM, the WiFi network (its
 signal as a small icon), the IP address and openHAB's host (protocol and port
-with the label). The labels follow the language and can be replaced with
-`display.texts.system` (8 strings, in this order).
+with the label). The labels follow the language.
 
 With an IPv6 address the IP card shows the IPv4 address above it and the IPv6
 address below (shortened in the middle when it does not fit; on an IPv6-only
@@ -1325,9 +1627,9 @@ cross, goes back to the info page.
 ### The settings page
 
 Built in: always there with the id `settings`, never configured (no page may
-use that id); reach it from a button or a shortcut's `open` (the swipe row
-takes button pages only). The screen's settings on the panel itself: sliders for the brightness in use
+use that id); reach it from a button or a shortcut's `open` (it cannot
+be in the swipe row). The screen's settings on the panel itself: sliders for the brightness in use
 and when idle and for the time until idle (`display.screen`), and a restart
 button that asks for a second tap. What is set there is kept like a change in
 the web interface, and sent to a linked item. Its title is "Settings" /
-"Einstellungen" (`display.texts.settings_title`).
+"Einstellungen".
