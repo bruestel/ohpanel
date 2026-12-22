@@ -38,8 +38,8 @@ The panel installs OHpanel by itself, with one line typed on its screen. No comp
 the panel from the factory: the app store **F-Droid** and the terminal **Termux**.
 
 > [!NOTE]
-> **This works from the release after 0.28.1 on,** the first one with the app. Until then
-> [install from a computer](#install-from-a-computer-adb).
+> The app is in every release after 0.28.1. While 0.28.1 is still the
+> [latest one](https://github.com/bruestel/ohpanel/releases/latest), the line below finds no app and installs nothing.
 
 1. Open **F-Droid**, a tile on the eWeLink app's own pages.
 2. Tap the green magnifier, search for **termux** and choose **Termux**, "Terminal emulator with packages". Its add-ons
@@ -194,13 +194,13 @@ ones are for PCs, not for a Raspberry Pi) and unpack them. Open a terminal in th
 
 Download `ohpanel-nspanel-pro-<version>.apk` from the
 [latest release](https://github.com/bruestel/ohpanel/releases/latest). It has the version of the NSPanel's firmware and is
-the same for all NSPanel Pro models.
+the same for all NSPanel Pro models. Releases up to 0.28.1 do not have it.
 
-> [!NOTE]
-> **Releases up to 0.28.1 do not have it.** Until the next one, build it. This needs a JDK 17 or newer, the Android SDK,
-> Node.js with npm, Python with Pillow and NumPy, and `rsvg-convert`:
+> [!TIP]
+> **To build it yourself** you need a JDK 17 or newer, the Android SDK, Node.js with npm, Python with Pillow and NumPy,
+> and `rsvg-convert`:
 >
->     git clone --branch nspanel-pro-experimental https://github.com/bruestel/ohpanel.git
+>     git clone https://github.com/bruestel/ohpanel.git
 >     cd ohpanel/android
 >     echo "sdk.dir=/path/to/your/Android/Sdk" > local.properties
 >     ./gradlew assembleMinified        # -> app/build/outputs/apk/minified/app-minified.apk

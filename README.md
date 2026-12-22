@@ -34,8 +34,8 @@ NSPanel (ESP32), in place of Sonoff's, and an **Android app** for the NSPanel Pr
 | **NSPanel Pro 86** (first generation) | 480 x 480 | an Android app | ❔ Should run, not tested | [Guide](docs/install-nspanel-pro.md#nspanel-pro-86-first-generation) |
 
 - **Stable:** in every [release](https://github.com/bruestel/ohpanel/releases/latest), with updates from the web interface.
-- **Experimental:** runs on the author's panels and changes often. The releases after 0.28.1 have its APK; until then you
-  [build it yourself](docs/install-nspanel-pro.md#get-the-apk).
+- **Experimental:** runs on the author's panels and changes often. In every release after 0.28.1, with updates from the web
+  interface.
 - **Not tested:** nobody has tried it yet. [Tell us](https://github.com/bruestel/ohpanel/issues) if you do.
 
 ## What it does
