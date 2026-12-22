@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_title">Miten OHpanelin pitäisi toimia?</string>
+    <string name="setup_interface">Paneelin käyttöliittymänä</string>
+    <string name="setup_interface_sub">eWeLink käynnistää OHpanelin, sen ulkoasun ja takaisin-painikkeen</string>
+    <string name="setup_beside">eWeLinkin rinnalla</string>
+    <string name="setup_beside_sub">eWeLink pysyy ennallaan</string>
+    <string name="setup_web">tai verkkokäyttöliittymässä: %1$s</string>
+    <string name="setup_busy">Määritetään: eWeLink-sovellus käynnistyy uudelleen …</string>
+    <string name="setup_not_started">verkkopalvelu ei ole vielä käynnissä</string>
+</resources>

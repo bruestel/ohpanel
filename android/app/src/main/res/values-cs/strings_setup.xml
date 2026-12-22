@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_title">Jak má OHpanel běžet?</string>
+    <string name="setup_interface">Jako rozhraní panelu</string>
+    <string name="setup_interface_sub">eWeLink spouští OHpanel, jeho vzhled a tlačítko zpět</string>
+    <string name="setup_beside">Vedle eWeLink</string>
+    <string name="setup_beside_sub">eWeLink zůstane, jak je</string>
+    <string name="setup_web">nebo ve webovém rozhraní: %1$s</string>
+    <string name="setup_busy">Nastavuje se: aplikace eWeLink se restartuje …</string>
+    <string name="setup_not_started">webová služba ještě neběží</string>
+</resources>

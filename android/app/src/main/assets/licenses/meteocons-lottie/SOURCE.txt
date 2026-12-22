@@ -1,0 +1,3 @@
+Meteocons by Bas Milius, the Lottie animations of @meteocons/lottie 0.1.0 (npm), style "fill":
+https://github.com/basmilius/meteocons (packages/lottie). MIT License (LICENSE beside this file).
+The icons the weather code tables use (shared/design/weather-icons.json), copied as they are.

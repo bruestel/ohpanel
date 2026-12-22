@@ -1,0 +1,23 @@
+The wake word (app/src/main/kotlin/net/bruestel/ohpanel/voice/wake)
+
+Models in assets/wake (okay_nabu, hey_jarvis, hey_mycroft, alexa): microWakeWord models by Kevin Ahrendt, from
+ESPHome's micro-wake-word-models (https://github.com/esphome/micro-wake-word-models), Apache License 2.0 -- the
+licence OHpanel itself is under (LICENSE in the repository). Unchanged. The words are their owners' names and marks.
+
+hey_openhab (assets/wake): a microWakeWord model by the jVoice project, from micro-wakeword4j
+(https://github.com/jvoice-project/micro-wakeword4j, src/main/resources/io/github/jvoiceproject/microwakeword/models),
+Apache License 2.0. Unchanged. English only. The licence and NOTICE files beside it there are ESPHome's and name the
+Open Home Foundation, though the model is the jVoice project's own: that NOTICE is kept as given, in
+licenses/hey_openhab/NOTICE-micro-wake-word-models. Its training data (licenses/hey_openhab/DATA_SOURCES.md, from the
+project's training folder): only audio usable commercially with at most attribution -- the Piper en_US-libritts-high
+voice (CC BY 4.0) through piper-sample-generator (MIT), LibriTTS, LibriSpeech and the AMI Meeting Corpus (CC BY 4.0),
+DiPCo (CDLA-Permissive-1.0, evaluation only), the CC BY / CC0 / public domain parts of MUSAN and FSD50K, the Room
+Impulse Response and Noise Database (Apache 2.0); trained with microWakeWord (Apache 2.0). The credits of the MUSAN
+and FSD50K files used: licenses/hey_openhab/musan_music.txt, musan_noise.txt and fsd50k.csv. "openHAB" is the
+openHAB Foundation's name, used only to say what the model detects.
+
+MicroFrontend.kt: ported from TensorFlow Lite Micro's audio frontend
+(tensorflow/lite/experimental/microfrontend/lib), Copyright 2018 The TensorFlow Authors, Apache License 2.0;
+its FFT from KISS FFT, Copyright (c) 2003-2010 Mark Borgerding, BSD 3-Clause License: KISSFFT-BSD-3-Clause.txt.
+
+TensorFlow Lite (LiteRT, com.google.ai.edge.litert): Copyright The TensorFlow Authors, Apache License 2.0.

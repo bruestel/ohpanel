@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Android shows the moment OHpanel starts, before its first frame: black, the logo where the screen
+     (MainActivity) and the eWeLink app's start screen (EwelinkStartScreen) have it: it stays put from the
+     eWeLink app to OHpanel: first, in the upper part (MainActivity LOGO_TOP), across the middle. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@android:color/black" />
+    <item android:drawable="@drawable/logo" android:gravity="top|center_horizontal"
+        android:top="120dp" android:width="287dp" android:height="64dp" />
+</layer-list>
