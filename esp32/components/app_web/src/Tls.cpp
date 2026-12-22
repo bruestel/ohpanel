@@ -33,6 +33,8 @@ const char *const kNotBefore = "20250101000000", *const kNotAfter = "20491231235
    before it runs out, by the same CA (a browser trusting the CA notices nothing; one where it was only accepted
    warns again). Issued while the clock is not set yet (the first start, before NTP) it gets the CA's dates, and is
    issued anew once the clock is (appnet::on_clock_set). One valid longer (0.26's 820 days) is issued anew too. */
+/* What the CA may vouch for besides the names added: .local and the suffixes home routers hand out. */
+constexpr const char *kSuffixes[] = {"local", "lan", "home", "home.arpa", "internal", "localdomain", "fritz.box"};
 constexpr int kServerDays = 90;
 constexpr int kRenewDays = 30;
 constexpr int kMaxServerDays = kServerDays + 2;   // its span: a day back from when it was issued, and some slack
@@ -208,7 +210,7 @@ bool parse_prefix(const std::string &s, std::string &addr_mask) {
 
 std::string name_constraints(const std::vector<std::string> &extra) {
   std::string subtrees;
-  for (const char *dns : {"local", "lan", "home", "home.arpa", "internal", "localdomain", "fritz.box"})
+  for (const char *dns : kSuffixes)
     subtrees += tlv(0x30, tlv(0x82, dns));   // GeneralSubtree { base dNSName }
   for (const std::string &e : extra) {   // the names the user added (they and the ones under them), and prefixes
     std::string addr_mask;
@@ -642,6 +644,16 @@ bool clear_server() {
 std::vector<std::string> extra_hosts() {
   std::lock_guard<std::mutex> lock(g_mx);
   return split(nvs_get("hosts"));
+}
+
+bool allowed(const std::string &name) {
+  const auto under = [&name](const std::string &s) {
+    return name == s || (name.size() > s.size() && name.ends_with(s) && name[name.size() - s.size() - 1] == '.');
+  };
+  return std::any_of(std::begin(kSuffixes), std::end(kSuffixes), under) || [&] {
+    const auto added = extra_hosts();
+    return std::any_of(added.begin(), added.end(), under);
+  }();
 }
 
 bool covered(const uint8_t *ip, size_t len) {

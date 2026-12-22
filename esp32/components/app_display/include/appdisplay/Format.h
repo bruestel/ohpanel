@@ -122,7 +122,7 @@ struct DisplaySettings {
   SoundSettings sound;
 };
 
-/* Reads display.* (language, texts overrides, formats); a missing or null
+/* Reads display.* (language, formats); a missing or null
    object yields the defaults. */
 DisplaySettings display_settings(const cJSON *display);
 

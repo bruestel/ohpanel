@@ -113,6 +113,7 @@ button{font:inherit}
                   cursor:pointer;border-radius:6px}
 .navbar .menu-btn svg{width:1.5rem;height:1.5rem;fill:var(--theme)}
 main{max-width:56rem;margin:0 auto;padding:1rem;display:grid;gap:1rem}
+body.widepage main{max-width:96rem}
 section[data-page]{display:grid;gap:1rem}
 @media(max-width:960px){
   .sidebar{transform:translateX(-100%);transition:transform .25s cubic-bezier(.4,0,.2,1);box-shadow:none}
@@ -197,6 +198,8 @@ input:not([type=checkbox]):focus,select:focus,textarea:focus,
 input:not([type=checkbox]):focus-visible,select:focus-visible,textarea:focus-visible{outline:none;box-shadow:inset 0 0 0 1px var(--alt)}
 input[type=checkbox]:focus:not(:focus-visible){outline:none}  /* a click leaves no ring; the keyboard's stays */
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.75rem}
+/* side by side: the inputs on one line, a label that wraps over two growing upwards */
+.row>label:not(.check){align-content:end}
 .actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
 #uTestBox{margin:0 0 .85rem}
 #uTestBox .sub{color:var(--dim);font-size:13px}
@@ -295,6 +298,14 @@ input[type=file]::file-selector-button{appearance:none;height:2rem;padding:0 .9r
 /* the panel's settings, a tile each: in columns as they fit, each tile right under the one above it (no gaps
    beside a tall one), one under the other on a phone */
 .tiles{columns:22rem;column-gap:1rem}
+/* the pages first, across the page; a large window: in two columns with the cards after them, as they fit (each
+   column about as long as the other) */
+.tiles>.pgcard{column-span:all;margin-bottom:1rem}
+@media(min-width:1280px){
+  .tiles{columns:2}
+  .tiles>.pgcard{column-span:none}
+}
+
 .tiles>.card{break-inside:avoid;margin-bottom:1rem}
 .tiles>.card:last-child{margin-bottom:0}
 .row.stack{grid-template-columns:minmax(0,1fr)}
@@ -451,7 +462,7 @@ dialog.mgallery{width:min(92vw,34rem)}
    showing (80 % large, faint); a click on one goes there. Without the room
    for them (narrow screens) the page alone. */
 .pvstage{position:relative;display:flex;justify-content:center;padding:.3rem 0;overflow:hidden}
-.pvstage .pvwrap{flex:none;width:min(100%,calc(var(--pv-vw) + 2px));z-index:2;box-shadow:0 6px 24px rgba(0,0,0,.3)}
+.pvstage .pvwrap{flex:none;width:min(100%,calc(var(--pv-vw) + 2px));z-index:2}
 .pvpeek{position:absolute;top:50%;width:calc(var(--pv-vw) + 2px);height:calc(var(--pv-vh) + 2px);
   margin-top:calc(-.5 * (var(--pv-vh) + 2px));border-radius:.6rem;overflow:hidden;
   transform:scale(.8);filter:brightness(.45) saturate(.7);cursor:pointer;z-index:1;transition:filter .2s}
@@ -468,7 +479,7 @@ dialog.mgallery{width:min(92vw,34rem)}
          color:inherit;display:grid;place-items:center;cursor:pointer;padding:0}
 .pvarrow svg{width:1.4rem;height:1.4rem;fill:currentColor}
 .pvarrow:hover:not(:disabled){background:rgba(127,127,127,.15)}
-.pvarrow:disabled{opacity:.3;cursor:default}
+.pvarrow:disabled{visibility:hidden}
 .pvarrow[hidden]{visibility:hidden;display:grid}
 /* the outlines in the theme's text colour (--ed, drawPage): white on the dark backgrounds, black on White */
 .pv .ed{position:absolute;border:2px dashed color-mix(in srgb,var(--ed,#fff) 22%,transparent);border-radius:.6rem;
@@ -480,8 +491,50 @@ dialog.mgallery{width:min(92vw,34rem)}
 .pv .ed.drag{border:2px solid var(--theme);background:color-mix(in srgb,var(--theme) 18%,transparent)}
 .pv .ed.drop{border:2px solid #fff;background:rgba(255,255,255,.18)}
 .pvwrap.editing{cursor:default}
-.pved{margin-top:.9rem;border-top:1px solid var(--line);padding-top:.9rem}
 .pved h3{margin:0 0 .6rem;font-size:15px}
+/* the preview and what is selected in it side by side, the preview standing while the settings scroll; narrow: one
+   under the other, the preview small and standing at the top */
+.pvcols{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem 1.5rem}
+.pvleft,.pvright{min-width:0}
+.pvtop{display:flex;align-items:flex-end;gap:.75rem;margin-bottom:.5rem}
+.pvtop label{flex:1;min-width:0}
+.modes{display:inline-flex;flex:none;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.modes button{appearance:none;border:0;background:transparent;color:var(--dim);font:inherit;font-size:14px;height:2.3rem;
+  padding:0 .8rem;display:inline-flex;align-items:center;gap:.35rem;cursor:pointer}
+.modes button+button{border-left:1px solid var(--line)}
+.modes button svg{width:1rem;height:1rem;fill:currentColor}
+.modes button:hover{background:rgba(127,127,127,.12)}
+.modes button[aria-pressed=true]{background:var(--theme);color:#fff;font-weight:600}
+.edtop{display:flex;align-items:center;gap:.5rem;margin:0 0 .6rem}
+.edtop h3{margin:0;flex:1;min-width:0}
+.edtop .doclink{float:none;margin:0;flex:none}
+.edtop .crumb{font-size:13px;color:var(--dim);white-space:nowrap}
+.edtop .unsel{appearance:none;border:0;background:transparent;color:var(--dim);border-radius:6px;width:2rem;height:2rem;
+  display:grid;place-items:center;cursor:pointer;flex:none}
+.edtop .unsel:hover{background:rgba(127,127,127,.15);color:var(--fg)}
+.edtop .unsel svg{width:1.2rem;height:1.2rem;fill:currentColor}
+.parts{display:grid;gap:.9rem 1.2rem;margin:.4rem 0 .8rem}
+.parts h4{margin:0 0 .15rem;padding:0 .6rem;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+.parts button{display:flex;align-items:center;gap:.6rem;width:100%;padding:.42rem .6rem;border:0;border-radius:6px;
+  background:transparent;font:inherit;font-size:14px;color:inherit;text-align:left;cursor:pointer}
+.parts button:hover{background:rgba(127,127,127,.12)}
+.parts button .pn{flex:none}
+.parts button .pi{margin-left:auto;min-width:0;color:var(--dim);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.parts button.add{color:var(--theme);font-weight:600}
+.parts button.off .pn{color:var(--dim)}
+@media(min-width:880px){
+  .pvcols{grid-template-columns:minmax(0,1fr) minmax(20rem,1fr);align-items:start}
+  .pvleft{position:sticky;top:calc(2.75rem + .75rem);z-index:4}
+  .pvright{border-left:1px solid var(--line);padding-left:1.5rem;min-height:24rem}
+}
+@media(min-width:1240px){.parts{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
+@media(max-width:879px){
+  .pvleft{position:sticky;top:2.75rem;z-index:6;background:var(--surface);margin:0 -1rem;padding:.4rem 1rem .5rem;
+    box-shadow:0 8px 10px -8px rgba(0,0,0,.3)}
+  .pvleft .pvstage .pvwrap{width:min(100%,calc(var(--pv-vw) + 2px),calc(34vh * var(--pv-ar)))}
+  .pvleft .pvpeek,.pvleft .pvhint{display:none!important}
+  .pvright{border-top:1px solid var(--line);padding-top:.9rem}
+}
 .pved .row{margin-bottom:.6rem}
 /* fields side by side start at the top: a colour field of two lines beside an icon field of one */
 .pved .row>label,.pved .row>.field{align-content:start}
@@ -835,8 +888,6 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
       </div>
     </div>
   </div>
-  <button class="b sec editbtn" id="vEdit" type="button" aria-pressed="false" hidden
-    title="Edit the panel by clicking its parts in the preview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z"/></svg><span id="vEditLabel">Edit preview</span></button>
   <div class="savebar" id="saveBar" hidden role="status" aria-live="polite">
     <span class="dot warn" aria-hidden="true"></span><span id="sbText">Unsaved panel changes</span>
     <button class="b sec" id="sbDiscard" type="button">Discard</button>
@@ -872,7 +923,7 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
       <div class="stats" id="sRelays"></div>
     </div>
     <div class="card">
-      <h2 data-doc="docs/install.md#write-the-display-design">Display</h2>
+      <h2 data-doc="docs/install-nspanel.md#write-the-display-design">Display</h2>
       <p class="sub">What the display reports about itself.</p>
       <div class="stats">
         <div class="stat"><b id="sDModel">–</b><span>Model</span></div>
@@ -899,7 +950,7 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
       </div>
     </div>
     <div class="card">
-      <h2 data-doc="docs/install.md#a-server-certificate-of-your-own">Security</h2>
+      <h2 data-doc="docs/install-nspanel.md#a-server-certificate-of-your-own">Security</h2>
       <p class="sub">How this page and the panel are protected; changed under <a href="#security">Security</a>.</p>
       <div class="stats">
         <div class="stat"><b id="sConn">–</b><span>This connection</span></div>
@@ -912,7 +963,7 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
       </div>
     </div>
     <div class="card">
-      <h2 data-doc="docs/install.md#connect-openhab">openHAB</h2>
+      <h2 data-doc="docs/install-nspanel.md#connect-openhab">openHAB</h2>
       <p class="sub">The connection to openHAB's event stream.</p>
       <div class="stats">
         <div class="stat"><b id="sOpenhab">–</b><span>State</span></div>
@@ -927,7 +978,7 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
   <!-- WLAN -->
   <section data-page="wifi" hidden>
     <div class="card">
-      <h2 data-doc="docs/install.md#join-your-wifi">WiFi</h2>
+      <h2 data-doc="docs/install-nspanel.md#join-your-wifi">WiFi</h2>
       <p class="sub">The home network the panel joins.</p>
       <div id="wNow" hidden>
         <div class="stats">
@@ -978,7 +1029,7 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
       </form>
     </div>
     <div class="card">
-      <h2 data-doc="docs/install.md#join-your-wifi">Setup hotspot</h2>
+      <h2 data-doc="docs/install-nspanel.md#join-your-wifi">Setup hotspot</h2>
       <p class="sub">Opens when the panel cannot reach its network, or when the right button on the panel is held
         for 15 seconds (the panel then leaves its network for 10 minutes; a short press on either button closes it
         again, doing what it always does as well). It is an open network named like the panel; the display shows its name and a QR code to join, the
@@ -992,7 +1043,7 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
   <!-- openHAB -->
   <section data-page="openhab" hidden>
     <div class="card">
-      <h2 data-doc="docs/install.md#connect-openhab">openHAB</h2>
+      <h2 data-doc="docs/install-nspanel.md#connect-openhab">openHAB</h2>
       <p class="sub">The panel reads item states from openHAB and sends commands to it through the REST API.</p>
       <div class="offer" id="hFound"></div>
       <form id="hForm">
@@ -1044,13 +1095,20 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
   <!-- Panel -->
   <section data-page="panel" hidden>
     <div class="card">
-      <h2 data-doc="docs/install.md#your-first-pages">Preview</h2>
+      <h2>Preview</h2>
       <p class="sub">Layout, fonts and pictures come from the display design; values are live from openHAB where
         the panel already receives them.</p>
-      <div class="row" style="margin-bottom:.75rem">
+      <div class="pvcols">
+      <div class="pvleft">
+      <div class="pvtop">
         <label>Page<select id="vPage"></select></label>
-        <span class="msg" id="vMsg"></span>
+        <!-- what a click in the preview does: tap as on the panel, or select a part to set it up -->
+        <div class="modes" role="group" aria-label="What a click in the preview does">
+          <button id="vUse" type="button" aria-pressed="true" title="Tap as on the panel: buttons open their pages, swipe to the next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11.2V5.5a2 2 0 0 1 4 0v4.2l4.6.8a2.5 2.5 0 0 1 2 2.9l-.9 5.1A3 3 0 0 1 15.8 21h-4.6a3 3 0 0 1-2.4-1.2l-4.1-5.5a1.6 1.6 0 0 1 2.4-2.1z"/></svg>Use</button>
+          <button id="vEdit" type="button" aria-pressed="false" title="Click a part to set it up, a + to add one"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z"/></svg>Edit</button>
+        </div>
       </div>
+      <span class="msg" id="vMsg"></span>
       <div class="pvstage" id="vStage">
         <div class="pvpeek left" id="vPeekL" hidden><div class="pv" id="vBoxL"></div></div>
         <div class="pvpeek right" id="vPeekR" hidden><div class="pv" id="vBoxR"></div></div>
@@ -1059,13 +1117,15 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
         <button class="pvarrow next" id="vNext" type="button" title="Next page (swipe left)" aria-label="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 16.6 13.2 12 8.6 7.4 10 6l6 6-6 6z"/></svg></button>
       </div>
       <div class="pvnav">
-        <button class="pvarrow" id="vUp" type="button" title="Previous sheet (swipe down)" aria-label="Previous sheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.4 15.4 12 10.8l4.6 4.6L18 14l-6-6-6 6z"/></svg></button>
-        <button class="pvarrow" id="vDown" type="button" title="Next sheet (swipe up)" aria-label="Next sheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z"/></svg></button>
+        <button class="pvarrow" id="vUp" type="button" hidden title="Previous sheet (swipe down)" aria-label="Previous sheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.4 15.4 12 10.8l4.6 4.6L18 14l-6-6-6 6z"/></svg></button>
+        <button class="pvarrow" id="vDown" type="button" hidden title="Next sheet (swipe up)" aria-label="Next sheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z"/></svg></button>
         <button class="b sec" id="vBack" type="button">Back</button>
         <button class="b sec" id="vStart" type="button">Start</button>
-        <span class="sub">Use it like the panel: swipe (or the arrows, or the arrow keys), tap buttons to open pages, the cross goes back.</span>
+        <span class="sub pvhint" id="vHint">Use: as the panel, swipe (or the arrows, or the arrow keys), tap buttons to open pages, the cross goes back.</span>
       </div>
-      <div class="pved" id="vEd" hidden></div>
+      </div>
+      <div class="pvright"><div class="pved" id="vEd"></div></div>
+      </div>
       <div id="vStash" hidden>
         <label>Date format<select id="vDate"></select>
           <input id="vDateOwn" type="text" maxlength="48" spellcheck="false" placeholder="%A, %e %B" hidden
@@ -1087,24 +1147,24 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
       </div>
       <div class="themerow" id="vTheme"></div>
     </div>
-    <div class="card">
-      <h2 data-doc="docs/panel-config.md#pages">Pages</h2>
-      <p class="sub">Swiping goes through the swipe row in this order. Its first page (★) is the start page: the
-        panel starts there and goes back to it; drag a page by its handle to order it. Lights, covers, media players
-        and favourites open from a tile or a shortcut, every other page can go into the row too.</p>
-      <div class="pgarea">
-        <h3>Swipe row <span class="sub">its first is the start page</span></h3>
-        <div class="pages" id="pgRow"></div>
-        <button class="pgadd" type="button" id="pgAddRow" aria-expanded="false">+ Add to the swipe row</button>
-      </div>
-      <div class="pgarea">
-        <h3>Other pages <span class="sub">opened from tiles and shortcuts</span></h3>
-        <div class="pages" id="pgOther"></div>
-        <button class="pgadd" type="button" id="pgAddOther" aria-expanded="false">+ Add a page</button>
-      </div>
-      <div class="pgpick" id="pgPick" hidden></div>
-    </div>
     <div class="tiles">
+      <div class="card pgcard">
+        <h2 data-doc="docs/panel-config.md#pages">Pages</h2>
+        <p class="sub">Swiping goes through the swipe row in this order. Its first page (★) is the start page: the
+          panel starts there and goes back to it; drag a page by its handle to order it. Lights, covers, media players
+          and favourites open from a tile or a shortcut, every other page can go into the row too.</p>
+        <div class="pgarea">
+          <h3>Swipe row <span class="sub">its first is the start page</span></h3>
+          <div class="pages" id="pgRow"></div>
+          <button class="pgadd" type="button" id="pgAddRow" aria-expanded="false">+ Add to the swipe row</button>
+        </div>
+        <div class="pgarea">
+          <h3>Other pages <span class="sub">opened from tiles and shortcuts</span></h3>
+          <div class="pages" id="pgOther"></div>
+          <button class="pgadd" type="button" id="pgAddOther" aria-expanded="false">+ Add a page</button>
+        </div>
+        <div class="pgpick" id="pgPick" hidden></div>
+      </div>
       <div class="card">
         <h2 data-doc="docs/panel-config.md#display">Screen</h2>
         <p class="sub">How bright it is in use and idle, and off at night: then a touch only wakes it. Each number
@@ -1159,41 +1219,41 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
           again is sent once the screen was off; nothing is sent while it is off.</p>
         <div class="screen"><div class="field">Item<div id="vCurPage"></div></div></div>
       </div>
-    </div>
-    <div class="card">
-      <h2 data-doc="docs/panel-config.md">Advanced</h2>
-      <p class="sub">The whole configuration of the display: the preview, the pages and the display settings edit it,
-        Save (on top) stores it on the panel. The format is described in docs/panel-config.md; saving checks it and
-        lists what is wrong.</p>
-      <div class="actions">
-        <button class="b sec" id="pDownload" type="button">Download</button>
-        <button class="b sec" id="pUpload" type="button">Upload…</button>
-        <button class="b sec" id="pReset" type="button">Restore default</button>
-        <input type="file" id="pFile" accept=".json,application/json" hidden>
+      <div class="card">
+        <h2 data-doc="docs/panel-config.md">Advanced</h2>
+        <p class="sub">The whole configuration of the display: the preview, the pages and the display settings edit it,
+          Save (on top) stores it on the panel. The format is described in docs/panel-config.md; saving checks it and
+          lists what is wrong.</p>
+        <div class="actions">
+          <button class="b sec" id="pDownload" type="button">Download</button>
+          <button class="b sec" id="pUpload" type="button">Upload…</button>
+          <button class="b sec" id="pReset" type="button">Restore default</button>
+          <input type="file" id="pFile" accept=".json,application/json" hidden>
+        </div>
+        <div class="msg" id="pMsg"></div>
+        <details class="jsonbox" id="pJsonBox">
+          <summary>JSON <span class="sub" id="pJsonState"></span></summary>
+          <div class="actions" style="margin:.5rem 0">
+            <button class="b sec" id="pFormat" type="button">Format</button>
+            <span class="msg" id="pJsonErr"></span>
+          </div>
+          <div class="code">
+            <div class="gutter" id="pGutter" aria-hidden="true"></div>
+            <pre class="hl" id="pHl" aria-hidden="true"></pre>
+            <textarea id="pJson" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+          </div>
+          <div class="row" style="margin-top:.75rem">
+            <label>Find openHAB item<input type="text" id="iQuery" placeholder="e.g. office light" autocomplete="off"></label>
+            <label>Type<select id="iType">
+              <option value="">any</option><option>Switch</option><option>Dimmer</option><option>Rollershutter</option>
+              <option>Number</option><option>String</option><option>DateTime</option><option>Color</option>
+              <option>Contact</option><option>Player</option><option>Group</option>
+            </select></label>
+          </div>
+          <div class="msg" id="iMsg">Click an item to insert its name at the cursor.</div>
+          <div class="items" id="iList"></div>
+        </details>
       </div>
-      <div class="msg" id="pMsg"></div>
-      <details class="jsonbox" id="pJsonBox">
-        <summary>JSON <span class="sub" id="pJsonState"></span></summary>
-        <div class="actions" style="margin:.5rem 0">
-          <button class="b sec" id="pFormat" type="button">Format</button>
-          <span class="msg" id="pJsonErr"></span>
-        </div>
-        <div class="code">
-          <div class="gutter" id="pGutter" aria-hidden="true"></div>
-          <pre class="hl" id="pHl" aria-hidden="true"></pre>
-          <textarea id="pJson" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
-        </div>
-        <div class="row" style="margin-top:.75rem">
-          <label>Find openHAB item<input type="text" id="iQuery" placeholder="e.g. office light" autocomplete="off"></label>
-          <label>Type<select id="iType">
-            <option value="">any</option><option>Switch</option><option>Dimmer</option><option>Rollershutter</option>
-            <option>Number</option><option>String</option><option>DateTime</option><option>Color</option>
-            <option>Contact</option><option>Player</option><option>Group</option>
-          </select></label>
-        </div>
-        <div class="msg" id="iMsg">Click an item to insert its name at the cursor.</div>
-        <div class="items" id="iList"></div>
-      </details>
     </div>
   </section>
 
@@ -1272,7 +1332,7 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
       </form>
     </div>
     <div class="card">
-      <div class="tlshead"><h2 data-doc="docs/install.md#a-server-certificate-of-your-own">HTTPS</h2><span class="tlspill" id="tState"><span class="dot" aria-hidden="true"></span>&nbsp;</span></div>
+      <div class="tlshead"><h2 data-doc="docs/install-nspanel.md#a-server-certificate-of-your-own">HTTPS</h2><span class="tlspill" id="tState"><span class="dot" aria-hidden="true"></span>&nbsp;</span></div>
       <p class="sub">Encrypted access with a certificate from the panel's certificate authority (CA). Install the CA once
         on each device and the browser opens the panel without a warning. The CA vouches for local names and private
         addresses only, nothing on the internet.</p>
@@ -1325,7 +1385,7 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
   </section>
   <section data-page="firmware" hidden>
     <div class="card">
-      <h2 data-doc="docs/install.md#updates">Updates</h2>
+      <h2 data-doc="docs/install-nspanel.md#updates">Updates</h2>
       <p class="sub">Looks for a newer OHpanel on GitHub. The browser fetches it and hands it to the panel: the
         browser needs the internet, the panel does not.</p>
       <label class="check" id="uTestBox"><input type="checkbox" role="switch" id="uTest"> Test builds too
@@ -1350,9 +1410,9 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
       <div class="msg" id="oMsg"></div>
     </div>
     <div class="card">
-      <h2 data-doc="docs/install.md#write-the-display-design">Display firmware</h2>
+      <h2 data-doc="docs/install-nspanel.md#write-the-display-design">Display firmware</h2>
       <p class="sub">The design running on the screen itself (<span id="tName">ohpanel-nspanel-eu-display-&lt;version&gt;.tft</span>). Writing it takes
-        under three minutes; the screen reboots afterwards.</p>
+        about 15 minutes; the screen reboots afterwards.</p>
       <div class="msg err" id="tOutdated" hidden></div>
       <div class="row">
         <label>File<input type="file" id="tFile" accept=".tft"></label>
@@ -1400,7 +1460,7 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
   </section>
   <section data-page="diagnostics" hidden>
     <div class="card">
-      <h2 data-doc="docs/install.md#when-something-goes-wrong">Diagnostics</h2>
+      <h2 data-doc="docs/install-nspanel.md#when-something-goes-wrong">Diagnostics</h2>
       <p class="sub">The tasks with their share of a core (since the last look, every 2 seconds while this page
         is open) and their stack headroom; heap and a stored crash report, if any, in the raw data.</p>
       <div class="msg err" id="hCrash" hidden></div>
@@ -1446,12 +1506,12 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
       <p class="sub">On GitHub, as it is for the firmware running here (<span id="helpVer">–</span>). The cards in
         the other pages link to their part too (Docs next to their title).</p>
       <ul class="helplinks">
-        <li><a data-doc="README.md#quick-start">Getting started</a> <span class="sub">what it does, what you need, the first steps</span></li>
-        <li><a data-doc="docs/install.md">Installation</a> <span class="sub">flashing, WiFi, openHAB, the display design, updates</span></li>
+        <li><a data-doc="README.md#installation">Getting started</a> <span class="sub">what it does, what you need, the first steps</span></li>
+        <li><a data-doc="docs/install-nspanel.md">Installation</a> <span class="sub">flashing, WiFi, openHAB, the display design, updates</span></li>
         <li><a data-doc="docs/panel-config.md">Panel configuration</a> <span class="sub">every page type, the home screen and the display settings, with examples</span></li>
         <li><a data-doc="docs/openhab-items.md">openHAB items</a> <span class="sub">the items the examples use</span></li>
         <li><a data-doc="docs/weather-codes.md">Weather codes</a> <span class="sub">which code shows which icon</span></li>
-        <li><a data-doc="docs/install.md#when-something-goes-wrong">When something goes wrong</a></li>
+        <li><a data-doc="docs/install-nspanel.md#when-something-goes-wrong">When something goes wrong</a></li>
       </ul>
     </div>
     <div class="card">
@@ -1483,6 +1543,7 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
     <li>the password protecting this page</li>
     <li>the openHAB connection and its token</li>
     <li>device name, timezone, time server, temperature sensor</li>
+    <li>a server certificate of your own (the panel's own CA stays)</li>
     <li><b>the panel configuration</b>: pages, home screen, display settings</li>
   </ul>
   <p class="sub">Firmware, display design and icons stay. The panel reboots and opens its hotspot (an open
@@ -1626,11 +1687,13 @@ function postJson(path, data, method) {
 /* ---- tabs ---- */
 /* The address: #<tab>, on the panel page #panel/<page>[/edit] (pvKeep). */
 function hashParts() {
-  const [tab = '', page = '', mode = ''] = location.hash.slice(1).split('/');
-  let id = '';
-  try { id = decodeURIComponent(page); } catch (e) { id = ''; }
-  return {tab, page: id, edit: mode === 'edit'};
+  const [tab = '', page = '', mode = '', part = ''] = location.hash.slice(1).split('/');
+  const dec = v => { try { return decodeURIComponent(v); } catch (e) { return ''; } };
+  return {tab, page: dec(page), edit: mode === 'edit', target: partFromHash(dec(part))};
 }
+/* A numbered part in the address as the editor names it, counted from 1: "tile-3" for "tile:2" (Tile 3). */
+const partToHash = t => String(t).replace(/^([a-z_]+):(\d+)$/, (_, k, n) => k + '-' + (+n + 1));
+const partFromHash = t => t.replace(/^([a-z_]+)-(\d+)$/, (_, k, n) => k + ':' + Math.max(0, n - 1));
 
 /* ---- https (Settings, Security): the CA, the server certificate, how to install the CA ---- */
 const TLS_GUIDES = {
@@ -1975,14 +2038,17 @@ function showTab(name) {
   document.querySelectorAll('#tabs button[data-tab]').forEach(b => {
     const on = b.dataset.tab === name;
     b.setAttribute('aria-selected', on ? 'true' : 'false');
-    if (on) $('pageTitle').textContent = b.textContent.trim();
+    if (on) {
+      $('pageTitle').textContent = b.textContent.trim();
+      document.title = b.textContent.trim() + ' · OHpanel';   // the browser's tab: the page, as the NSPanel Pro's interface names it
+    }
   });
   document.body.classList.remove('menu-open');
   // a page under Settings opens its group
   if (SETTINGS.includes(name)) setGroup(true);
   markGroup(name);
   if (name === 'openhab') loadOpenhab();
-  $('vEdit').hidden = name !== 'panel';
+  document.body.classList.toggle('widepage', name === 'panel');   // the preview and its settings side by side
   // back on the panel page: its unsaved changes stay (the bar on top says so)
   if (name === 'panel' && !panelDirty()) loadPanel();
   if (name === 'firmware') loadOtaInfo();
@@ -2010,9 +2076,10 @@ window.addEventListener('hashchange', () => {
   showTab(hashParts().tab);
   // the address changed by hand (or a link): the preview follows it
   if (hashParts().tab === 'panel' && PV.cfg) {
-    const before = PV.page + '/' + !!PV.edit;
+    const at = () => PV.page + '/' + !!PV.edit + '/' + (PV.target || '');
+    const before = at();
     pvFromHash();
-    if (PV.page + '/' + !!PV.edit !== before) { PV.target = null; PV.edKey = null; pvShowEditing(); renderPreview(); }
+    if (at() !== before) { PV.edKey = null; pvShowEditing(); renderPreview(); }
   }
 });
 /* narrow screens: the sidebar slides in over the page */
@@ -3306,10 +3373,9 @@ function color(c, fallback) {
        : THEME.palette && THEME.palette[c] ? THEME.palette[c] : (PALETTE[c] || c);
 }
 
-/* Texts the panel writes itself, per display language (display.language);
-   display.texts overrides single entries. */
+/* Texts the panel writes itself, per display language (display.language). */
 // texts: begin
-// generated by tools/gen_texts.py from components/app_display/texts.json -- edit there
+// generated by esp32/tools/gen_texts.py from shared/texts/texts.json -- edit there
 const TEXTS = {
   en: {"on": "On", "off": "Off", "undefined": "–", "weekdays": ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], "weekdays_short": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], "months": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"], "months_short": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], "system_title": "Panel info", "system": ["Firmware", "Display", "Uptime", "Memory", "PSRAM", "WiFi", "IP address", "openHAB"], "design_outdated": "design outdated", "free": "free", "settings_title": "Settings", "settings": ["Brightness in use", "Dimmed brightness", "Dim after inactivity"], "never": "never", "restart": "Reboot", "restart_confirm": "Tap again to reboot", "boot_starting": "Starting", "boot_setup": "Setup", "boot_device": "Device", "boot_wifi": "WiFi", "boot_address": "Address", "boot_connected": "connected", "boot_connecting": "connecting...", "volume_title": "Volume", "mute": "Mute", "light_views": ["Bright", "Warmth", "Colour"], "today": "Today", "tomorrow": "Tomorrow", "network_title": "Network", "network": ["IPv4", "Gateway", "IPv6", "Unique local", "Link-local", "IPv6 router", "DNS", "Time server", "Name"], "cover_words": [["open", "closed", "opening", "closing"], ["up", "down", "going up", "going down"], ["retracted", "extended", "retracting", "extending"], ["open", "closed", "opening", "closing"], ["open", "closed", "opening", "closing"], ["open", "closed", "opening", "closing"]], "cover_all": "All", "cover_both": "Both", "thermostat_target": "Target", "heating": "heating", "cooling": "cooling", "keypad_sent": "Sent", "keypad_refused": "Not accepted", "keypad_enter": "Enter the code", "feed_loading": "Loading...", "feed_no_answer": "No answer from openHAB", "feed_too_long": "List too long", "feed_invalid": "Invalid list (JSON)", "confirm_on": "Switch on?", "confirm_off": "Switch off?", "confirm_do": "Carry this out?", "confirm_yes": "Yes", "confirm_no": "Cancel", "qr_wifi": "Wi-Fi", "qr_password": "Password"},
   de: {"on": "An", "off": "Aus", "undefined": "–", "weekdays": ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"], "weekdays_short": ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"], "months": ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"], "months_short": ["Jan.", "Feb.", "März", "Apr.", "Mai", "Jun.", "Jul.", "Aug.", "Sept.", "Okt.", "Nov.", "Dez."], "system_title": "Panel-Info", "system": ["Firmware", "Display", "Laufzeit", "Speicher", "PSRAM", "WLAN", "IP-Adresse", "openHAB"], "design_outdated": "Design veraltet", "free": "frei", "settings_title": "Einstellungen", "settings": ["Helligkeit bei Nutzung", "Helligkeit gedimmt", "Dimmen nach Inaktivität"], "never": "nie", "restart": "Neu starten", "restart_confirm": "Zum Neustart nochmal tippen", "boot_starting": "Startet", "boot_setup": "Einrichtung", "boot_device": "Gerät", "boot_wifi": "WLAN", "boot_address": "Adresse", "boot_connected": "verbunden", "boot_connecting": "verbindet ...", "volume_title": "Lautstärke", "mute": "Stumm", "light_views": ["Hell", "Farbtemp.", "Farbe"], "today": "Heute", "tomorrow": "Morgen", "network_title": "Netzwerk", "network": ["IPv4", "Gateway", "IPv6", "Lokal (ULA)", "Link-local", "IPv6-Router", "DNS", "Zeitserver", "Name"], "cover_words": [["offen", "geschlossen", "fährt hoch", "fährt runter"], ["oben", "heruntergelassen", "fährt hoch", "fährt runter"], ["eingefahren", "ausgefahren", "fährt ein", "fährt aus"], ["offen", "zu", "öffnet", "schließt"], ["offen", "geschlossen", "öffnet", "schließt"], ["offen", "geschlossen", "öffnet", "schließt"]], "cover_all": "Alle", "cover_both": "Beide", "thermostat_target": "Ziel", "heating": "heizt", "cooling": "kühlt", "keypad_sent": "Gesendet", "keypad_refused": "Nicht angenommen", "keypad_enter": "Code eingeben", "feed_loading": "Wird geladen...", "feed_no_answer": "Keine Antwort von openHAB", "feed_too_long": "Liste zu lang", "feed_invalid": "Ungültige Liste (JSON)", "confirm_on": "Einschalten?", "confirm_off": "Ausschalten?", "confirm_do": "Ausführen?", "confirm_yes": "Ja", "confirm_no": "Abbrechen", "qr_wifi": "WLAN", "qr_password": "Passwort"},
@@ -3320,19 +3386,19 @@ const TEXTS = {
   pt: {"on": "Ligado", "off": "Desligado", "undefined": "–", "weekdays": ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"], "weekdays_short": ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"], "months": ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"], "months_short": ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"], "system_title": "Info do painel", "system": ["Firmware", "Ecrã", "Ligado há", "Memória", "PSRAM", "WiFi", "Endereço IP", "openHAB"], "design_outdated": "design antigo", "free": "livre", "settings_title": "Definições", "settings": ["Brilho em uso", "Brilho reduzido", "Reduzir após"], "never": "nunca", "restart": "Reiniciar", "restart_confirm": "Toque de novo para reiniciar", "boot_starting": "A iniciar", "boot_setup": "Configuração", "boot_device": "Aparelho", "boot_wifi": "WiFi", "boot_address": "Endereço", "boot_connected": "ligado", "boot_connecting": "a ligar...", "volume_title": "Volume", "mute": "Mudo", "light_views": ["Brilho", "Calor", "Cor"], "today": "Hoje", "tomorrow": "Amanhã", "network_title": "Rede", "network": ["IPv4", "Gateway", "IPv6", "Local (ULA)", "Link-local", "Router IPv6", "DNS", "Servidor de hora", "Nome"], "cover_words": [["aberta", "fechada", "a abrir", "a fechar"], ["em cima", "em baixo", "a subir", "a descer"], ["recolhido", "estendido", "a recolher", "a estender"], ["aberta", "fechada", "a abrir", "a fechar"], ["aberto", "fechado", "a abrir", "a fechar"], ["aberto", "fechado", "a abrir", "a fechar"]], "cover_all": "Todas", "cover_both": "Ambas", "thermostat_target": "Alvo", "heating": "a aquecer", "cooling": "a arrefecer", "keypad_sent": "Enviado", "keypad_refused": "Não aceite", "keypad_enter": "Introduza o código", "feed_loading": "A carregar...", "feed_no_answer": "Sem resposta do openHAB", "feed_too_long": "Lista demasiado longa", "feed_invalid": "Lista inválida (JSON)", "confirm_on": "Ligar?", "confirm_off": "Desligar?", "confirm_do": "Executar?", "confirm_yes": "Sim", "confirm_no": "Cancelar", "qr_wifi": "WiFi", "qr_password": "Palavra-passe"},
   da: {"on": "Til", "off": "Fra", "undefined": "–", "weekdays": ["søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag"], "weekdays_short": ["søn", "man", "tir", "ons", "tor", "fre", "lør"], "months": ["januar", "februar", "marts", "april", "maj", "juni", "juli", "august", "september", "oktober", "november", "december"], "months_short": ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"], "system_title": "Panelinfo", "system": ["Firmware", "Skærm", "Oppetid", "Hukommelse", "PSRAM", "WiFi", "IP-adresse", "openHAB"], "design_outdated": "design forældet", "free": "fri", "settings_title": "Indstillinger", "settings": ["Lysstyrke i brug", "Dæmpet lysstyrke", "Dæmp efter"], "never": "aldrig", "restart": "Genstart", "restart_confirm": "Tryk igen for at genstarte", "boot_starting": "Starter", "boot_setup": "Opsætning", "boot_device": "Enhed", "boot_wifi": "WiFi", "boot_address": "Adresse", "boot_connected": "forbundet", "boot_connecting": "forbinder...", "volume_title": "Lydstyrke", "mute": "Lydløs", "light_views": ["Lys", "Varme", "Farve"], "today": "I dag", "tomorrow": "I morgen", "network_title": "Netværk", "network": ["IPv4", "Gateway", "IPv6", "Lokal (ULA)", "Link-local", "IPv6-router", "DNS", "Tidsserver", "Navn"], "cover_words": [["åben", "lukket", "åbner", "lukker"], ["oppe", "nede", "kører op", "kører ned"], ["inde", "ude", "kører ind", "kører ud"], ["åben", "lukket", "åbner", "lukker"], ["åben", "lukket", "åbner", "lukker"], ["åben", "lukket", "åbner", "lukker"]], "cover_all": "Alle", "cover_both": "Begge", "thermostat_target": "Mål", "heating": "varmer", "cooling": "køler", "keypad_sent": "Sendt", "keypad_refused": "Ikke accepteret", "keypad_enter": "Indtast koden", "feed_loading": "Indlæser...", "feed_no_answer": "Intet svar fra openHAB", "feed_too_long": "Listen er for lang", "feed_invalid": "Ugyldig liste (JSON)", "confirm_on": "Tænd?", "confirm_off": "Sluk?", "confirm_do": "Udfør?", "confirm_yes": "Ja", "confirm_no": "Annuller", "qr_wifi": "WiFi", "qr_password": "Adgangskode"},
   sv: {"on": "På", "off": "Av", "undefined": "–", "weekdays": ["söndag", "måndag", "tisdag", "onsdag", "torsdag", "fredag", "lördag"], "weekdays_short": ["sön", "mån", "tis", "ons", "tor", "fre", "lör"], "months": ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"], "months_short": ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"], "system_title": "Panelinfo", "system": ["Firmware", "Skärm", "Drifttid", "Minne", "PSRAM", "WiFi", "IP-adress", "openHAB"], "design_outdated": "design föråldrad", "free": "ledigt", "settings_title": "Inställningar", "settings": ["Ljusstyrka i bruk", "Dämpad ljusstyrka", "Dämpa efter"], "never": "aldrig", "restart": "Starta om", "restart_confirm": "Tryck igen för att starta om", "boot_starting": "Startar", "boot_setup": "Inställning", "boot_device": "Enhet", "boot_wifi": "WiFi", "boot_address": "Adress", "boot_connected": "ansluten", "boot_connecting": "ansluter...", "volume_title": "Volym", "mute": "Ljud av", "light_views": ["Ljus", "Värme", "Färg"], "today": "Idag", "tomorrow": "Imorgon", "network_title": "Nätverk", "network": ["IPv4", "Gateway", "IPv6", "Lokal (ULA)", "Länklokal", "IPv6-router", "DNS", "Tidsserver", "Namn"], "cover_words": [["öppen", "stängd", "öppnar", "stänger"], ["uppe", "nere", "går upp", "går ner"], ["inne", "ute", "går in", "går ut"], ["öppen", "stängd", "öppnar", "stänger"], ["öppen", "stängd", "öppnar", "stänger"], ["öppen", "stängd", "öppnar", "stänger"]], "cover_all": "Alla", "cover_both": "Båda", "thermostat_target": "Mål", "heating": "värmer", "cooling": "kyler", "keypad_sent": "Skickat", "keypad_refused": "Inte godkänt", "keypad_enter": "Ange koden", "feed_loading": "Laddar...", "feed_no_answer": "Inget svar från openHAB", "feed_too_long": "Listan är för lång", "feed_invalid": "Ogiltig lista (JSON)", "confirm_on": "Slå på?", "confirm_off": "Stäng av?", "confirm_do": "Utför?", "confirm_yes": "Ja", "confirm_no": "Avbryt", "qr_wifi": "WiFi", "qr_password": "Lösenord"},
-  nb: {"on": "På", "off": "Av", "undefined": "–", "weekdays": ["søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag"], "weekdays_short": ["søn", "man", "tir", "ons", "tor", "fre", "lør"], "months": ["januar", "februar", "mars", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "desember"], "months_short": ["jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "des"], "system_title": "Panelinfo", "system": ["Fastvare", "Skjerm", "Oppetid", "Minne", "PSRAM", "WiFi", "IP-adresse", "openHAB"], "design_outdated": "design utdatert", "free": "ledig", "settings_title": "Innstillinger", "settings": ["Lysstyrke i bruk", "Dempet lysstyrke", "Demp etter"], "never": "aldri", "restart": "Start på nytt", "restart_confirm": "Trykk igjen for å starte på nytt", "boot_starting": "Starter", "boot_setup": "Oppsett", "boot_device": "Enhet", "boot_wifi": "WiFi", "boot_address": "Adresse", "boot_connected": "tilkoblet", "boot_connecting": "kobler til...", "volume_title": "Volum", "mute": "Demp", "light_views": ["Lys", "Varme", "Farge"], "today": "I dag", "tomorrow": "I morgen", "network_title": "Nettverk", "network": ["IPv4", "Gateway", "IPv6", "Lokal (ULA)", "Link-local", "IPv6-ruter", "DNS", "Tidsserver", "Navn"], "cover_words": [["åpen", "lukket", "åpner", "lukker"], ["oppe", "nede", "går opp", "går ned"], ["inne", "ute", "går inn", "går ut"], ["åpen", "lukket", "åpner", "lukker"], ["åpen", "lukket", "åpner", "lukker"], ["åpen", "lukket", "åpner", "lukker"]], "cover_all": "Alle", "cover_both": "Begge", "thermostat_target": "Mål", "heating": "varmer", "cooling": "kjøler", "keypad_sent": "Sendt", "keypad_refused": "Ikke godtatt", "keypad_enter": "Tast inn koden", "feed_loading": "Laster...", "feed_no_answer": "Ikke svar fra openHAB", "feed_too_long": "Listen er for lang", "feed_invalid": "Ugyldig liste (JSON)", "confirm_on": "Slå på?", "confirm_off": "Slå av?", "confirm_do": "Utfør?", "confirm_yes": "Ja", "confirm_no": "Avbryt", "qr_wifi": "WiFi", "qr_password": "Passord"},
+  nb: {"on": "På", "off": "Av", "undefined": "–", "weekdays": ["søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag"], "weekdays_short": ["søn", "man", "tir", "ons", "tor", "fre", "lør"], "months": ["januar", "februar", "mars", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "desember"], "months_short": ["jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "des"], "system_title": "Panelinfo", "system": ["Fastvare", "Skjerm", "Oppetid", "Minne", "PSRAM", "WiFi", "IP-adresse", "openHAB"], "design_outdated": "design utdatert", "free": "ledig", "settings_title": "Innstillinger", "settings": ["Lysstyrke i bruk", "Dempet lysstyrke", "Demp etter"], "never": "aldri", "restart": "Start på nytt", "restart_confirm": "Trykk igjen for å starte på nytt", "boot_starting": "Starter", "boot_setup": "Oppsett", "boot_device": "Enhet", "boot_wifi": "WiFi", "boot_address": "Adresse", "boot_connected": "tilkoblet", "boot_connecting": "kobler til...", "volume_title": "Volum", "mute": "Demp", "light_views": ["Lys", "Varme", "Farge"], "today": "I dag", "tomorrow": "I morgen", "network_title": "Nettverk", "network": ["IPv4", "Gateway", "IPv6", "Lokal (ULA)", "Link-local", "IPv6-ruter", "DNS", "Tidsserver", "Navn"], "cover_words": [["åpen", "lukket", "åpner", "lukker"], ["oppe", "nede", "går opp", "går ned"], ["inne", "ute", "går inn", "går ut"], ["åpen", "lukket", "åpner", "lukker"], ["åpen", "lukket", "åpner", "lukker"], ["åpen", "lukket", "åpner", "lukker"]], "cover_all": "Alle", "cover_both": "Begge", "thermostat_target": "Mål", "heating": "varmer", "cooling": "kjøler", "keypad_sent": "Sendt", "keypad_refused": "Ikke godtatt", "keypad_enter": "Tast inn koden", "feed_loading": "Laster...", "feed_no_answer": "Ingen svar fra openHAB", "feed_too_long": "Listen er for lang", "feed_invalid": "Ugyldig liste (JSON)", "confirm_on": "Slå på?", "confirm_off": "Slå av?", "confirm_do": "Utfør?", "confirm_yes": "Ja", "confirm_no": "Avbryt", "qr_wifi": "WiFi", "qr_password": "Passord"},
   fi: {"on": "Päällä", "off": "Pois", "undefined": "–", "weekdays": ["sunnuntai", "maanantai", "tiistai", "keskiviikko", "torstai", "perjantai", "lauantai"], "weekdays_short": ["su", "ma", "ti", "ke", "to", "pe", "la"], "months": ["tammikuu", "helmikuu", "maaliskuu", "huhtikuu", "toukokuu", "kesäkuu", "heinäkuu", "elokuu", "syyskuu", "lokakuu", "marraskuu", "joulukuu"], "months_short": ["tammi", "helmi", "maalis", "huhti", "touko", "kesä", "heinä", "elo", "syys", "loka", "marras", "joulu"], "system_title": "Paneelin tiedot", "system": ["Ohjelmisto", "Näyttö", "Käyntiaika", "Muisti", "PSRAM", "WiFi", "IP-osoite", "openHAB"], "design_outdated": "ulkoasu vanha", "free": "vapaa", "settings_title": "Asetukset", "settings": ["Kirkkaus käytössä", "Himmennetty kirkkaus", "Himmennä kun"], "never": "ei koskaan", "restart": "Käynnistä uudelleen", "restart_confirm": "Napauta uudelleen", "boot_starting": "Käynnistyy", "boot_setup": "Asennus", "boot_device": "Laite", "boot_wifi": "WiFi", "boot_address": "Osoite", "boot_connected": "yhdistetty", "boot_connecting": "yhdistää...", "volume_title": "Äänenvoimakkuus", "mute": "Mykistä", "light_views": ["Kirkkaus", "Lämpö", "Väri"], "today": "Tänään", "tomorrow": "Huomenna", "network_title": "Verkko", "network": ["IPv4", "Yhdyskäytävä", "IPv6", "Paikallinen (ULA)", "Link-local", "IPv6-reititin", "DNS", "Aikapalvelin", "Nimi"], "cover_words": [["auki", "kiinni", "avautuu", "sulkeutuu"], ["ylhäällä", "alhaalla", "nousee", "laskee"], ["sisällä", "ulkona", "menee sisään", "menee ulos"], ["auki", "kiinni", "avautuu", "sulkeutuu"], ["auki", "kiinni", "avautuu", "sulkeutuu"], ["auki", "kiinni", "avautuu", "sulkeutuu"]], "cover_all": "Kaikki", "cover_both": "Molemmat", "thermostat_target": "Tavoite", "heating": "lämmittää", "cooling": "jäähdyttää", "keypad_sent": "Lähetetty", "keypad_refused": "Ei hyväksytty", "keypad_enter": "Syötä koodi", "feed_loading": "Ladataan...", "feed_no_answer": "Ei vastausta openHABilta", "feed_too_long": "Luettelo on liian pitkä", "feed_invalid": "Virheellinen luettelo (JSON)", "confirm_on": "Kytke päälle?", "confirm_off": "Kytke pois?", "confirm_do": "Suoritetaanko?", "confirm_yes": "Kyllä", "confirm_no": "Peruuta", "qr_wifi": "WiFi", "qr_password": "Salasana"},
   bg: {"on": "Вкл.", "off": "Изкл.", "undefined": "–", "weekdays": ["неделя", "понеделник", "вторник", "сряда", "четвъртък", "петък", "събота"], "weekdays_short": ["нд", "пн", "вт", "ср", "чт", "пт", "сб"], "months": ["януари", "февруари", "март", "април", "май", "юни", "юли", "август", "септември", "октомври", "ноември", "декември"], "months_short": ["яну", "фев", "мар", "апр", "май", "юни", "юли", "авг", "сеп", "окт", "ное", "дек"], "system_title": "Инфо за панела", "system": ["Фърмуер", "Дисплей", "Работи", "Памет", "PSRAM", "WiFi", "IP адрес", "openHAB"], "design_outdated": "дизайнът е стар", "free": "свободни", "settings_title": "Настройки", "settings": ["Яркост при ползване", "Затъмнена яркост", "Затъмняване след"], "never": "никога", "restart": "Рестарт", "restart_confirm": "Докоснете пак за рестарт", "boot_starting": "Стартира", "boot_setup": "Настройка", "boot_device": "Уред", "boot_wifi": "WiFi", "boot_address": "Адрес", "boot_connected": "свързан", "boot_connecting": "свързване...", "volume_title": "Сила на звука", "mute": "Без звук", "light_views": ["Яркост", "Топлина", "Цвят"], "today": "Днес", "tomorrow": "Утре", "network_title": "Мрежа", "network": ["IPv4", "Шлюз", "IPv6", "Локален (ULA)", "Link-local", "IPv6 рутер", "DNS", "Сървър за час", "Име"], "cover_words": [["отворена", "затворена", "отваря", "затваря"], ["горе", "долу", "вдига се", "спуска се"], ["прибрана", "разпъната", "прибира се", "разпъва се"], ["отворена", "затворена", "отваря", "затваря"], ["отворена", "затворена", "отваря", "затваря"], ["отворена", "затворена", "отваря", "затваря"]], "cover_all": "Всички", "cover_both": "Двете", "thermostat_target": "Цел", "heating": "отоплява", "cooling": "охлажда", "keypad_sent": "Изпратено", "keypad_refused": "Не е приет", "keypad_enter": "Въведете кода", "feed_loading": "Зареждане...", "feed_no_answer": "Няма отговор от openHAB", "feed_too_long": "Списъкът е твърде дълъг", "feed_invalid": "Невалиден списък (JSON)", "confirm_on": "Да се включи ли?", "confirm_off": "Да се изключи ли?", "confirm_do": "Да се изпълни ли?", "confirm_yes": "Да", "confirm_no": "Отказ", "qr_wifi": "WiFi", "qr_password": "Парола"},
   cs: {"on": "Zap.", "off": "Vyp.", "undefined": "–", "weekdays": ["neděle", "pondělí", "úterý", "středa", "čtvrtek", "pátek", "sobota"], "weekdays_short": ["ne", "po", "út", "st", "čt", "pá", "so"], "months": ["leden", "únor", "březen", "duben", "květen", "červen", "červenec", "srpen", "září", "říjen", "listopad", "prosinec"], "months_short": ["led", "úno", "bře", "dub", "kvě", "čvn", "čvc", "srp", "zář", "říj", "lis", "pro"], "system_title": "Info o panelu", "system": ["Firmware", "Displej", "Běží", "Paměť", "PSRAM", "WiFi", "IP adresa", "openHAB"], "design_outdated": "zastaralý design", "free": "volné", "settings_title": "Nastavení", "settings": ["Jas při použití", "Ztlumený jas", "Ztlumit po"], "never": "nikdy", "restart": "Restartovat", "restart_confirm": "Klepněte znovu pro restart", "boot_starting": "Spouští se", "boot_setup": "Nastavení", "boot_device": "Zařízení", "boot_wifi": "WiFi", "boot_address": "Adresa", "boot_connected": "připojeno", "boot_connecting": "připojuje...", "volume_title": "Hlasitost", "mute": "Ztlumit", "light_views": ["Jas", "Teplota", "Barva"], "today": "Dnes", "tomorrow": "Zítra", "network_title": "Síť", "network": ["IPv4", "Brána", "IPv6", "Lokální (ULA)", "Link-local", "IPv6 router", "DNS", "Časový server", "Název"], "cover_words": [["otevřeno", "zavřeno", "otevírá", "zavírá"], ["nahoře", "dole", "jede nahoru", "jede dolů"], ["zatažená", "vysunutá", "zatahuje", "vysouvá"], ["otevřeno", "zavřeno", "otevírá", "zavírá"], ["otevřeno", "zavřeno", "otevírá", "zavírá"], ["otevřeno", "zavřeno", "otevírá", "zavírá"]], "cover_all": "Vše", "cover_both": "Obě", "thermostat_target": "Cíl", "heating": "topí", "cooling": "chladí", "qr_wifi": "WiFi", "keypad_sent": "Odesláno", "keypad_refused": "Nepřijato", "keypad_enter": "Zadejte kód", "feed_loading": "Načítání...", "feed_no_answer": "Žádná odpověď z openHAB", "feed_too_long": "Seznam je příliš dlouhý", "feed_invalid": "Neplatný seznam (JSON)", "confirm_on": "Zapnout?", "confirm_off": "Vypnout?", "confirm_do": "Provést?", "confirm_yes": "Ano", "confirm_no": "Zrušit", "qr_password": "Heslo"},
   el: {"on": "Ενεργό", "off": "Ανενεργό", "undefined": "–", "weekdays": ["Κυριακή", "Δευτέρα", "Τρίτη", "Τετάρτη", "Πέμπτη", "Παρασκευή", "Σάββατο"], "weekdays_short": ["Κυρ", "Δευ", "Τρί", "Τετ", "Πέμ", "Παρ", "Σάβ"], "months": ["Ιανουάριος", "Φεβρουάριος", "Μάρτιος", "Απρίλιος", "Μάιος", "Ιούνιος", "Ιούλιος", "Αύγουστος", "Σεπτέμβριος", "Οκτώβριος", "Νοέμβριος", "Δεκέμβριος"], "months_short": ["Ιαν", "Φεβ", "Μαρ", "Απρ", "Μαΐ", "Ιουν", "Ιουλ", "Αυγ", "Σεπ", "Οκτ", "Νοε", "Δεκ"], "system_title": "Πληροφορίες", "system": ["Υλικολογισμικό", "Οθόνη", "Λειτουργία", "Μνήμη", "PSRAM", "WiFi", "Διεύθυνση IP", "openHAB"], "design_outdated": "παλιό σχέδιο", "free": "ελεύθερα", "settings_title": "Ρυθμίσεις", "settings": ["Φωτεινότητα σε χρήση", "Μειωμένη φωτεινότητα", "Μείωση μετά από"], "never": "ποτέ", "restart": "Επανεκκίνηση", "restart_confirm": "Πατήστε ξανά για επανεκκίνηση", "boot_starting": "Εκκίνηση", "boot_setup": "Ρύθμιση", "boot_device": "Συσκευή", "boot_wifi": "WiFi", "boot_address": "Διεύθ.", "boot_connected": "συνδεδεμένο", "boot_connecting": "σύνδεση...", "volume_title": "Ένταση", "mute": "Σίγαση", "light_views": ["Φως", "Θερμότητα", "Χρώμα"], "today": "Σήμερα", "tomorrow": "Αύριο", "network_title": "Δίκτυο", "network": ["IPv4", "Πύλη", "IPv6", "Τοπική (ULA)", "Link-local", "Δρομολογητής IPv6", "DNS", "Διακομιστής ώρας", "Όνομα"], "cover_words": [["ανοιχτό", "κλειστό", "ανοίγει", "κλείνει"], ["πάνω", "κάτω", "ανεβαίνει", "κατεβαίνει"], ["μαζεμένη", "ανοιγμένη", "μαζεύεται", "ανοίγει"], ["ανοιχτό", "κλειστό", "ανοίγει", "κλείνει"], ["ανοιχτό", "κλειστό", "ανοίγει", "κλείνει"], ["ανοιχτό", "κλειστό", "ανοίγει", "κλείνει"]], "cover_all": "Όλα", "cover_both": "Και τα δύο", "thermostat_target": "Στόχος", "heating": "θερμαίνει", "cooling": "ψύχει", "keypad_sent": "Στάλθηκε", "keypad_refused": "Δεν έγινε δεκτό", "keypad_enter": "Εισαγάγετε τον κωδικό", "feed_loading": "Φόρτωση...", "feed_no_answer": "Καμία απάντηση από το openHAB", "feed_too_long": "Η λίστα είναι πολύ μεγάλη", "feed_invalid": "Μη έγκυρη λίστα (JSON)", "confirm_on": "Ενεργοποίηση;", "confirm_off": "Απενεργοποίηση;", "confirm_do": "Εκτέλεση;", "confirm_yes": "Ναι", "confirm_no": "Άκυρο", "qr_wifi": "WiFi", "qr_password": "Κωδικός"},
   et: {"on": "Sees", "off": "Väljas", "undefined": "–", "weekdays": ["pühapäev", "esmaspäev", "teisipäev", "kolmapäev", "neljapäev", "reede", "laupäev"], "weekdays_short": ["P", "E", "T", "K", "N", "R", "L"], "months": ["jaanuar", "veebruar", "märts", "aprill", "mai", "juuni", "juuli", "august", "september", "oktoober", "november", "detsember"], "months_short": ["jaan", "veebr", "märts", "apr", "mai", "juuni", "juuli", "aug", "sept", "okt", "nov", "dets"], "system_title": "Paneeli teave", "system": ["Püsivara", "Ekraan", "Tööaeg", "Mälu", "PSRAM", "WiFi", "IP-aadress", "openHAB"], "design_outdated": "kujundus vana", "free": "vaba", "settings_title": "Seaded", "settings": ["Heledus kasutusel", "Hämardatud heledus", "Hämarda pärast"], "never": "mitte kunagi", "restart": "Taaskäivita", "restart_confirm": "Taaskäivitamiseks puuduta uuesti", "boot_starting": "Käivitub", "boot_setup": "Seadistus", "boot_device": "Seade", "boot_wifi": "WiFi", "boot_address": "Aadress", "boot_connected": "ühendatud", "boot_connecting": "ühendab...", "volume_title": "Helitugevus", "mute": "Vaigista", "light_views": ["Heledus", "Soojus", "Värv"], "today": "Täna", "tomorrow": "Homme", "network_title": "Võrk", "network": ["IPv4", "Lüüs", "IPv6", "Kohalik (ULA)", "Link-local", "IPv6 ruuter", "DNS", "Ajaserver", "Nimi"], "cover_words": [["avatud", "suletud", "avaneb", "sulgub"], ["üleval", "all", "tõuseb", "laskub"], ["sees", "väljas", "tõmbub sisse", "tuleb välja"], ["avatud", "suletud", "avaneb", "sulgub"], ["avatud", "suletud", "avaneb", "sulgub"], ["avatud", "suletud", "avaneb", "sulgub"]], "cover_all": "Kõik", "cover_both": "Mõlemad", "thermostat_target": "Siht", "heating": "kütab", "cooling": "jahutab", "keypad_sent": "Saadetud", "keypad_refused": "Ei aktsepteeritud", "keypad_enter": "Sisestage kood", "feed_loading": "Laadimine...", "feed_no_answer": "openHAB ei vasta", "feed_too_long": "Loend on liiga pikk", "feed_invalid": "Vigane loend (JSON)", "confirm_on": "Lülitan sisse?", "confirm_off": "Lülitan välja?", "confirm_do": "Täidan?", "confirm_yes": "Jah", "confirm_no": "Loobu", "qr_wifi": "WiFi", "qr_password": "Parool"},
   ga: {"on": "Air", "off": "As", "undefined": "–", "weekdays": ["Dé Domhnaigh", "Dé Luain", "Dé Máirt", "Dé Céadaoin", "Déardaoin", "Dé hAoine", "Dé Sathairn"], "weekdays_short": ["Domh", "Luan", "Máirt", "Céad", "Déar", "Aoine", "Sath"], "months": ["Eanáir", "Feabhra", "Márta", "Aibreán", "Bealtaine", "Meitheamh", "Iúil", "Lúnasa", "Meán Fómhair", "Deireadh Fómhair", "Samhain", "Nollaig"], "months_short": ["Ean", "Feabh", "Márta", "Aib", "Beal", "Meith", "Iúil", "Lún", "MFómh", "DFómh", "Samh", "Noll"], "system_title": "Faisnéis an phainéil", "system": ["Dochtearraí", "Scáileán", "Ar siúl", "Cuimhne", "PSRAM", "WiFi", "Seoladh IP", "openHAB"], "design_outdated": "dearadh as dáta", "free": "saor", "settings_title": "Socruithe", "settings": ["Gile in úsáid", "Gile laghdaithe", "Laghdaigh tar éis"], "never": "riamh", "restart": "Atosaigh", "restart_confirm": "Tapáil arís chun atosú", "boot_starting": "Ag tosú", "boot_setup": "Socrú", "boot_device": "Gléas", "boot_wifi": "WiFi", "boot_address": "Seoladh", "boot_connected": "ceangailte", "boot_connecting": "ag ceangal...", "volume_title": "Airde", "mute": "Balbhaigh", "light_views": ["Gile", "Teas", "Dath"], "today": "Inniu", "tomorrow": "Amárach", "network_title": "Líonra", "network": ["IPv4", "Geata", "IPv6", "Áitiúil (ULA)", "Link-local", "Ródaire IPv6", "DNS", "Freastalaí ama", "Ainm"], "cover_words": [["oscailte", "dúnta", "ag oscailt", "ag dúnadh"], ["thuas", "thíos", "ag dul suas", "ag dul síos"], ["istigh", "amuigh", "ag teacht isteach", "ag dul amach"], ["oscailte", "dúnta", "ag oscailt", "ag dúnadh"], ["oscailte", "dúnta", "ag oscailt", "ag dúnadh"], ["oscailte", "dúnta", "ag oscailt", "ag dúnadh"]], "cover_all": "Gach", "cover_both": "An dá cheann", "thermostat_target": "Sprioc", "heating": "ag téamh", "cooling": "ag fuarú", "keypad_sent": "Seolta", "keypad_refused": "Níor glacadh leis", "keypad_enter": "Cuir isteach an cód", "feed_loading": "Á lódáil...", "feed_no_answer": "Gan freagra ó openHAB", "feed_too_long": "Liosta rófhada", "feed_invalid": "Liosta neamhbhailí (JSON)", "confirm_on": "Cas air?", "confirm_off": "Cas as?", "confirm_do": "Déan é seo?", "confirm_yes": "Tá", "confirm_no": "Cealaigh", "qr_wifi": "WiFi", "qr_password": "Pasfhocal"},
-  hr: {"on": "Uklj.", "off": "Isklj.", "undefined": "–", "weekdays": ["nedjelja", "ponedjeljak", "utorak", "srijeda", "četvrtak", "petak", "subota"], "weekdays_short": ["ned", "pon", "uto", "sri", "čet", "pet", "sub"], "months": ["siječanj", "veljača", "ožujak", "travanj", "svibanj", "lipanj", "srpanj", "kolovoz", "rujan", "listopad", "studeni", "prosinac"], "months_short": ["sij", "velj", "ožu", "tra", "svi", "lip", "srp", "kol", "ruj", "lis", "stu", "pro"], "system_title": "Info o panelu", "system": ["Firmware", "Zaslon", "Rad", "Memorija", "PSRAM", "WiFi", "IP adresa", "openHAB"], "design_outdated": "dizajn zastario", "free": "slobodno", "settings_title": "Postavke", "settings": ["Svjetlina u uporabi", "Prigušena svjetlina", "Priguši nakon"], "never": "nikad", "restart": "Ponovno pokreni", "restart_confirm": "Dodirnite ponovno za pokretanje", "boot_starting": "Pokreće se", "boot_setup": "Postavljanje", "boot_device": "Uređaj", "boot_wifi": "WiFi", "boot_address": "Adresa", "boot_connected": "povezano", "boot_connecting": "povezivanje...", "volume_title": "Glasnoća", "mute": "Utišaj", "light_views": ["Svjetlo", "Toplina", "Boja"], "today": "Danas", "tomorrow": "Sutra", "network_title": "Mreža", "network": ["IPv4", "Pristupnik", "IPv6", "Lokalna (ULA)", "Link-local", "IPv6 usmjernik", "DNS", "Poslužitelj vremena", "Naziv"], "cover_words": [["otvoreno", "zatvoreno", "otvara se", "zatvara se"], ["gore", "dolje", "diže se", "spušta se"], ["uvučena", "izvučena", "uvlači se", "izvlači se"], ["otvoreno", "zatvoreno", "otvara se", "zatvara se"], ["otvoreno", "zatvoreno", "otvara se", "zatvara se"], ["otvoreno", "zatvoreno", "otvara se", "zatvara se"]], "cover_all": "Sve", "cover_both": "Obje", "thermostat_target": "Cilj", "heating": "grije", "cooling": "hladi", "qr_wifi": "WiFi", "keypad_sent": "Poslano", "keypad_refused": "Nije prihvaćeno", "keypad_enter": "Unesite kod", "feed_loading": "Učitavanje...", "feed_no_answer": "Nema odgovora od openHAB-a", "feed_too_long": "Popis je predug", "feed_invalid": "Neispravan popis (JSON)", "confirm_on": "Uključiti?", "confirm_off": "Isključiti?", "confirm_do": "Izvršiti?", "confirm_yes": "Da", "confirm_no": "Odustani", "qr_password": "Lozinka"},
+  hr: {"on": "Uklj.", "off": "Isklj.", "undefined": "–", "weekdays": ["nedjelja", "ponedjeljak", "utorak", "srijeda", "četvrtak", "petak", "subota"], "weekdays_short": ["ned", "pon", "uto", "sri", "čet", "pet", "sub"], "months": ["siječanj", "veljača", "ožujak", "travanj", "svibanj", "lipanj", "srpanj", "kolovoz", "rujan", "listopad", "studeni", "prosinac"], "months_short": ["sij", "velj", "ožu", "tra", "svi", "lip", "srp", "kol", "ruj", "lis", "stu", "pro"], "system_title": "Info o panelu", "system": ["Firmware", "Zaslon", "Rad", "Memorija", "PSRAM", "WiFi", "IP adresa", "openHAB"], "design_outdated": "dizajn zastario", "free": "slobodno", "settings_title": "Postavke", "settings": ["Svjetlina u uporabi", "Prigušena svjetlina", "Priguši nakon"], "never": "nikad", "restart": "Ponovno pokreni", "restart_confirm": "Dodirnite za ponovno pokretanje", "boot_starting": "Pokreće se", "boot_setup": "Postavljanje", "boot_device": "Uređaj", "boot_wifi": "WiFi", "boot_address": "Adresa", "boot_connected": "povezano", "boot_connecting": "povezivanje...", "volume_title": "Glasnoća", "mute": "Utišaj", "light_views": ["Svjetlo", "Toplina", "Boja"], "today": "Danas", "tomorrow": "Sutra", "network_title": "Mreža", "network": ["IPv4", "Pristupnik", "IPv6", "Lokalna (ULA)", "Link-local", "IPv6 usmjernik", "DNS", "Poslužitelj vremena", "Naziv"], "cover_words": [["otvoreno", "zatvoreno", "otvara se", "zatvara se"], ["gore", "dolje", "diže se", "spušta se"], ["uvučena", "izvučena", "uvlači se", "izvlači se"], ["otvoreno", "zatvoreno", "otvara se", "zatvara se"], ["otvoreno", "zatvoreno", "otvara se", "zatvara se"], ["otvoreno", "zatvoreno", "otvara se", "zatvara se"]], "cover_all": "Sve", "cover_both": "Obje", "thermostat_target": "Cilj", "heating": "grije", "cooling": "hladi", "qr_wifi": "WiFi", "keypad_sent": "Poslano", "keypad_refused": "Nije prihvaćeno", "keypad_enter": "Unesite kod", "feed_loading": "Učitavanje...", "feed_no_answer": "Nema odgovora od openHAB-a", "feed_too_long": "Popis je predug", "feed_invalid": "Neispravan popis (JSON)", "confirm_on": "Uključiti?", "confirm_off": "Isključiti?", "confirm_do": "Izvršiti?", "confirm_yes": "Da", "confirm_no": "Odustani", "qr_password": "Lozinka"},
   hu: {"on": "Be", "off": "Ki", "undefined": "–", "weekdays": ["vasárnap", "hétfő", "kedd", "szerda", "csütörtök", "péntek", "szombat"], "weekdays_short": ["V", "H", "K", "Sze", "Cs", "P", "Szo"], "months": ["január", "február", "március", "április", "május", "június", "július", "augusztus", "szeptember", "október", "november", "december"], "months_short": ["jan.", "febr.", "márc.", "ápr.", "máj.", "jún.", "júl.", "aug.", "szept.", "okt.", "nov.", "dec."], "system_title": "Panel adatai", "system": ["Firmware", "Kijelző", "Üzemidő", "Memória", "PSRAM", "WiFi", "IP-cím", "openHAB"], "design_outdated": "elavult dizájn", "free": "szabad", "settings_title": "Beállítások", "settings": ["Fényerő használatkor", "Tompított fényerő", "Tompítás ennyi után"], "never": "soha", "restart": "Újraindítás", "restart_confirm": "Koppintson újra az újraindításhoz", "boot_starting": "Indul", "boot_setup": "Beállítás", "boot_device": "Eszköz", "boot_wifi": "WiFi", "boot_address": "Cím", "boot_connected": "csatlakozva", "boot_connecting": "csatlakozik...", "volume_title": "Hangerő", "mute": "Némítás", "light_views": ["Fényerő", "Melegség", "Szín"], "today": "Ma", "tomorrow": "Holnap", "network_title": "Hálózat", "network": ["IPv4", "Átjáró", "IPv6", "Helyi (ULA)", "Link-local", "IPv6 útválasztó", "DNS", "Időszerver", "Név"], "cover_words": [["nyitva", "zárva", "nyílik", "záródik"], ["fent", "lent", "felmegy", "lemegy"], ["behúzva", "kinyitva", "behúzódik", "kinyílik"], ["nyitva", "zárva", "nyílik", "záródik"], ["nyitva", "zárva", "nyílik", "záródik"], ["nyitva", "zárva", "nyílik", "záródik"]], "cover_all": "Mind", "cover_both": "Mindkettő", "thermostat_target": "Cél", "heating": "fűt", "cooling": "hűt", "qr_wifi": "WiFi", "keypad_sent": "Elküldve", "keypad_refused": "Nincs elfogadva", "keypad_enter": "Adja meg a kódot", "feed_loading": "Betöltés...", "feed_no_answer": "Nincs válasz az openHAB-tól", "feed_too_long": "Túl hosszú lista", "feed_invalid": "Érvénytelen lista (JSON)", "confirm_on": "Bekapcsolja?", "confirm_off": "Kikapcsolja?", "confirm_do": "Végrehajtja?", "confirm_yes": "Igen", "confirm_no": "Mégse", "qr_password": "Jelszó"},
   lt: {"on": "Įjungta", "off": "Išjungta", "undefined": "–", "weekdays": ["sekmadienis", "pirmadienis", "antradienis", "trečiadienis", "ketvirtadienis", "penktadienis", "šeštadienis"], "weekdays_short": ["Sk", "Pr", "An", "Tr", "Kt", "Pn", "Št"], "months": ["sausis", "vasaris", "kovas", "balandis", "gegužė", "birželis", "liepa", "rugpjūtis", "rugsėjis", "spalis", "lapkritis", "gruodis"], "months_short": ["saus.", "vas.", "kov.", "bal.", "geg.", "birž.", "liep.", "rugp.", "rugs.", "spal.", "lapkr.", "gruod."], "system_title": "Skydelio informacija", "system": ["Programinė įr.", "Ekranas", "Veikia", "Atmintis", "PSRAM", "WiFi", "IP adresas", "openHAB"], "design_outdated": "dizainas pasenęs", "free": "laisva", "settings_title": "Nustatymai", "settings": ["Ryškumas naudojant", "Pritemdytas ryškumas", "Pritemdyti po"], "never": "niekada", "restart": "Paleisti iš naujo", "restart_confirm": "Bakstelėkite dar kartą", "boot_starting": "Paleidžiama", "boot_setup": "Sąranka", "boot_device": "Aparatas", "boot_wifi": "WiFi", "boot_address": "Adresas", "boot_connected": "prijungta", "boot_connecting": "jungiamasi...", "volume_title": "Garsumas", "mute": "Nutildyti", "light_views": ["Ryškumas", "Šiluma", "Spalva"], "today": "Šiandien", "tomorrow": "Rytoj", "network_title": "Tinklas", "network": ["IPv4", "Šliuzas", "IPv6", "Vietinis (ULA)", "Link-local", "IPv6 maršrutizatorius", "DNS", "Laiko serveris", "Pavadinimas"], "cover_words": [["atidaryta", "uždaryta", "atsidaro", "užsidaro"], ["viršuje", "apačioje", "kyla", "leidžiasi"], ["suvyniota", "išskleista", "suvyniojama", "išskleidžiama"], ["atidaryta", "uždaryta", "atsidaro", "užsidaro"], ["atidaryta", "uždaryta", "atsidaro", "užsidaro"], ["atidaryta", "uždaryta", "atsidaro", "užsidaro"]], "cover_all": "Visi", "cover_both": "Abi", "thermostat_target": "Tikslas", "heating": "šildo", "cooling": "vėsina", "keypad_sent": "Išsiųsta", "keypad_refused": "Nepriimta", "keypad_enter": "Įveskite kodą", "feed_loading": "Įkeliama...", "feed_no_answer": "openHAB neatsako", "feed_too_long": "Sąrašas per ilgas", "feed_invalid": "Netinkamas sąrašas (JSON)", "confirm_on": "Įjungti?", "confirm_off": "Išjungti?", "confirm_do": "Vykdyti?", "confirm_yes": "Taip", "confirm_no": "Atšaukti", "qr_wifi": "WiFi", "qr_password": "Slaptažodis"},
   lv: {"on": "Ieslēgts", "off": "Izslēgts", "undefined": "–", "weekdays": ["svētdiena", "pirmdiena", "otrdiena", "trešdiena", "ceturtdiena", "piektdiena", "sestdiena"], "weekdays_short": ["Sv", "P", "O", "T", "C", "Pk", "S"], "months": ["janvāris", "februāris", "marts", "aprīlis", "maijs", "jūnijs", "jūlijs", "augusts", "septembris", "oktobris", "novembris", "decembris"], "months_short": ["janv.", "febr.", "marts", "apr.", "maijs", "jūn.", "jūl.", "aug.", "sept.", "okt.", "nov.", "dec."], "system_title": "Paneļa informācija", "system": ["Programmatūra", "Displejs", "Darbojas", "Atmiņa", "PSRAM", "WiFi", "IP adrese", "openHAB"], "design_outdated": "dizains novecojis", "free": "brīvs", "settings_title": "Iestatījumi", "settings": ["Spilgtums lietošanā", "Aptumšots spilgtums", "Aptumšot pēc"], "never": "nekad", "restart": "Restartēt", "restart_confirm": "Pieskarieties vēlreiz, lai restartētu", "boot_starting": "Startē", "boot_setup": "Iestatīšana", "boot_device": "Ierīce", "boot_wifi": "WiFi", "boot_address": "Adrese", "boot_connected": "savienots", "boot_connecting": "savienojas...", "volume_title": "Skaļums", "mute": "Klusums", "light_views": ["Gaišums", "Siltums", "Krāsa"], "today": "Šodien", "tomorrow": "Rīt", "network_title": "Tīkls", "network": ["IPv4", "Vārteja", "IPv6", "Lokālā (ULA)", "Link-local", "IPv6 maršrutētājs", "DNS", "Laika serveris", "Nosaukums"], "cover_words": [["atvērts", "aizvērts", "atveras", "aizveras"], ["augšā", "lejā", "ceļas", "nolaižas"], ["ievilkta", "izvilkta", "ievelkas", "izvelkas"], ["atvērts", "aizvērts", "atveras", "aizveras"], ["atvērts", "aizvērts", "atveras", "aizveras"], ["atvērts", "aizvērts", "atveras", "aizveras"]], "cover_all": "Visi", "cover_both": "Abi", "thermostat_target": "Mērķis", "heating": "silda", "cooling": "dzesē", "keypad_sent": "Nosūtīts", "keypad_refused": "Nav pieņemts", "keypad_enter": "Ievadiet kodu", "feed_loading": "Ielādē...", "feed_no_answer": "Nav atbildes no openHAB", "feed_too_long": "Saraksts ir pārāk garš", "feed_invalid": "Nederīgs saraksts (JSON)", "confirm_on": "Ieslēgt?", "confirm_off": "Izslēgt?", "confirm_do": "Izpildīt?", "confirm_yes": "Jā", "confirm_no": "Atcelt", "qr_wifi": "WiFi", "qr_password": "Parole"},
   mt: {"on": "Mixgħul", "off": "Mitfi", "undefined": "–", "weekdays": ["Il-Ħadd", "It-Tnejn", "It-Tlieta", "L-Erbgħa", "Il-Ħamis", "Il-Ġimgħa", "Is-Sibt"], "weekdays_short": ["Ħad", "Tne", "Tli", "Erb", "Ħam", "Ġim", "Sib"], "months": ["Jannar", "Frar", "Marzu", "April", "Mejju", "Ġunju", "Lulju", "Awwissu", "Settembru", "Ottubru", "Novembru", "Diċembru"], "months_short": ["Jan", "Fra", "Mar", "Apr", "Mej", "Ġun", "Lul", "Aww", "Set", "Ott", "Nov", "Diċ"], "system_title": "Info tal-pannell", "system": ["Firmware", "Skrin", "Ħin mixgħul", "Memorja", "PSRAM", "WiFi", "Indirizz IP", "openHAB"], "design_outdated": "disinn qadim", "free": "ħieles", "settings_title": "Settings", "settings": ["Dawl waqt l-użu", "Dawl imnaqqas", "Naqqas wara"], "never": "qatt", "restart": "Erġa' ibda", "restart_confirm": "Erġa' agħfas biex terġa' tibda", "boot_starting": "Qed jibda", "boot_setup": "Setup", "boot_device": "Apparat", "boot_wifi": "WiFi", "boot_address": "Indirizz", "boot_connected": "konness", "boot_connecting": "qed jikkonnettja...", "volume_title": "Volum", "mute": "Sieket", "light_views": ["Dawl", "Sħana", "Kulur"], "today": "Illum", "tomorrow": "Għada", "network_title": "Netwerk", "network": ["IPv4", "Gateway", "IPv6", "Lokali (ULA)", "Link-local", "Router IPv6", "DNS", "Server tal-ħin", "Isem"], "cover_words": [["miftuħ", "magħluq", "qed jinfetaħ", "qed jingħalaq"], ["fuq", "isfel", "tielgħa", "nieżla"], ["miġbura", "miftuħa", "qed tinġabar", "qed tinfetaħ"], ["miftuħ", "magħluq", "qed jinfetaħ", "qed jingħalaq"], ["miftuħ", "magħluq", "qed jinfetaħ", "qed jingħalaq"], ["miftuħ", "magħluq", "qed jinfetaħ", "qed jingħalaq"]], "cover_all": "Kollha", "cover_both": "It-tnejn", "thermostat_target": "Mira", "heating": "qed isaħħan", "cooling": "qed ibierd", "keypad_sent": "Mibgħut", "keypad_refused": "Mhux aċċettat", "keypad_enter": "Daħħal il-kodiċi", "feed_loading": "Qed jillowdja...", "feed_no_answer": "L-ebda tweġiba minn openHAB", "feed_too_long": "Il-lista twila wisq", "feed_invalid": "Lista invalida (JSON)", "confirm_on": "Ixgħel?", "confirm_off": "Itfi?", "confirm_do": "Wettaq dan?", "confirm_yes": "Iva", "confirm_no": "Ikkanċella", "qr_wifi": "WiFi", "qr_password": "Password"},
-  pl: {"on": "Wł.", "off": "Wył.", "undefined": "–", "weekdays": ["niedziela", "poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota"], "weekdays_short": ["nd", "pn", "wt", "śr", "cz", "pt", "sb"], "months": ["styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec", "lipiec", "sierpień", "wrzesień", "październik", "listopad", "grudzień"], "months_short": ["sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"], "system_title": "Informacje o panelu", "system": ["Firmware", "Wyświetlacz", "Czas pracy", "Pamięć", "PSRAM", "WiFi", "Adres IP", "openHAB"], "design_outdated": "nieaktualny projekt", "free": "wolne", "settings_title": "Ustawienia", "settings": ["Jasność w użyciu", "Jasność przyciemniona", "Przyciemnij po"], "never": "nigdy", "restart": "Uruchom ponownie", "restart_confirm": "Dotknij ponownie, aby uruchomić", "boot_starting": "Uruchamianie", "boot_setup": "Konfiguracja", "boot_device": "Urządz.", "boot_wifi": "WiFi", "boot_address": "Adres", "boot_connected": "połączono", "boot_connecting": "łączenie...", "volume_title": "Głośność", "mute": "Wycisz", "light_views": ["Jasność", "Barwa", "Kolor"], "today": "Dziś", "tomorrow": "Jutro", "network_title": "Sieć", "network": ["IPv4", "Brama", "IPv6", "Lokalny (ULA)", "Link-local", "Router IPv6", "DNS", "Serwer czasu", "Nazwa"], "cover_words": [["otwarta", "zamknięta", "otwiera się", "zamyka się"], ["góra", "dół", "podnosi się", "opuszcza się"], ["zwinięta", "rozwinięta", "zwija się", "rozwija się"], ["otwarta", "zamknięta", "otwiera się", "zamyka się"], ["otwarta", "zamknięta", "otwiera się", "zamyka się"], ["otwarta", "zamknięta", "otwiera się", "zamyka się"]], "cover_all": "Wszystkie", "cover_both": "Obie", "thermostat_target": "Cel", "heating": "grzeje", "cooling": "chłodzi", "keypad_sent": "Wysłano", "keypad_refused": "Nie przyjęto", "keypad_enter": "Wprowadź kod", "feed_loading": "Wczytywanie...", "feed_no_answer": "Brak odpowiedzi z openHAB", "feed_too_long": "Lista jest za długa", "feed_invalid": "Nieprawidłowa lista (JSON)", "confirm_on": "Włączyć?", "confirm_off": "Wyłączyć?", "confirm_do": "Wykonać?", "confirm_yes": "Tak", "confirm_no": "Anuluj", "qr_wifi": "WiFi", "qr_password": "Hasło"},
+  pl: {"on": "Wł.", "off": "Wył.", "undefined": "–", "weekdays": ["niedziela", "poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota"], "weekdays_short": ["nd", "pn", "wt", "śr", "cz", "pt", "sb"], "months": ["styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec", "lipiec", "sierpień", "wrzesień", "październik", "listopad", "grudzień"], "months_short": ["sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"], "system_title": "Informacje o panelu", "system": ["Firmware", "Wyświetlacz", "Czas pracy", "Pamięć", "PSRAM", "WiFi", "Adres IP", "openHAB"], "design_outdated": "nieaktualny projekt", "free": "wolne", "settings_title": "Ustawienia", "settings": ["Jasność w użyciu", "Jasność przyciemniona", "Przyciemnij po"], "never": "nigdy", "restart": "Uruchom ponownie", "restart_confirm": "Dotknij, aby uruchomić ponownie", "boot_starting": "Uruchamianie", "boot_setup": "Konfiguracja", "boot_device": "Urządz.", "boot_wifi": "WiFi", "boot_address": "Adres", "boot_connected": "połączono", "boot_connecting": "łączenie...", "volume_title": "Głośność", "mute": "Wycisz", "light_views": ["Jasność", "Barwa", "Kolor"], "today": "Dziś", "tomorrow": "Jutro", "network_title": "Sieć", "network": ["IPv4", "Brama", "IPv6", "Lokalny (ULA)", "Link-local", "Router IPv6", "DNS", "Serwer czasu", "Nazwa"], "cover_words": [["otwarta", "zamknięta", "otwiera się", "zamyka się"], ["góra", "dół", "podnosi się", "opuszcza się"], ["zwinięta", "rozwinięta", "zwija się", "rozwija się"], ["otwarta", "zamknięta", "otwiera się", "zamyka się"], ["otwarta", "zamknięta", "otwiera się", "zamyka się"], ["otwarta", "zamknięta", "otwiera się", "zamyka się"]], "cover_all": "Wszystkie", "cover_both": "Obie", "thermostat_target": "Cel", "heating": "grzeje", "cooling": "chłodzi", "keypad_sent": "Wysłano", "keypad_refused": "Nie przyjęto", "keypad_enter": "Wprowadź kod", "feed_loading": "Wczytywanie...", "feed_no_answer": "Brak odpowiedzi z openHAB", "feed_too_long": "Lista jest za długa", "feed_invalid": "Nieprawidłowa lista (JSON)", "confirm_on": "Włączyć?", "confirm_off": "Wyłączyć?", "confirm_do": "Wykonać?", "confirm_yes": "Tak", "confirm_no": "Anuluj", "qr_wifi": "WiFi", "qr_password": "Hasło"},
   ro: {"on": "Pornit", "off": "Oprit", "undefined": "–", "weekdays": ["duminică", "luni", "marți", "miercuri", "joi", "vineri", "sâmbătă"], "weekdays_short": ["dum", "lun", "mar", "mie", "joi", "vin", "sâm"], "months": ["ianuarie", "februarie", "martie", "aprilie", "mai", "iunie", "iulie", "august", "septembrie", "octombrie", "noiembrie", "decembrie"], "months_short": ["ian", "feb", "mar", "apr", "mai", "iun", "iul", "aug", "sep", "oct", "noi", "dec"], "system_title": "Info panou", "system": ["Firmware", "Ecran", "Funcționare", "Memorie", "PSRAM", "WiFi", "Adresă IP", "openHAB"], "design_outdated": "design depășit", "free": "liberi", "settings_title": "Setări", "settings": ["Luminozitate în uz", "Luminozitate redusă", "Reducere după"], "never": "niciodată", "restart": "Repornire", "restart_confirm": "Atingeți din nou pentru repornire", "boot_starting": "Pornește", "boot_setup": "Configurare", "boot_device": "Aparat", "boot_wifi": "WiFi", "boot_address": "Adresă", "boot_connected": "conectat", "boot_connecting": "se conectează...", "volume_title": "Volum", "mute": "Mut", "light_views": ["Lumină", "Căldură", "Culoare"], "today": "Azi", "tomorrow": "Mâine", "network_title": "Rețea", "network": ["IPv4", "Gateway", "IPv6", "Local (ULA)", "Link-local", "Router IPv6", "DNS", "Server de timp", "Nume"], "cover_words": [["deschis", "închis", "se deschide", "se închide"], ["sus", "jos", "urcă", "coboară"], ["strânsă", "întinsă", "se strânge", "se întinde"], ["deschis", "închis", "se deschide", "se închide"], ["deschis", "închis", "se deschide", "se închide"], ["deschis", "închis", "se deschide", "se închide"]], "cover_all": "Toate", "cover_both": "Ambele", "thermostat_target": "Țintă", "heating": "încălzește", "cooling": "răcește", "keypad_sent": "Trimis", "keypad_refused": "Neacceptat", "keypad_enter": "Introduceți codul", "feed_loading": "Se încarcă...", "feed_no_answer": "Niciun răspuns de la openHAB", "feed_too_long": "Lista este prea lungă", "feed_invalid": "Listă nevalidă (JSON)", "confirm_on": "Pornești?", "confirm_off": "Oprești?", "confirm_do": "Execuți?", "confirm_yes": "Da", "confirm_no": "Anulează", "qr_wifi": "WiFi", "qr_password": "Parolă"},
   sk: {"on": "Zap.", "off": "Vyp.", "undefined": "–", "weekdays": ["nedeľa", "pondelok", "utorok", "streda", "štvrtok", "piatok", "sobota"], "weekdays_short": ["ne", "po", "ut", "st", "št", "pi", "so"], "months": ["január", "február", "marec", "apríl", "máj", "jún", "júl", "august", "september", "október", "november", "december"], "months_short": ["jan", "feb", "mar", "apr", "máj", "jún", "júl", "aug", "sep", "okt", "nov", "dec"], "system_title": "Info o paneli", "system": ["Firmvér", "Displej", "Beží", "Pamäť", "PSRAM", "WiFi", "IP adresa", "openHAB"], "design_outdated": "zastaraný dizajn", "free": "voľné", "settings_title": "Nastavenia", "settings": ["Jas pri používaní", "Stlmený jas", "Stlmiť po"], "never": "nikdy", "restart": "Reštartovať", "restart_confirm": "Ťuknite znova pre reštart", "boot_starting": "Spúšťa sa", "boot_setup": "Nastavenie", "boot_device": "Zariad.", "boot_wifi": "WiFi", "boot_address": "Adresa", "boot_connected": "pripojené", "boot_connecting": "pripája sa...", "volume_title": "Hlasitosť", "mute": "Stlmiť", "light_views": ["Jas", "Teplota", "Farba"], "today": "Dnes", "tomorrow": "Zajtra", "network_title": "Sieť", "network": ["IPv4", "Brána", "IPv6", "Lokálna (ULA)", "Link-local", "IPv6 smerovač", "DNS", "Časový server", "Názov"], "cover_words": [["otvorené", "zatvorené", "otvára sa", "zatvára sa"], ["hore", "dole", "ide hore", "ide dole"], ["zatiahnutá", "vysunutá", "zaťahuje sa", "vysúva sa"], ["otvorené", "zatvorené", "otvára sa", "zatvára sa"], ["otvorené", "zatvorené", "otvára sa", "zatvára sa"], ["otvorené", "zatvorené", "otvára sa", "zatvára sa"]], "cover_all": "Všetky", "cover_both": "Obe", "thermostat_target": "Cieľ", "heating": "kúri", "cooling": "chladí", "keypad_sent": "Odoslané", "keypad_refused": "Neprijaté", "keypad_enter": "Zadajte kód", "feed_loading": "Načítava sa...", "feed_no_answer": "Žiadna odpoveď z openHAB", "feed_too_long": "Zoznam je príliš dlhý", "feed_invalid": "Neplatný zoznam (JSON)", "confirm_on": "Zapnúť?", "confirm_off": "Vypnúť?", "confirm_do": "Vykonať?", "confirm_yes": "Áno", "confirm_no": "Zrušiť", "qr_wifi": "WiFi", "qr_password": "Heslo"},
   sl: {"on": "Vklop", "off": "Izklop", "undefined": "–", "weekdays": ["nedelja", "ponedeljek", "torek", "sreda", "četrtek", "petek", "sobota"], "weekdays_short": ["ned", "pon", "tor", "sre", "čet", "pet", "sob"], "months": ["januar", "februar", "marec", "april", "maj", "junij", "julij", "avgust", "september", "oktober", "november", "december"], "months_short": ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "avg", "sep", "okt", "nov", "dec"], "system_title": "Podatki o plošči", "system": ["Vdelana prog.", "Zaslon", "Delovanje", "Pomnilnik", "PSRAM", "WiFi", "IP naslov", "openHAB"], "design_outdated": "zastarel dizajn", "free": "prosto", "settings_title": "Nastavitve", "settings": ["Svetlost med uporabo", "Zatemnjena svetlost", "Zatemni po"], "never": "nikoli", "restart": "Znova zaženi", "restart_confirm": "Tapnite znova za ponovni zagon", "boot_starting": "Zaganja se", "boot_setup": "Nastavitev", "boot_device": "Naprava", "boot_wifi": "WiFi", "boot_address": "Naslov", "boot_connected": "povezano", "boot_connecting": "povezovanje...", "volume_title": "Glasnost", "mute": "Utišaj", "light_views": ["Svetlost", "Toplina", "Barva"], "today": "Danes", "tomorrow": "Jutri", "network_title": "Omrežje", "network": ["IPv4", "Prehod", "IPv6", "Lokalni (ULA)", "Link-local", "IPv6 usmerjevalnik", "DNS", "Časovni strežnik", "Ime"], "cover_words": [["odprto", "zaprto", "se odpira", "se zapira"], ["zgoraj", "spodaj", "gre gor", "gre dol"], ["zvita", "razprta", "se zvija", "se razpira"], ["odprto", "zaprto", "se odpira", "se zapira"], ["odprto", "zaprto", "se odpira", "se zapira"], ["odprto", "zaprto", "se odpira", "se zapira"]], "cover_all": "Vse", "cover_both": "Obe", "thermostat_target": "Cilj", "heating": "greje", "cooling": "hladi", "qr_wifi": "WiFi", "keypad_sent": "Poslano", "keypad_refused": "Ni sprejeto", "keypad_enter": "Vnesite kodo", "feed_loading": "Nalaganje...", "feed_no_answer": "Ni odgovora iz openHAB", "feed_too_long": "Seznam je predolg", "feed_invalid": "Neveljaven seznam (JSON)", "confirm_on": "Vklopim?", "confirm_off": "Izklopim?", "confirm_do": "Izvedem?", "confirm_yes": "Da", "confirm_no": "Prekliči", "qr_password": "Geslo"},
@@ -3357,8 +3423,7 @@ let disp = {texts: TEXTS.en, date: LANGUAGES.en.date, time: DEFAULT_TIME, lang: 
 function setDisplay(cfg) {
   const d = cfg.display || {};
   const lang = LANGUAGES[d.language] ? d.language : 'en';
-  disp = {texts: Object.assign({}, TEXTS[lang], d.texts || {}),
-          date: d.date_format || LANGUAGES[lang].date, time: d.time_format || DEFAULT_TIME, lang};
+  disp = {texts: TEXTS[lang], date: d.date_format || LANGUAGES[lang].date, time: d.time_format || DEFAULT_TIME, lang};
 }
 
 /* The strftime subset of docs/panel-config.md. */
@@ -3640,9 +3705,9 @@ function fillHome(cfg, template = 'home') {
       const [num, unit] = numberUnit(wNow);
       f.outdoor = {text: unit.startsWith('°') ? num + '°' : unit ? num + ' ' + unit : num};
     } else f.outdoor = {text: ''};
-    clockSlots(h).forEach((i, k) => {
+    clockSlots(h, !!PV.edit).forEach((i, k) => {
       const s = i >= 0 ? h.shortcuts[i] : null;
-      f['slot' + (k + 1) + '_icon'] = s && shortcutShown(s) ? indicatorLook(s) : {text: ''};
+      f['slot' + (k + 1) + '_icon'] = s && !s.app && shortcutShown(s) ? indicatorLook(s) : {text: ''};
     });
   }
   // outdoors as weather apps show it: "°" without the scale, in the number's size and colour; another
@@ -3721,7 +3786,7 @@ function fillHome(cfg, template = 'home') {
   }
   for (let i = 0; i < SHORTCUTS; i++) {
     const s = (h.shortcuts || [])[i], key = 'short' + (i + 1) + '_icon';
-    f[key] = s && shortcutShown(s) ? indicatorLook(s) : {text: ''};
+    f[key] = s && !s.app && shortcutShown(s) ? indicatorLook(s) : {text: ''};   // (an app's: the NSPanel Pro's)
   }
   /* Info lines: each field in the variant the firmware shows -- on the
      background, on a colour (a badge), the left one also as an icon. */
@@ -3783,19 +3848,22 @@ function fillButtons(page) {
       continue;
     }
     const st = stateOf(b);
+    // a relay's tile ("action": "relay", no item of its own): lit while the relay is on, as the panel reports it
+    const relayTile = b.action === 'relay' && !b.item && (b.relay === 1 || b.relay === 2);
     // the small line: its "value", else by the item -- a percentage (a dimmer, a cover) as such, a switch on / off
-    const value = b.value || (st && st.type === 'Percent' ? 'percent'
+    const value = b.value || (relayTile ? 'on_off' : st && st.type === 'Percent' ? 'percent'
                               : st && (st.type === 'OnOff' || st.type === 'OpenClosed') ? 'on_off'
                               : !st && (b.action || (b.open ? 'open' : b.item ? 'toggle' : 'none')) === 'toggle' ? 'on_off' : 'none');
     // active: always, else as its rules say ("active"), else by its state
     const style = b.value_style ? ruleStyle(b.value_style, b) : {};
-    const active = b.always_active || (style.active !== undefined ? style.active : isOn(b));
+    const active = b.always_active || (style.active !== undefined ? style.active
+                                       : relayTile ? !!(info && Array.isArray(info.relays) && info.relays[b.relay - 1]) : isOn(b));
     /* As the panel draws them (Engine::draw_button): the tile picture
        behind, the texts on a matching background. */
     const bg = active ? '#ffffff' : PALETTE['dark-grey'];
     // with a ring for "on" (a theme's "ring"), a button that only opens a page has none: it is not on -- one always
     // active or active by a rule has (Engine::draw_button)
-    f[n + '_pic'] = tilePic('tile', active, THEME.ring && !(b.item || b.always_active || style.active === true));
+    f[n + '_pic'] = tilePic('tile', active, THEME.ring && !(b.item || relayTile || b.always_active || style.active === true));
     const center = buttonCentred(b, style);
     const icon = {icon: style.icon || iconOf(b.icon, b), blink: style.blink, color: style.color || (active ? color(b.color, THEME.accent) : THEME.dim), bg};
     const ink = active ? PALETTE['dark-grey'] : INACTIVE, soft = active ? '#6b6b6b' : '#9a9a9a';
@@ -4169,11 +4237,11 @@ function fillWeather(page) {
 }
 
 /* The picture for a weather condition code, from the icon set the reference
-   names (boards/nspanel/nextion/weather-icons.json) -- a code it has as a whole
+   names (shared/design/weather-icons.json) -- a code it has as a whole
    number only ("3.0" from a Number item) as that number (Engine::weather_icon). */
 /* openHAB's icons as the panel's (src/OhIcons.cpp oh_icon): an item's category, by its state. */
 // oh-icons: begin
-// generated by tools/gen_oh_icons.py from components/app_display/openhab-icons.json -- edit there
+// generated by esp32/tools/gen_oh_icons.py from shared/texts/openhab-icons.json -- edit there
 const OH_FAMILIES = ["baby", "boy", "girl", "man", "woman", "parents"];
 const OH_ICONS = {"alarm":"bell-ring","attic":"home-roof","baby":"baby-face-outline","bath":"bathtub","battery":{"0":"battery-outline","10":"battery-10","20":"battery-20","30":"battery-30","40":"battery-40","50":"battery-50","60":"battery-60","70":"battery-70","80":"battery-80","90":"battery-90","100":"battery"},"batterylevel":{"0":"battery-outline","10":"battery-10","20":"battery-20","30":"battery-30","40":"battery-40","50":"battery-50","60":"battery-60","70":"battery-70","80":"battery-80","90":"battery-90","100":"battery"},"bedroom":"bed","bedroom_blue":"bed","bedroom_orange":"bed","bedroom_red":"bed","blinds":{"0":"blinds-open","50":"blinds"},"bluetooth":"bluetooth","boy":"human-child","calendar":"calendar","camera":"cctv","carbondioxide":"molecule-co2","cellar":"home-floor-negative-1","chart":"chart-line","cinema":"theater","cinemascreen":"projector-screen","cistern":"storage-tank","climate":{"":"thermostat","on":"air-conditioner"},"colorlight":"lightbulb-on","colorpicker":"palette","colorwheel":"palette","contact":{"":"window-closed-variant","open":"window-open-variant","ajar":"window-open-variant","closed":"window-closed-variant"},"corridor":"floor-plan","door":{"":"door","open":"door-open","ajar":"door-open","closed":"door-closed"},"dryer":{"0":"tumble-dryer-off","1":"tumble-dryer"},"energy":"lightning-bolt","error":"alert-circle","fan":"fan","fan_box":"fan","fan_ceiling":"ceiling-fan","faucet":"faucet","fire":{"":"fire","on":"fire","off":"fire-off"},"firstfloor":"home-floor-1","flow":"pipe","flowpipe":"pipe","frontdoor":{"":"door","open":"door-open","closed":"door-closed"},"garage":"garage","garage_detached":"garage-variant","garage_detached_selected":"garage-variant","garagedoor":{"":"garage","open":"garage-open","ajar":"garage-open","closed":"garage","0":"garage-open","100":"garage"},"garden":"flower","gas":"meter-gas","girl":"human-female-girl","greenhouse":"greenhouse","groundfloor":"home-floor-0","group":"format-list-bulleted","heating":{"":"radiator","off":"radiator-off","on":"radiator","0":"radiator-off","20":"radiator"},"house":"home","humidity":"water-percent","incline":"slope-uphill","input":"import","keyring":"key-chain","kitchen":"stove","lawnmower":"robot-mower","light":{"":"lightbulb","off":"lightbulb-outline","on":"lightbulb-on","0":"lightbulb-outline","10":"lightbulb-on"},"lightbulb":{"":"lightbulb","off":"lightbulb-outline","on":"lightbulb-on","0":"lightbulb-outline","10":"lightbulb-on"},"line":{"":"chart-line-variant","incline":"trending-up","decline":"trending-down","stagnation":"trending-neutral"},"lock":{"":"lock","closed":"lock","open":"lock-open-variant"},"lowbattery":{"":"battery","on":"battery-alert","off":"battery"},"man":"human-male","mediacontrol":"play-pause","microphone":"microphone","moon":"weather-night","motion":{"":"motion-sensor","open":"motion-sensor","closed":"motion-sensor-off"},"movecontrol":"arrow-all","network":{"":"lan","on":"lan-connect","off":"lan-disconnect"},"niveau":"gauge","office":"desk","oil":"oil","outdoorlight":"coach-lamp","pantry":"food-variant","parents":"human-male-female","party":"party-popper","pie":"chart-pie","piggybank":"piggy-bank","player":"play-circle","poweroutlet":{"":"power-socket-de","on":"power-plug","off":"power-plug-off"},"poweroutlet_au":{"":"power-socket-au","on":"power-plug","off":"power-plug-off"},"poweroutlet_eu":{"":"power-socket-eu","on":"power-plug","off":"power-plug-off"},"poweroutlet_uk":{"":"power-socket-uk","on":"power-plug","off":"power-plug-off"},"poweroutlet_us":{"":"power-socket-us","on":"power-plug","off":"power-plug-off"},"presence":{"":"home-account","on":"home-account","off":"home-outline"},"pressure":"gauge","price":"currency-eur","projector":"projector","pump":"pump","qualityofservice":{"0":"signal-cellular-outline","1":"signal-cellular-1","2":"signal-cellular-2","3":"signal-cellular-3"},"radiator":"radiator","rain":"weather-pouring","receiver":{"":"audio-video","on":"audio-video","off":"audio-video-off"},"recorder":"record-rec","returnpipe":"pipe","rgb":"palette","rollershutter":{"0":"window-shutter-open","50":"window-shutter"},"screen":{"":"monitor","on":"monitor","off":"monitor-off"},"settings":"cog","sewerage":"water","shield":{"0":"shield-off-outline","1":"shield-check"},"siren":{"":"alarm-light","on":"alarm-light","off":"alarm-light-off"},"slider":"tune-variant","smiley":"emoticon-happy-outline","smoke":"smoke-detector","snow":"weather-snowy","sofa":"sofa","softener":"water-opacity","solarplant":"solar-power","soundvolume":{"0":"volume-off","1":"volume-low","34":"volume-medium","67":"volume-high"},"soundvolume_mute":{"":"volume-high","on":"volume-off","off":"volume-high"},"status":"information-outline","suitcase":"bag-suitcase","sun":"weather-sunny","sun_clouds":"weather-partly-cloudy","sunrise":"weather-sunset-up","sunset":"weather-sunset-down","switch":{"":"toggle-switch-off","on":"toggle-switch","off":"toggle-switch-off"},"temperature":"thermometer","temperature_cold":"thermometer-low","temperature_hot":"thermometer-high","terrace":"table-furniture","text":"text","time":"clock-outline","toilet":"toilet","vacation":"beach","video":"video","wallswitch":{"":"light-switch","on":"light-switch","off":"light-switch-off"},"wardrobe":"wardrobe","washingmachine":"washing-machine","washingmachine_2":{"0":"washing-machine-off","1":"washing-machine"},"water":"water","whitegood":"fridge","wind":"weather-windy","window":{"":"window-closed-variant","open":"window-open-variant","ajar":"window-open-variant","closed":"window-closed-variant"},"woman":"human-female","zoom":"magnify"};
 // oh-icons: end
@@ -4244,7 +4312,7 @@ function weatherPic(ref) {
 }
 
 /* ---- icons ----
-   The panel's icon set (GET /api/v1/assets, tools/gen_display_assets.py has
+   The panel's icon set (GET /api/v1/assets, shared/design/icon_set.py has
    the format): every icon the display's icon font has, as a 24 px picture
    with 2 bits per pixel -- no icon font from the internet. */
 const ICONS = {index: null, pics: null, size: 24, glyphs: 0, meta: null};
@@ -4590,11 +4658,12 @@ function renderPreview() {
   syncBackgroundSelect(cfg);
   const template = drawPage(box, cfg, sel.value);
   const missing = pageMissing(pvPage(PV.page));
-  if (missing) setMsg($('vMsg'), 'Unfinished: still to choose ' + missing + (PV.edit ? ', below' : ' (Edit preview)') + '.', 'warn');
+  if (missing) setMsg($('vMsg'), 'Unfinished: still to choose ' + missing + (PV.edit ? ', at the right' : ' (Edit)') + '.', 'warn');
   drawPeeks(cfg);
   if (PV.note) drawNote(box, PV.note);
   pvOverlays(box, template);
   pvEditor();
+  pvPartsFill();
   if ($('vTodo')) {
     $('vTodo').hidden = !missing;
     $('vTodo').textContent = missing ? 'Unfinished: still to choose ' + missing + '.' : '';
@@ -4680,14 +4749,14 @@ function homeTemplate(cfg) {
 }
 /* The clock style's row of shortcuts (Engine::draw_home_shortcuts): for each of its places the shortcut it shows (-1:
    none) -- the configured ones in their order at every second place, centred. */
-function clockSlots(h) {
+function clockSlots(h, all = false) {
   const objects = (LAYOUT.pages.home_clock || {}).objects || [];
   let places = 0;
   while (objects.some(o => o.n === 'slot' + (places + 1) + '_icon')) places++;
-  const list = [];
-  for (let i = 0; i < 12 && list.length < Math.floor((places + 1) / 2); i++) if ((h.shortcuts || [])[i]) list.push(i);
-  const out = Array(places).fill(-1), first = Math.floor(places / 2) - (list.length - 1);
-  list.forEach((s, k) => { out[first + 2 * k] = s; });
+  // each shortcut at a place of its own, every second place, shortcut 1 the first (Engine::draw_home_shortcuts); one
+  // that starts an app is the NSPanel Pro's, not here. The edit mode: every place, the empty ones too (a + each)
+  const out = Array(places).fill(-1);
+  for (let i = 0; 2 * i < places; i++) { const s = (h.shortcuts || [])[i]; if (all || (s && !s.app)) out[2 * i] = i; }
   return out;
 }
 function templateOf(page) {
@@ -4695,7 +4764,7 @@ function templateOf(page) {
        : page.type === 'entities' && LAYOUT.pages['entities_' + page.style] ? 'entities_' + page.style
        : page.type === 'cover' && page.group && LAYOUT.pages.covers ? 'covers'
        : page.type === 'cover' && page.pair && LAYOUT.pages.cover2 ? 'cover2'   // two side by side
-       : page.type === 'image' ? 'qr'   // its title and cross; the picture where the code goes (Engine::template_of)
+       : page.type === 'image' || page.type === 'video' ? 'qr'   // its title and cross; the picture where the code goes (Engine::template_of)
        : LAYOUT.pages[page.type] ? page.type : 'home';
 }
 
@@ -5968,11 +6037,14 @@ function pvFromHash() {
   if (h.tab !== 'panel') return;
   PV.page = h.page || 'home';
   PV.edit = h.edit;
+  // the part being edited (#panel/<page>/edit/<part>, e.g. tile-3): open again; one gone by then shows as an empty place
+  PV.target = h.edit && h.target ? h.target : null;
 }
 pvFromHash();
 try { localStorage.removeItem('ohpanel.preview'); } catch (e) { /* kept there once; no storage */ }
 function pvHash() {
-  return '#panel' + (PV.page !== 'home' || PV.edit ? '/' + encodeURIComponent(PV.page) : '') + (PV.edit ? '/edit' : '');
+  return '#panel' + (PV.page !== 'home' || PV.edit ? '/' + encodeURIComponent(PV.page) : '') + (PV.edit ? '/edit' : '')
+    + (PV.edit && PV.target ? '/' + encodeURIComponent(partToHash(PV.target)) : '');
 }
 function pvKeep() {
   if (hashParts().tab !== 'panel') return;   // another page of the interface shows: its address stays
@@ -6055,12 +6127,15 @@ function pvSwipe(direction) {
    empty place (which adds one) -- instead of acting; the form below the
    preview edits it. Every change goes straight into the JSON above and the
    preview; Save stores it on the panel. Button pages and home so far. */
-Object.assign(PV, {edit: !!PV.edit, target: null, edKey: null});   // edit as the address says (pvFromHash)
+Object.assign(PV, {edit: !!PV.edit, target: PV.target || null, edKey: null});   // edit and the part as the address says (pvFromHash)
 
 /* The edit button as PV.edit says. */
 function pvShowEditing() {
   $('vEdit').setAttribute('aria-pressed', !!PV.edit);
-  $('vEditLabel').textContent = PV.edit ? 'Done' : 'Edit preview';
+  $('vUse').setAttribute('aria-pressed', !PV.edit);
+  $('vHint').textContent = PV.edit ? 'Edit: click a part to set it up, a + to add one; drag one onto another place of its kind to move it.'
+    : 'Use: as the panel, swipe (or the arrows, or the arrow keys), tap buttons to open pages, the cross goes back.';
+
   $('vWrap').classList.toggle('editing', !!PV.edit);
 }
 
@@ -6117,14 +6192,9 @@ function pvTargets(template) {
     around('outdoor', ['outdoor']);
     around('clock', ['clock', 'date', 'ampm']);
     for (let i = 0; i < 10; i++) at('status:' + i, 'top' + (i + 1));
-    // the shortcuts shown, and the place after them for the next one (the first empty entry)
-    const h = (PV.cfg && PV.cfg.home) || {}, slots = clockSlots(h);
+    // the shortcuts at their places (the edit mode: every place, the empty ones too -- clockSlots)
+    const h = (PV.cfg && PV.cfg.home) || {}, slots = clockSlots(h, !!PV.edit);
     slots.forEach((i, k) => { if (i >= 0) at('shortcut:' + i, 'slot' + (k + 1) + '_icon'); });
-    const last = slots.lastIndexOf(-1) >= 0 ? Math.max(-1, ...slots.map((i, k) => i >= 0 ? k : -1)) : -1;
-    const free = [...Array(12).keys()].find(i => !(h.shortcuts || [])[i]);
-    const next = last < 0 ? Math.floor(slots.length / 2) : last + 2;
-    if (free !== undefined && next < slots.length && slots.filter(i => i >= 0).length < Math.floor((slots.length + 1) / 2))
-      at('shortcut:' + free, 'slot' + (next + 1) + '_icon');
     for (let i = 0; i < 2; i++) {
       const parts = ['_text', '_bar', '_label'].map(p => objects.find(o => o.n === 'relay' + (i + 1) + p)).filter(Boolean);
       if (!parts.length) continue;
@@ -7164,7 +7234,26 @@ function pvButtons(list) {
   return actions;   // saving: the bar on top (unsaved changes)
 }
 
+/* Home's look (home.style, Engine::home_page), with home's parts: the clock style needs a display design that has
+   its page. */
+function pvHomeStyleRow(box) {
+  const h = (PV.cfg && PV.cfg.home) || {};
+  const style = selectInput([['', 'normal: the clock top right, values, info lines, shortcuts 4 × 3'],
+                             ['clock', 'large clock: across the width, the shortcuts in one row']], h.style === 'clock' ? 'clock' : '',
+                            v => { pvEdit(c => { c.home = c.home || {}; if (v) c.home.style = v; else delete c.home.style; }); PV.edKey = null; renderPreview(); });
+  box.append(pvRow(field('Home screen', style)));
+  if (h.style === 'clock' && !LAYOUT.pages.home_clock)
+    box.append(note('The display design in use has no large clock yet: update it (Settings > Firmware).'));
+}
+
 /* Move and remove for a slot. */
+/* Whether this panel has relays (its info names them); not known yet: not offered (the editor is drawn anew then). */
+const panelRelays = () => !!(info && Array.isArray(info.relays) && info.relays.length);
+/* The relays a tile or a shortcut may switch: not one whose button leaves it alone ("relay": false, "does nothing":
+   its load must not be switched at the wall); `keep`: the one set already, offered still. */
+const relayChoices = keep => [['1', 'the left relay (1)'], ['2', 'the right relay (2)']].filter(([v], i) =>
+  String(keep) === v || !(PV.cfg && PV.cfg.home && (PV.cfg.home.relays || [])[i] && PV.cfg.home.relays[i].relay === false));
+
 function pvSlotButtons(slot, count) {
   const unselect = () => { PV.target = null; PV.edKey = null; renderPreview(); };
   return pvButtons([
@@ -7344,11 +7433,11 @@ function rulesField(value, onChange, withIcon, withFormat, withIconColor, ref, m
           store();
           draw();
         })));
-      parts.push(field(opts.withActive ? 'Icon color' : 'Color', color_), field('Blinking', blink));
+      parts.push(field(opts.withActive ? 'Icon colour' : 'Colour', color_), field('Blinking', blink));
       if (withIcon)
         parts.push(field('Icon instead (optional)', iconField(r.icon || '', v => { if (v) r.icon = v; else delete r.icon; store(); })));
       if (withIconColor)
-        parts.push(field('Icon color', colorField(r.icon_color || '', v => { if (v) r.icon_color = v; else delete r.icon_color; store(); },
+        parts.push(field('Icon colour', colorField(r.icon_color || '', v => { if (v) r.icon_color = v; else delete r.icon_color; store(); },
                                                   'unchanged', '', true, 'unchanged')));
       if (withFormat) {
         // another pattern while it matches, with its own factor (Format.cpp format_pattern)
@@ -7492,7 +7581,7 @@ function colorField(value, onChange, dflt, dfltColor, custom = true, none = 'def
 }
 
 /* The docs' part on the page in the editor (its type's; home: the home screen's), beside its heading. */
-const PAGE_DOCS = {buttons: 'buttons-up-to-8-buttons', entities: 'entities-a-list-of-states',
+const PAGE_DOCS = {buttons: 'buttons-up-to-12-buttons', entities: 'entities-a-list-of-states',
                    media_favorites: 'media_favorites-stations-to-choose-from', settings: 'the-settings-page'};
 function pvDocLink(page) {
   const a = document.createElement('a');
@@ -7500,21 +7589,140 @@ function pvDocLink(page) {
   a.href = docUrl('docs/panel-config.md#' + (page ? PAGE_DOCS[page.type] || page.type : 'home-screen'));
   return a;
 }
+/* Unselected: back to the page's parts (the cross at a part's settings, Escape). */
+function pvUnselect() {
+  PV.target = null;
+  PV.edKey = null;
+  renderPreview();
+}
+
+/* The parts of the page shown, as a list beside the preview (nothing selected): grouped as on the screen, each with
+   what it holds; an empty place of a kind once, to add one; home's hidden buttons too (not drawn, so not in the
+   preview). From the panel's picture of it (its parts), filled in again as that comes (pvPartsFill). */
+const PART_GROUPS = [['title', 'This page'], ['status', 'Status icons'], ['weather', 'Weather and clock'],
+  ['outdoor', 'Weather and clock'], ['clock', 'Weather and clock'], ['value', 'Value rows'], ['info', 'Info lines'],
+  ['shortcut', 'Shortcuts'], ['relay', 'Buttons at the bottom'], ['tile', 'Tiles'], ['row', 'Rows']];
+function pvPartsBox() {
+  const list = document.createElement('div');
+  list.className = 'parts';
+  list.id = 'vParts';
+  pvPartsFill(list);
+  return list;
+}
+function pvPartName(t) {
+  const [kind, n] = String(t).split(':'), i = +n;
+  const whole = {title: 'Page title', weather: 'Weather', outdoor: 'Outdoor temperature', clock: 'Clock'}[kind];
+  const numbered = {status: 'Status icon ', shortcut: 'Shortcut ', value: 'Value row ', info: 'Info line ', tile: 'Tile ', row: 'Row '}[kind];
+  return whole || (numbered ? numbered + (i + 1) : t);
+}
+function pvPartInfo(t, e) {
+  const str = v => typeof v === 'string' ? v : v && typeof v === 'object' ? str(v.item || v.text || '') : '';
+  if (t === 'title') { const p = pvPage(PV.page); return p ? pageTitle(p) : ''; }
+  if (!e) return '';
+  return str(e.label) || str(e.text) || str(e.item) || (e.main && str(e.main)) || str(e.page) || str(e.open) || str(e.icon) || '';
+}
+function pvPartsFill(list) {
+  list = list || $('vParts');
+  if (!list) return;
+  // the places as Edit has them (the design's), in Use too
+  const was = PV.edit;
+  PV.edit = true;
+  let ts = pvTargets(templateOf(pvPage(PV.page))).map(a => a.t);
+  PV.edit = was;
+  // home's buttons hidden (not drawn): listed too, to show them again
+  const h = (PV.cfg && PV.cfg.home) || {};
+  if (!pvPage(PV.page)) (h.relays || []).forEach((r, i) => { if (r && r.hidden && !ts.includes('relay:' + i)) ts.push('relay:' + i); });
+  const order = k => PART_GROUPS.findIndex(([g]) => g === k);
+  ts = [...new Set(ts)].sort((a, b) => {
+    const [ka, na] = a.split(':'), [kb, nb] = b.split(':');
+    return order(ka) - order(kb) || (+na || 0) - (+nb || 0);
+  });
+  const items = [], emptyKinds = new Set();
+  for (const t of ts) {
+    const kind = t.split(':')[0], slot = pvSlot(t), group = (PART_GROUPS.find(([g]) => g === kind) || [, ''])[1];
+    if (slot && !slot.entry) {   // an empty place: offered once a kind
+      if (emptyKinds.has(kind)) continue;
+      emptyKinds.add(kind);
+      items.push({t, group, name: '+ Add a ' + slot.def.name, add: true});
+      continue;
+    }
+    const e = slot && slot.entry;
+    items.push({t, group, name: kind === 'relay' ? (+t.split(':')[1] ? 'Right button' : 'Left button') : pvPartName(t),
+                info: e && e.hidden ? 'hidden' : pvPartInfo(t, e), off: !!(e && e.hidden)});
+  }
+  const sig = PV.page + JSON.stringify(items);
+  if (list.dataset.sig === sig) return;
+  list.dataset.sig = sig;
+  list.innerHTML = '';
+  if (!items.length) {
+    const p = document.createElement('p');
+    p.className = 'sub';
+    p.textContent = 'Nothing here to pick one by one.';
+    list.append(p);
+    return;
+  }
+  let box = null, at = '';
+  for (const it of items) {
+    if (it.group !== at || !box) {
+      at = it.group;
+      box = document.createElement('div');
+      const g = document.createElement('h4');
+      g.textContent = it.group;
+      box.append(g);
+      list.append(box);
+    }
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = it.add ? 'add' : it.off ? 'off' : '';
+    const n = document.createElement('span');
+    n.className = 'pn';
+    n.textContent = it.name;
+    b.append(n);
+    if (it.info) { const i = document.createElement('span'); i.className = 'pi'; i.textContent = it.info; b.append(i); }
+    b.addEventListener('click', () => {
+      if (!PV.edit) { PV.edit = true; pvShowEditing(); }
+      PV.target = it.t;
+      PV.edKey = null;
+      renderPreview();
+      $('vEd').scrollIntoView({block: 'nearest'});
+    });
+    box.append(b);
+  }
+}
+
 function pvEditor() {
   const box = $('vEd'), page = pvPage(PV.page);
   const key = [PV.edit, PV.page, PV.target, PV.sheet].join('/');   // (a weather page's tabs follow its sheet)
   if (key === PV.edKey) return;
   PV.edKey = key;
-  box.hidden = !PV.edit;
   PV.entNow = null;
   // the clock's fields live in the stash while the form does not show them
   $('vStash').append($('vDate').closest('label'), $('vTime').closest('label'));
   box.innerHTML = '';
-  if (!PV.edit) return;
   const head = document.createElement('h3');
   const hint = document.createElement('p');
   hint.className = 'sub';
-  box.append(pvDocLink(page), head, hint);
+  // the head: a part selected says where it is (the page) and has a cross to unselect it (as Escape)
+  const top = document.createElement('div');
+  top.className = 'edtop';
+  if (PV.target !== null && PV.target !== undefined) {
+    const crumb = document.createElement('span');
+    crumb.className = 'crumb';
+    crumb.textContent = (page ? pageTitle(page) : 'Home') + ' ›';
+    const x = document.createElement('button');
+    x.type = 'button'; x.className = 'unsel'; x.title = 'Done (Esc)'; x.setAttribute('aria-label', 'Done, unselect');
+    x.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>';
+    x.addEventListener('click', pvUnselect);
+    top.append(crumb, head, pvDocLink(page), x);
+  } else top.append(head, pvDocLink(page));
+  box.append(top, hint);
+  if (!PV.edit) {   // Use: what the page has, a click on one to set it up
+    head.textContent = page ? pageTitle(page) : 'Home';
+    hint.textContent = 'The preview works as the panel. To change something, pick it here or switch to Edit and click it in the preview.';
+    if (!page || page.type === 'buttons' || page.type === 'entities') box.append(pvPartsBox());
+    else box.append(pvButtons([['Edit this page', '', () => $('vEdit').click()]]));
+    return;
+  }
   const kind = page && PAGE_KINDS[page.type];
   if (kind && kind.editor) {   // a page with a form of its own (a button page: its tiles, below)
     kind.editor(box, head, hint, page);
@@ -7535,11 +7743,13 @@ function pvEditor() {
     hint.textContent = page && page.group ? 'The tiles are the members of an openHAB group. Changes show at once; Save stores them on the panel.'
                      : page ? 'Click a tile to edit it, a + to add one, or the title. Drag a tile onto another place to move it.'
                             : 'Click what you want to change: the clock, the weather, the outdoor temperature, a value row, an icon, an info line, a relay button, or a + to add one. Drag one onto another place of its kind to move it.';
+    box.append(pvPartsBox());
     if (page) pvButtonsGroupForm(box, page);
+    else pvHomeStyleRow(box);
     pvDeletePage(box, page);
     return;
   }
-  hint.textContent = 'Changes show at once and go into the JSON above; Save stores them on the panel.';
+  hint.textContent = 'Changes show at once; Save (at the top) stores them on the panel.';
   const h = (PV.cfg && PV.cfg.home) || {};
   const t = PV.target, slot = pvSlot(t);
 
@@ -7557,14 +7767,7 @@ function pvEditor() {
     // a tap on the clock or the date (home.clock_page)
     const opens = selectInput(pvPageOptions(), h.clock_page,
                               v => pvEdit(c => { c.home = c.home || {}; if (v) c.home.clock_page = v; else delete c.home.clock_page; }));
-    // home's look (home.style, Engine::home_page): the clock style needs a display design that has its page
-    const style = selectInput([['', 'normal: the clock top right, values, info lines, shortcuts 4 × 3'],
-                               ['clock', 'large clock: across the width, the shortcuts in one row']], h.style || '',
-                              v => { pvEdit(c => { c.home = c.home || {}; if (v) c.home.style = v; else delete c.home.style; }); PV.edKey = null; renderPreview(); });
-    const styleField = field('Home screen', style);
-    const noDesign = !LAYOUT.pages.home_clock ? note('The display design in use has no large clock yet: update it (Settings > Firmware).') : null;
-    box.append(pvRow(styleField), ...(noDesign ? [noDesign] : []),
-               pvRow($('vTime').closest('label'), $('vDate').closest('label')), pvRow(field('Tapping it opens', opens)), pvButtons([]));
+    box.append(pvRow($('vTime').closest('label'), $('vDate').closest('label')), pvRow(field('Tapping it opens', opens)), pvButtons([]));
   } else if (t === 'title') {
     head.textContent = 'Page title';
     box.append(pvRow(field('Title', titleInput(page, v => pvEdit((c, p) => { p.title = v; })))));
@@ -7598,11 +7801,11 @@ function pvEditor() {
       facts.textContent = weatherFeedFacts(ref) + ' Today\'s icon, high and low (and the temperature now) come from it; ' +
         'an item set for one of them still counts.';
       rows.push(pvRow(field('Item', itemField(ref.item, v => setFeed('item', v), 'String')),
-                      field('Codes of "icon"', selectInput(codes, ref.codes || '', v => setFeed('codes', v)))), facts, weatherFeedHelp());
+                      field('Codes of "icon"', selectInput(codes, ref.codes === 'openweathermap' ? '' : ref.codes, v => setFeed('codes', v)))), facts, weatherFeedHelp());
     } else {
       const w = h.weather_icon || {};
       rows.push(pvRow(field('Item with the condition code', itemField(w.item, v => pvHomeRef('weather_icon', 'item', v), 'Number,String')),
-                      field('Codes (the openHAB channel the item is linked to)', selectInput(codes, w.codes, v => pvHomeRef('weather_icon', 'codes', v)))));
+                      field('Codes (the openHAB channel the item is linked to)', selectInput(codes, w.codes === 'openweathermap' ? '' : w.codes, v => pvHomeRef('weather_icon', 'codes', v)))));
     }
     box.append(...rows,
       pvRow(field('Tapping it opens', selectInput(pvPageOptions(), h.weather_page,
@@ -7625,7 +7828,7 @@ function pvEditor() {
     showDecimals();
     box.append(
       pvRow(field('Icon', iconField(e.icon, v => set('icon', v), {openhab: () => e}))),
-      pvRow(field('Icon color', colorField(e.color, v => set('color', v), 'theme dimmed', THEME.dim))),
+      pvRow(field('Icon colour', colorField(e.color, v => set('color', v), 'theme dimmed', THEME.dim))),
       decimalsRow,
       pvRow(field('Item', itemField(e.item, v => { set('item', v); itemNow = v; showDecimals(); }))),
       pvRow(field('Format', formatField(e, (f, x) => {
@@ -7713,8 +7916,26 @@ function pvEditor() {
                   rulesField(e.value_style, v => set('value_style', v), true))),
     ];
     // it opens whenever it is shown (Engine::act_shortcut)
-    if (slot.kind === 'shortcut')
-      rows.push(pvRow(field('Tapping it opens', selectInput(pvPageOptions(), e.open, v => set('open', v)))));
+    // or switches one of the panel's relays (Engine::act_shortcut): one of them, the chosen one's field beside it
+    if (slot.kind === 'shortcut') {
+      let kind = e.app ? 'app' : e.relay ? 'relay' : e.open ? 'open' : '';
+      const pageBox = field('Page', selectInput(pvPageOptions(), e.open, v => set('open', v)));
+      const relays = relayChoices(e.relay);
+      const relayBox = field('Relay', selectInput(relays, String(e.relay || (relays[0] || ['1'])[0]), v => set('relay', +v)));
+      const draw = () => { pageBox.hidden = kind !== 'open'; relayBox.hidden = kind !== 'relay'; };
+      draw();
+      // (one that starts an app, from a configuration shared with an NSPanel Pro: kept as it is, does nothing here)
+      const kinds = [['', 'nothing'], ['open', 'opens a page']]
+        .concat(panelRelays() && relays.length || kind === 'relay' ? [['relay', 'switches a relay']] : [],
+                kind === 'app' ? [['app', 'starts ' + e.app + ' (the NSPanel Pro\u2019s; nothing here)']] : []);
+      rows.push(pvRow(field('Tapping it', selectInput(kinds, kind, v => {
+        kind = v;
+        if (v !== 'open') set('open', '');
+        if (v !== 'app') set('app', '');
+        if (v === 'relay') set('relay', +(e.relay || (relays[0] || ['1'])[0])); else set('relay', '');
+        draw();
+      })), pageBox, relayBox));
+    }
     box.append(...rows, pvSlotButtons(slot, slot.kind === 'status' ? 10 : SHORTCUTS));
   } else if (slot && slot.kind === 'relay') {
     const e = slot.entry || {}, set = pvLiveSet(e, (k, v, d) => pvSlotSet(slot, k, v, d));
@@ -7884,7 +8105,7 @@ function pvEditor() {
       const value = document.createElement('div');
       const colors = document.createElement('div');
       colors.className = 'stack';
-      colors.append(field('Text color', colorField(look.color, x => { look.color = x; store(); }, 'theme', THEME.text)));
+      colors.append(field('Text colour', colorField(look.color, x => { look.color = x; store(); }, 'theme', THEME.text)));
       if (mayIcon)   // a badge: the left field only; badges are pictures, in the palette's colours only
         colors.append(field('Badge', colorField(look.bg, x => { look.bg = x; store(); }, 'no badge', '', false, 'none')));
       const rulesBox = field('Depending on the state', rulesField(look.style, x => { look.style = x; store(); }, false, true, false,
@@ -7931,13 +8152,27 @@ function pvEditor() {
     const openSel = field('Opens page', selectInput(pvPageOptions(page.id), b.open, v => { set('open', v); autoNow(); }));
     const cmd = field('Command', textInput(b.command, v => set('command', v), {placeholder: 'e.g. ON, 50, dock'}));
     const ask = field('Ask first', confirmField(b.confirm, v => set('confirm', v)));
+    // one of the panel's relays switched, as its front button's press does (lit while on)
+    const relays = relayChoices(b.relay);
+    const relaySel = field('Relay', selectInput(relays, String(b.relay || (relays[0] || ['1'])[0]), v => set('relay', +v)));
     const showFor = a => {
-      openSel.hidden = !(a === 'open' || a === ''); cmd.hidden = a !== 'command';
+      openSel.hidden = !(a === 'open' || a === ''); cmd.hidden = a !== 'command'; relaySel.hidden = a !== 'relay';
       ask.hidden = a === 'open' || a === 'none' || (!a && auto !== 'toggle');   // only what switches asks
     };
-    const actionSel = field('Action', selectInput([['', 'automatic (' + auto + ')'], ['toggle', 'toggle the item'],
-                                                   ['command', 'send a command'], ['open', 'open a page'],
-                                                   ['none', 'nothing']], b.action, v => { set('action', v); showFor(v); }));
+    const actions = [['', 'automatic (' + auto + ')'], ['toggle', 'toggle the item'], ['command', 'send a command'],
+                     ['open', 'open a page']]
+      .concat(panelRelays() && relays.length || b.action === 'relay' ? [['relay', 'switch a relay']] : [],
+              b.action === 'app' ? [['app', 'start ' + b.app + ' (the NSPanel Pro\u2019s; nothing here)']] : [], [['none', 'nothing']]);
+    const actionSel = field('Action', selectInput(actions, b.action, v => {
+      set('action', v);
+      if (v !== 'app') {   // (an app's tile without an icon: the fresh one again, else it would have none)
+        set('app', '');
+        if (!b.icon) set('icon', SLOTS.tile.fresh().icon);
+      }
+      if (v === 'relay' && !b.relay) set('relay', +(relays[0] || ['1'])[0]);
+      if (v !== 'relay') set('relay', '');
+      showFor(v);
+    }));
     const autoNow = () => {   // a page or an item chosen since: "automatic" says what it does now
       auto = autoOf();
       actionSel.querySelector('option[value=""]').textContent = 'automatic (' + auto + ')';
@@ -7960,7 +8195,7 @@ function pvEditor() {
                           () => ['buttons', 'tile1' + (center ? '_text' : '_name')]);
     // two fixed columns, so a field keeps its width whatever shows beside it
     const target = document.createElement('div');   // the action's page or command, or nothing
-    target.append(openSel, cmd);
+    target.append(openSel, cmd, relaySel);
     box.append(
       pvRow(field('Label', label)),
       two(field('Icon', iconField(b.icon, v => set('icon', v), {openhab: () => b})),
@@ -8541,15 +8776,15 @@ function fillThermostat(page) {
       const b = layoutBox('thermostat', n);
       if (b) { ctx.beginPath(); ctx.arc(b[0] + b[2] / 2, b[1] + b[3] / 2, 24, 0, 2 * Math.PI); ctx.fillStyle = MEDIA_PILL; ctx.fill(); }
     }
-    if (ring) {   // Engine::thermo_ring: beads 3 px apart over three quarters, open below; the knob where the target is
+    if (ring) {   // Engine::thermo_ring: beads 3 px apart over three quarters, open below; the knob where the target is, none while it is locked
       const cx = ring[0] + ring[2] / 2, cy = ring[1] + ring[3] / 2, rad = ring[2] / 2 - 18;
       const n = Math.max(2, Math.round(1.5 * Math.PI * rad / 3) + 1);
       const share = off || target === null ? -1 : Math.max(0, Math.min(1, (target - r.min) / (r.max - r.min)));
-      const knob = share < 0 ? -1 : Math.round(share * (n - 1));
+      const end = share < 0 ? -1 : Math.round(share * (n - 1)), knob = locked ? -1 : end;
       const at = i => { const a = 0.75 * Math.PI + 1.5 * Math.PI * i / (n - 1); return [cx + rad * Math.cos(a), cy + rad * Math.sin(a)]; };
       for (let i = 0; i < n; i++) {
         const fr = Math.pow(i / (n - 1), typeof page.curve === 'number' ? page.curve : 0.5);   // its curve (Engine::thermo_ring)
-        ctx.fillStyle = knob < 0 || i > knob ? '#4a4a4a' : page.style === 'gradient'
+        ctx.fillStyle = i > end ? '#4a4a4a' : page.style === 'gradient'
           ? 'rgb(' + Math.round(255 * fr) + ',' + Math.round(160 - 120 * fr) + ',' + Math.round(255 - 215 * fr) + ')' : THEME.accent;
         const [x, y] = at(i);
         ctx.beginPath(); ctx.arc(x, y, 7, 0, 2 * Math.PI); ctx.fill();
@@ -8700,7 +8935,7 @@ function fillFavorites(page) {
 function pvMediaEditor(box, head, hint, page) {
   head.textContent = page.title || page.id;
   hint.textContent = 'The media page: a player (Sonos, Squeezebox, ...), its cover and a star opening a favourites page. '
-                   + 'Changes show at once and go into the JSON above; Save stores them on the panel.';
+                   + 'Changes show at once; Save stores them on the panel.';
   const ref = (k, v) => pvEdit((c, p) => { if (v) p[k] = Object.assign({}, p[k], {item: v}); else delete p[k]; });
   let cfgNow = {};
   try { cfgNow = JSON.parse($('pJson').value); } catch (e) { /* the JSON is being edited */ }
@@ -9436,6 +9671,11 @@ function pvEntityFeedForm(box, page, set, two) {
 /* A button page's tiles: its own, or a group's members (Engine::button_at) -- with the group's form of an entity
    page, and only those that are on as the page opens. */
 function pvButtonsGroupForm(box, page) {
+  // buttons 9 to 12 (a configuration shared with an NSPanel Pro, which shows them): not on this panel
+  const beyond = (page.buttons || []).slice(8).filter(Boolean).length;
+  if (!page.group && beyond)
+    box.append(note('This page has ' + (8 + beyond > 9 ? 'buttons 9 to ' + (8 + beyond) : 'a ninth button')
+                    + ': this panel shows the first 8 (the NSPanel Pro all 12). They stay in the configuration.'));
   const set = (k, v) => pvEdit((c, p) => { if (v === '' || v === undefined || v === false) delete p[k]; else p[k] = v; });
   const grouped = !!page.group || !!ENT_GROUP_MODE[page.id];
   const mode = selectInput([['tiles', 'Fixed tiles'], ['group', 'The members of a group']], grouped ? 'group' : 'tiles', v => {
@@ -9803,14 +10043,14 @@ function pvEntityRowEditor(box, head, hint, page, slot) {
   }
   const e = slot.entry, set = pvLiveSet(e, (k, v, d) => pvSlotSet(slot, k, v, d));
   head.textContent = 'Row ' + (slot.i + 1);
-  hint.textContent = e.item ? 'Changes show at once and go into the JSON above; Save stores them on the panel.'
+  hint.textContent = e.item ? 'Changes show at once; Save stores them on the panel.'
                             : 'Choose its item: a row needs one before the page can be saved.';
   // what it shows, then its parts: the icon, the label, the value
   box.append(
     edSection('Data'),
     pvRow(field('Item', itemField(e.item, v => {
       set('item', v);
-      hint.textContent = v ? 'Changes show at once and go into the JSON above; Save stores them on the panel.'
+      hint.textContent = v ? 'Changes show at once; Save stores them on the panel.'
                            : 'Choose its item: a row needs one before the page can be saved.';
     }))),
     edSection('Icon'),
@@ -9953,7 +10193,7 @@ function pvImageEditor(box, head, hint, page) {
 function pvQrEditor(box, head, hint, page) {
   head.textContent = page.title || page.id;
   hint.textContent = 'A QR code on a white card, drawn by the panel, with a caption under it. '
-                   + 'Changes show at once and go into the JSON above; Save stores them on the panel.';
+                   + 'Changes show at once; Save stores them on the panel.';
   const set = (k, v) => pvEdit((c, p) => { if (v === '' || v === undefined) delete p[k]; else p[k] = v; });
   let wifi = wifiOf(page.text);
   const textInputEl = textInput(wifi ? '' : page.text, v => set('text', v),
@@ -10581,6 +10821,8 @@ const PAGE_KINDS = {
   qr: {label: 'QR code', about: 'The guest WiFi, a link', icon: 'qrcode', fill: fillQr, editor: pvQrEditor},
   image: {label: 'Image', about: 'A camera\'s snapshot, a picture from openHAB', icon: 'image',
           fill: fillImage, editor: pvImageEditor},
+  // taken along in a configuration both have, not shown here nor offered
+  video: {label: 'Video (NSPanel Pro only)', fill: p => ({title: {text: p.title}, caption1: {text: 'Shown on an NSPanel Pro only'}, caption2: {text: ''}})},
   system: {label: 'Panel info', fill: fillSystem},
   settings: {label: 'Settings', fill: fillSettings},
 };
@@ -10638,7 +10880,7 @@ function pageRefs(cfg, id) {
 
 /* The page types that may be in the swipe row besides home (Engine::swipe_row, the configuration's check): those
    without gestures of their own across the page -- a list's or the weather's sheets come before the next page. */
-const SWIPE_TYPES = ['buttons', 'entities', 'weather', 'qr', 'system', 'thermostat', 'keypad', 'image'];
+const SWIPE_TYPES = ['buttons', 'entities', 'weather', 'qr', 'system', 'thermostat', 'keypad', 'image', 'video'];
 function swipeable(p) { return !!p && (p.type === 'home' || SWIPE_TYPES.includes(p.type)); }
 /* Home in the page lists: a page like the others, in the swipe row or not. */
 const HOME_PAGE = {id: 'home', title: 'Home', type: 'home'};
@@ -11053,6 +11295,8 @@ function pvAction(component) {
     if (component === 'weather' && home.weather_page && (home.weather_icon || home.weather_feed)) return () => pvOpen(home.weather_page);
     if (component === 'clock' && home.clock_page) return () => pvOpen(home.clock_page);
     const s = n && (home.shortcuts || [])[n[1] - 1];
+    if (s && s.relay && shortcutShown(s))
+      return () => setMsg($('vMsg'), 'On the panel this switches relay ' + s.relay + '; the preview does not.', 'ok');
     if (!s || !s.open) return null;
     // only while it is shown (Engine::act_shortcut)
     if (!shortcutShown(s))
@@ -11064,6 +11308,8 @@ function pvAction(component) {
   if (!b) return null;
   const action = b.action || (b.open ? 'open' : b.item ? 'toggle' : 'none');
   if (action === 'open') return () => pvOpen(b.open);
+  if (action === 'relay')
+    return () => setMsg($('vMsg'), 'On the panel this switches relay ' + b.relay + '; the preview does not.', 'ok');
   if (action === 'toggle' || action === 'command')
     return () => setMsg($('vMsg'), 'On the panel this ' + (action === 'toggle' ? 'switches ' : 'sends "' + b.command + '" to ')
                          + b.item + '; the preview does not.', 'ok');
@@ -11161,12 +11407,21 @@ $('vNoteShow').addEventListener('click', () => {
   $('vStart').addEventListener('click', () => pvOpen(startPage(PV.cfg), false));   // the swipe row's first
   const showEditing = pvShowEditing;
   showEditing();   // as the address says (pvFromHash)
-  $('vEdit').addEventListener('click', () => {
-    PV.edit = !PV.edit;
+  const setEditing = on => {
+    if (!!PV.edit === on) return;
+    PV.edit = on;
     PV.target = null;
     showEditing();
     PV.edKey = null;
     renderPreview();
+  };
+  $('vEdit').addEventListener('click', () => setEditing(true));
+  $('vUse').addEventListener('click', () => setEditing(false));
+  // Escape (not in a field, the preview or a dialog): what is selected unselected
+  document.addEventListener('keydown', ev => {
+    if (ev.key !== 'Escape' || PV.target === null || PV.target === undefined || document.querySelector('dialog[open]')) return;
+    if (ev.target.closest && ev.target.closest('input, select, textarea, #vWrap')) return;
+    pvUnselect();
   });
 })();
 
@@ -11643,7 +11898,7 @@ async function writeTft(data, say, onProgress) {
   await new Promise(r => setTimeout(r, 5000));   // the panel done with the broken one
   onProgress(0);
   const second = await postTft(data, true, onProgress);
-  if (!second.ok) second.error += ' (at the slower rate too: write it again, or see docs/install.md)';
+  if (!second.ok) second.error += ' (at the slower rate too: write it again, or see docs/install-nspanel.md)';
   return second;
 }
 
@@ -11701,7 +11956,7 @@ $('tStart').addEventListener('click', () => {
   sendTft('/display/tft', 'Writing to the display');   // at 921600 baud, the design's rate; 115200 if it breaks off
 });
 /* The stored core dump in one paragraph: where it crashed, and which .elf
-   decodes it (build/elf/<version>-<elf_sha256>.elf, see docs/crash-analysis.md). */
+   decodes it (build/elf/<version>-<elf_sha256>.elf, see docs/crash-analysis-nspanel.md). */
 function showCrash(c) {
   const el = $('hCrash');
   el.hidden = !c;
@@ -11899,6 +12154,8 @@ $('bImport').addEventListener('click', async () => {
   if (!confirm('Import this backup? The settings it holds replace the current ones and the panel reboots.')) return;
   $('bImport').disabled = true;
   setMsg($('bMsg'), 'Importing…');
+  // an NSPanel Pro's own background picture: larger than the panel takes, and it has no use for it
+  if (backupFile.nspanel_pro) delete backupFile.nspanel_pro.background_picture;
   try {
     const r = await api('/backup', {method: 'POST', headers: {'Content-Type': 'application/json'},
                                     body: JSON.stringify(backupFile)});

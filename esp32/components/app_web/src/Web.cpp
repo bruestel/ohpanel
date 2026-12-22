@@ -152,9 +152,35 @@ void forget_auth_cache() {
   g_auth_blocked_until = 0;
 }
 
+/* Without a password: the name the panel is asked under, over http. A page from elsewhere could let its own name lead
+   to the panel's address (DNS rebinding): the browser then takes the panel for that page's own server, and the page
+   reads and changes everything. Over https the certificate gives it away: it is not that name's. The setup network
+   answers to every name: a phone's captive portal check asks for one of its own. */
+bool name_ok(httpd_req_t *req) {
+  if (req->handle != g_server || appnet::provisioning())
+    return true;
+  const size_t len = httpd_req_get_hdr_value_len(req, "Host");
+  if (len == 0)   // a tool, no browser
+    return true;
+  std::string name(len + 1, '\0');
+  if (len > 128 || httpd_req_get_hdr_value_str(req, "Host", name.data(), len + 1) != ESP_OK)
+    return false;
+  name.resize(len);
+  if (name.front() == '[')   // an IPv6 address
+    return true;
+  name.resize(std::min(name.find(':'), name.size()));
+  while (!name.empty() && name.back() == '.')
+    name.pop_back();
+  for (char &c : name)
+    c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+  in_addr ip;
+  // an address needs no DNS; a name without a dot is the home network's
+  return name.find('.') == std::string::npos || inet_pton(AF_INET, name.c_str(), &ip) == 1 || tls::allowed(name);
+}
+
 bool check_auth(httpd_req_t *req) {
   if (!auth_required())
-    return true;
+    return name_ok(req);
 
   size_t len = httpd_req_get_hdr_value_len(req, "Authorization");
   if (len == 0 || len > 256)
@@ -208,6 +234,12 @@ bool check_auth(httpd_req_t *req) {
 }
 
 esp_err_t deny(httpd_req_t *req) {
+  if (!auth_required()) {   // name_ok
+    httpd_resp_set_status(req, "403 Forbidden");
+    httpd_resp_sendstr(req, "{\"error\":\"not under this name without a password: open the panel by its address or over "
+                            "https, or set a password\"}");
+    return ESP_OK;
+  }
   httpd_resp_set_status(req, "401 Unauthorized");
   httpd_resp_set_hdr(req, "WWW-Authenticate", "Basic realm=\"ohpanel\"");
   httpd_resp_sendstr(req, "{\"error\":\"unauthorized\"}");
@@ -902,6 +934,8 @@ void addresses_changed() {
   if (g_tls_task)
     xTaskNotifyGive(g_tls_task);
 }
+
+void forget_server_certificate() { tls::clear_server(); }
 
 bool begin(PanelApi panel, DiagnosticsApi diagnostics, DisplayApi display, OtaHook ota_hook) {
   g_panel = std::move(panel);

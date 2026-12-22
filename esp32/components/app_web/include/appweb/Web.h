@@ -40,7 +40,7 @@ struct DisplayApi {
   std::function<void()> tft_abort;
   std::function<void(const std::string &command)> command;  // one command to the display
   std::function<void(bool on)> log_commands;                 // every command to the display in the log
-  /* The icon set embedded in the firmware (tools/gen_display_assets.py): its
+  /* The icon set embedded in the firmware (shared/design/icon_set.py): its
      size and version, and its bytes. */
   std::function<AssetsInfo()> assets_info;
   std::function<const uint8_t *()> assets_data;
@@ -79,5 +79,9 @@ bool has_served();
 /* The panel's addresses changed (it joined a network, or opened its own): the
    https certificate is issued for them anew where needed (Tls.h). */
 void addresses_changed();
+
+/* The factory reset at the panel (both buttons held): a server certificate of one's own and its key gone, as with the
+   web interface's reset. */
+void forget_server_certificate();
 
 }  // namespace appweb

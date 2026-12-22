@@ -197,7 +197,8 @@ void Engine::thermo_refresh(const cJSON *page) {
   const bool off = thermo_off(page);
   const double target = thermo_target(page);
   txt("target", off ? t.off : t.thermostat_target + " " + (std::isnan(target) ? t.undefined : thermo_text(page, target)));
-  thermo_ring(page, off || std::isnan(target) ? -1 : std::clamp((target - r.min) / (r.max - r.min), 0.0, 1.0));
+  thermo_ring(page, off || std::isnan(target) ? -1 : std::clamp((target - r.min) / (r.max - r.min), 0.0, 1.0),
+              thermo_locked(page));
   const auto pg = boxes_.find("thermostat");
   // heating, cooling: either, its icon and its word in its colour, centred together -- drawn (a field's box would
   // reach into the ring), the background back first
@@ -276,9 +277,10 @@ void Engine::thermo_refresh(const cJSON *page) {
 }
 
 /* The ring: beads along three quarters of a circle, in the accent (or blue to red: "style": "gradient") as far as
-   the target, the track's grey beyond; a white knob where it ends. Only the beads that change are drawn again;
+   the target, the track's grey beyond; a white knob where it ends -- none while the target is locked: it is what a finger takes
+   hold of, gone with minus and plus, the ring then only shows the target. Only the beads that change are drawn again;
    where the knob was, the background comes back first (picq) and the beads under it are drawn again. */
-void Engine::thermo_ring(const cJSON *page, double share) {
+void Engine::thermo_ring(const cJSON *page, double share, bool locked) {
   const auto pg = boxes_.find("thermostat");
   if (pg == boxes_.end() || !pg->second.count("ring_hs"))
     return;
@@ -287,9 +289,10 @@ void Engine::thermo_ring(const cJSON *page, double share) {
   if (static_cast<int>(thermo_beads_.size()) != g.beads)
     thermo_beads_.assign(g.beads, -1);
   const bool gradient = str(page, "style") == "gradient";
-  const int knob = share < 0 ? -1 : static_cast<int>(std::lround(share * (g.beads - 1)));
+  const int end = share < 0 ? -1 : static_cast<int>(std::lround(share * (g.beads - 1)));   // the last bead lit
+  const int knob = locked ? -1 : end;
   const auto colour = [&](int i) {
-    if (knob < 0 || i > knob)
+    if (i > end)
       return theme_.track;
     if (!gradient)
       return theme_.accent;

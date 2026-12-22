@@ -45,7 +45,8 @@ std::string fill_in(std::string s, const std::string &label, const std::string &
 
 /* A tile about to send `command` to `item`: asked first when it (or its page) has "confirm" -- true then, the
    question shown; false: nothing in the way, send it. */
-bool Engine::ask_confirm(const cJSON *page, const cJSON *button, const std::string &item, const std::string &command) {
+bool Engine::ask_confirm(const cJSON *page, const cJSON *button, const std::string &item, const std::string &command,
+                         int relay) {
   const cJSON *c = member(button, "confirm");
   if (!c)
     c = member(page, "confirm");
@@ -58,6 +59,7 @@ bool Engine::ask_confirm(const cJSON *page, const cJSON *button, const std::stri
     return false;
   q.item = item;
   q.command = command;
+  q.relay = relay;
   q.label = str(button, "label", str(page, "title").c_str());
   q.since_ms = now_ms_;
   confirm_ = q;
@@ -148,7 +150,11 @@ void Engine::confirm_touch(int x, int y) {
 void Engine::close_confirm(bool yes) {
   const Confirm c = *confirm_;
   drop_confirm();
-  if (yes && cb_.command && !c.item.empty())
+  if (yes && c.relay >= 0) {
+    // to what was asked ("Switch on?"): switched meanwhile (openHAB, its button), it stays
+    if (relays_[c.relay] != (c.command == "ON"))
+      button_relay(c.relay);
+  } else if (yes && cb_.command && !c.item.empty())
     cb_.command(c.item, c.command);
   show_current();
 }

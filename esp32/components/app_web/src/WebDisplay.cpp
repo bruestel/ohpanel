@@ -143,7 +143,7 @@ esp_err_t post_sound(httpd_req_t *req) {
   return reply(req, true, "");
 }
 
-/* The icon set embedded in the firmware (tools/gen_display_assets.py has the
+/* The icon set embedded in the firmware (shared/design/icon_set.py has the
    format), for the web interface's icons. No login needed, like the page
    itself; the browser revalidates it by its version. */
 esp_err_t get_assets(httpd_req_t *req) {

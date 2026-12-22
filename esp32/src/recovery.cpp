@@ -7,6 +7,7 @@
 
 #include "appcfg/Config.h"
 #include "appnet/Net.h"
+#include "appweb/Web.h"
 #include "panel_config.h"
 
 #include <esp_log.h>
@@ -45,10 +46,11 @@ bool g_ignore_until_release = false;
 void wipe_and_reboot() {
   /* The factory reset, exactly as the web interface's (Web.cpp post_reset):
      every stored setting -- WiFi, password, device (name, timezone, sensor
-     ...), openHAB -- and the panel configuration. The panel comes back as if
+     ...), openHAB, a server certificate of one's own -- and the panel configuration. The panel comes back as if
      freshly flashed, its setup hotspot open. */
   ESP_LOGW(TAG, "Both buttons held %llds: factory reset", kHoldUs / 1000000);
   appcfg::factory_reset();
+  appweb::forget_server_certificate();
   panel_config::reset();
 
   ESP_LOGW(TAG, "Rebooting into setup mode");

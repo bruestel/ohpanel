@@ -15,7 +15,7 @@ namespace appdisplay {
    fails; lookups then find nothing. */
 bool icons_begin();
 
-/* The icon set as embedded (tools/gen_display_assets.py). */
+/* The icon set as embedded (shared/design/icon_set.py). */
 struct AssetsHeader {
   char magic[8];
   uint32_t version;  // CRC-32 of everything after the header

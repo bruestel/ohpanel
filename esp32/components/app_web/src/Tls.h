@@ -83,6 +83,9 @@ bool clear_server();   // back to the certificate the panel issues
    Also prefixes ("2001:db8:1:2::/64"; IPv6 /32 to /64, IPv4 /8 to /32): addresses in them the CA may vouch for,
    e.g. a global IPv6 prefix of a network whose provider keeps it. */
 std::vector<std::string> extra_hosts();
+
+/* Whether a name (lower case) is the home network's: under one of the suffixes the CA may vouch for or a name added. */
+bool allowed(const std::string &name);
 bool set_extra_hosts(const std::vector<std::string> &hosts, std::string *error);
 
 /* Whether an address (4 or 16 bytes) is in one of the prefixes above: then it goes into the server certificate. */

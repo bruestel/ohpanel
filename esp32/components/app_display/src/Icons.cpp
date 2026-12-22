@@ -2,7 +2,7 @@
    Material Design Icons by name.
 
    The table comes from the icon set embedded in the firmware
-   (tools/gen_display_assets.py has the format).
+   (shared/design/icon_set.py has the format).
 */
 
 #include "appdisplay/Icons.h"

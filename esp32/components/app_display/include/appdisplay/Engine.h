@@ -134,7 +134,7 @@ class Engine {
   ~Engine();
 
   /* The built design (boards/nspanel/nextion/display-manifest.json) and the weather icon
-     sets (boards/nspanel/nextion/weather-icons.json). False if either does not parse. */
+     sets (shared/design/weather-icons.json). False if either does not parse. */
   bool load_design(const char *manifest_json, const char *weather_json);
 
   /* A new panel configuration (already validated). Redraws the current page. */
@@ -730,7 +730,7 @@ class Engine {
   bool thermo_off(const cJSON *page) const;      // its "switch" is off and "locked": the target not set, the ring grey
   void draw_thermostat(const cJSON *page);
   void thermo_refresh(const cJSON *page);
-  void thermo_ring(const cJSON *page, double share);   // the beads filled as far as share (0..1; < 0: unknown)
+  void thermo_ring(const cJSON *page, double share, bool locked);   // the beads filled as far as share (0..1; < 0: unknown)
   void thermo_event(const cJSON *page, const std::string &component);
   void thermo_value(const std::string &name, int value);   // the ring touched ("tdrw") or let go ("tdru")
   void thermo_send(const cJSON *page, double v);
@@ -890,12 +890,17 @@ class Engine {
   struct Confirm {
     std::shared_ptr<cJSON> own;  // its own texts ("confirm": {...}), none: the standard question
     std::string item, command, label;
+    int relay = -1;              // a relay's tile ("action": "relay"): that relay switched, not the item
     int64_t since_ms = 0;
     bool drawn = false;          // on the display: touches come as points
     Box yes{0, 0, 0, 0}, no{0, 0, 0, 0};
   };
   std::optional<Confirm> confirm_;
-  bool ask_confirm(const cJSON *page, const cJSON *button, const std::string &item, const std::string &command);
+  bool ask_confirm(const cJSON *page, const cJSON *button, const std::string &item, const std::string &command,
+                   int relay = -1);
+  static int relay_of(const cJSON *e);   // a tile's or a shortcut's "relay": 1 or 2 as 0 or 1, else -1
+  int relay_to_switch(const cJSON *e) const;   // ... -1 too for one its button leaves alone ("relay": false)
+  void relay_tiles();                    // a relay switched: the button page's tiles that show it drawn anew
   void draw_confirm();
   void confirm_touch(int x, int y);
   void close_confirm(bool yes);

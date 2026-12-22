@@ -107,7 +107,7 @@ bool begin() {
   }
   if (err != ESP_OK) {
     ESP_LOGE(TAG, "No panel partition (%s): the partition table is an older one -- flash over serial "
-                  "(docs/flashing.md); the panel runs with its default configuration", esp_err_to_name(err));
+                  "(docs/flashing-nspanel.md); the panel runs with its default configuration", esp_err_to_name(err));
     return false;
   }
   g_ready = true;
@@ -161,7 +161,8 @@ bool save(const std::string &slug, const std::string &json, std::string *error) 
     return false;
   };
   if (!g_ready)
-    return fail("no panel partition: the partition table is an older one -- flash over serial (docs/flashing.md)");
+    return fail("no panel partition: the partition table is an older one -- flash over serial "
+                "(docs/flashing-nspanel.md)");
   if (!valid_slug(slug))
     return fail("name must be 1-15 lowercase letters, digits or dashes");
   if (json.empty())

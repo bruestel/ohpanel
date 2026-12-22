@@ -53,7 +53,7 @@ esp_err_t post_ota(httpd_req_t *req) {   // in_own_task: the password checked al
     return ota_fail(req, 0, "not a firmware image (too small)");
   if (total > target->size)
     return ota_fail(req, 0, "image larger than the OTA slot -- one for another partition table, which only a "
-                            "serial flash brings (docs/flashing.md)");
+                            "serial flash brings (docs/flashing-nspanel.md)");
 
   const bool any_variant = query_param(req, "any_variant") == "1";   // see the project name's check below
 
@@ -189,9 +189,7 @@ esp_err_t post_reset(httpd_req_t *req) {
     return deny(req);
 
   /* Erases every setting and reboots, so the device comes back as if freshly
-     flashed. Unlike the button hold -- which only clears what can lock you out
-     -- this is a deliberate, confirmable action from a browser, so it can
-     afford to be complete. */
+     flashed; holding both buttons does the same (recovery.cpp). */
   /* The panel layout goes too: "as if freshly flashed" includes it. */
   bool ok = appcfg::factory_reset() && tls::clear_server();   // no key of an own certificate left behind
   if (g_panel.reset)
