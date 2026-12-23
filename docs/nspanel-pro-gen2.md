@@ -167,7 +167,16 @@ Two sensors, both Android's (`dumpsys sensorservice`; input devices `proximity` 
 | Sensor | Android type | Reports |
 |---|---|---|
 | Proximity, in front | `TYPE_PROXIMITY`, range 1 | **1 near, 0 far** -- the other way round from Android's rule (near below the range); the eWeLink app reads it so too (`proximity_detect`) |
-| Light | `TYPE_LIGHT` | a level Android calls lux; around 2300 indoors by day, falling when a hand shades it |
+| Light | `TYPE_LIGHT` | the chip's bare count, which Android calls lux |
+
+The count is no lux, and each generation has another chip (`/sys/bus/i2c/devices/*/name`): in the same light, under a
+lamp at 127 lux by a phone, `ls_stk3a5x` (NSPanel Pro 120) counts 1576 and `ls_stk3acx` (Gen2) 8301. The eWeLink app
+passes the count on as it is. OHpanel takes 0.08 and 0.0153 lux per count (`sensor/LightScale.kt`): lux values are an
+approximation, by daylight the two panels may differ more. The first value after a start can be 10240, no reading.
+
+The proximity chip measures finer than near and far: `/sys/class/st_psensor/psensor_value`, readable without root on
+both generations, rises the closer someone is. Its value at rest differs per panel (about 1000 on the 120, 3600 on the
+Gen2) and drifts over days. Android's near and far come within 70 ms.
 
 No motion sensor (PIR): the proximity sensor tells someone close to the screen only. The
 eWeLink app listens to it to wake the screen (`ProximitySensorManager`, "Wake on approach"),

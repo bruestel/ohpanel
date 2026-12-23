@@ -43,7 +43,7 @@ onBeforeUnmount(() => { alive = false })
       <div v-if="st.near !== null" class="stat">
         <b><DotText :state="st.near ? 'ok' : ''" :text="st.near ? 'near' : 'far'" /></b><span>Proximity</span>
       </div>
-      <div v-if="st.lux !== null" class="stat"><b>{{ st.lux }} lx</b><span>Light</span></div>
+      <div v-if="st.lux !== null" class="stat"><b>~{{ st.lux }} lx</b><span>Light</span></div>
     </div>
     <p v-if="error && !updating" class="msg err">{{ error }}</p>
   </div>

@@ -19,7 +19,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.io.File
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -27,12 +26,12 @@ import kotlin.math.roundToInt
  *
  * - proximity: the sensor in front ("proximity", near or far) -- someone close to the screen; no motion sensor (PIR).
  *   Its driver reports 1 for near and 0 for far, the other way round from Android's rule
- * - light: the light sensor ("lightsensor-level") in lux
+ * - light: the light sensor ("lightsensor-level") in lux, about (LightScale: Android tells the chip's bare count)
  * - screen: on or off (Android's interactive state) and its brightness (the backlight, 0..255 as a percentage)
  *
  * Read through Android itself (no root, no eWeLink app): the eWeLink app listens to the proximity sensor too (to wake
  * the screen), the light sensor only with its automatic brightness on -- OHpanel switching it on here changes nothing
- * for it. A small change of the light (under 10 %, or a lux or two) counts as none, so the page is not woken by noise.
+ * for it. A small change of the light (under 10 %, or two tenths of a lux) counts as none, so the page is not woken by noise.
  */
 class PanelSensors(private val context: Context) : SensorEventListener {
     companion object {
@@ -44,8 +43,8 @@ class PanelSensors(private val context: Context) : SensorEventListener {
     data class State(
         /** someone close to the screen; null without the sensor */
         val near: Boolean?,
-        /** lux; null without the sensor or before its first reading */
-        val lux: Int?,
+        /** lux, about; null without the sensor or before its first reading */
+        val lux: Double?,
         @SerialName("screen_on") val screenOn: Boolean,
         /** the backlight, 0..100 */
         @SerialName("brightness_pct") val brightnessPct: Int?,
@@ -63,6 +62,10 @@ class PanelSensors(private val context: Context) : SensorEventListener {
     /** its own thread: the sensors' events, the broadcasts, the reads -- not the app's main (UI) thread */
     private val main = Handler(android.os.HandlerThread("ohpanel-sensors").apply { start() }.looper)
     private val maxBrightness = runCatching { File("$BACKLIGHT/max_brightness").readText().trim().toInt() }.getOrNull() ?: 255
+
+    private val lightChip = LightScale.chip()
+    private val luxPerCount = LightScale.perCount(lightChip)
+    private var lightSeen = false
 
     private val state = MutableStateFlow(read(near = null, lux = null, version = 0))
 
@@ -92,7 +95,7 @@ class PanelSensors(private val context: Context) : SensorEventListener {
         }
         // and every few seconds: a change no broadcast tells (the backlight dimmed by another app)
         main.post(object : Runnable { override fun run() { refresh(); main.postDelayed(this, 5000) } })
-        Log.i(TAG, "following: proximity ${proximity != null} (range ${proximity?.maximumRange}), light ${light != null}")
+        Log.i(TAG, "following: proximity ${proximity != null} (range ${proximity?.maximumRange}), light ${light != null} ($lightChip, $luxPerCount lux per count)")
     }
 
     override fun onSensorChanged(e: SensorEvent) {
@@ -102,9 +105,12 @@ class PanelSensors(private val context: Context) : SensorEventListener {
             // 1 near, 0 far -- as the eWeLink app reads it too (proximity_detect "far" at 0)
             Sensor.TYPE_PROXIMITY -> update(now.lux, e.values[0] > 0f)
             Sensor.TYPE_LIGHT -> {
-                val lux = e.values[0].roundToInt()
+                val first = !lightSeen
+                lightSeen = true
+                if (LightScale.isPlaceholder(e.values[0], first)) return
+                val lux = LightScale.lux(e.values[0], luxPerCount)
                 val before = now.lux
-                if (before != null && abs(lux - before) <= maxOf(2, before / 10)) return   // noise
+                if (before != null && LightScale.isNoise(before, lux)) return
                 update(lux, now.near)
             }
         }
@@ -115,13 +121,13 @@ class PanelSensors(private val context: Context) : SensorEventListener {
     private fun refresh() = update(state.value.lux, state.value.near)
 
     @Synchronized
-    private fun update(lux: Int?, near: Boolean?) {
+    private fun update(lux: Double?, near: Boolean?) {
         val now = state.value
         val next = read(near, lux, now.version)
         if (next != now) state.value = next.copy(version = now.version + 1)
     }
 
-    private fun read(near: Boolean?, lux: Int?, version: Long): State {
+    private fun read(near: Boolean?, lux: Double?, version: Long): State {
         val cr = context.contentResolver
         // the backlight as it is (it follows the setting, also with the automatic brightness)
         val level = runCatching { File("$BACKLIGHT/brightness").readText().trim().toInt() }.getOrNull()

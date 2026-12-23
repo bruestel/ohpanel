@@ -105,7 +105,7 @@ class ScreenKeeper(
     /** `wake`'s item as the last turn saw it: idle_after counts from when it goes off */
     private var wasHeld = false
     /** the light level that has held a few seconds; null before the first */
-    @Volatile private var settledLux: Int? = null
+    @Volatile private var settledLux: Double? = null
     private var settleJob: kotlinx.coroutines.Job? = null
     private var fadeJob: kotlinx.coroutines.Job? = null
     private var shownLevel = -1
@@ -160,7 +160,7 @@ class ScreenKeeper(
         scope.launch(Dispatchers.IO) { while (true) { runCatching { followTouch() }.onFailure { Log.w(TAG, "touch", it) }; delay(5000) } }
         scope.launch {
             var near = false
-            var lux: Int? = null
+            var lux: Double? = null
             sensors.flow.collect { st ->
                 val now = st.near == true
                 if (now && !near && config.wakeOnApproach && sensors.hasProximity) use()
@@ -260,7 +260,7 @@ class ScreenKeeper(
             if (want != shownLevel || (fadeJob?.isActive != true && android != ScreenSettings.toAndroid(want))) {
                 // brighter because of a touch or someone coming close: at once; else (dimming, the light) faded
                 val touched = want > shownLevel && System.currentTimeMillis() - lastUse < 2000
-                Log.i(TAG, "brightness $want %" + (if (c.autoBrightness) " (light ${settledLux})" else "") + if (touched) " at once" else "")
+                Log.i(TAG, "brightness $want %" + (if (c.autoBrightness) " (light ${settledLux} lux)" else "") + if (touched) " at once" else "")
                 fadeTo(want, if (touched || shownLevel <= 0) 0 else FADE_MS)
                 shownLevel = want
             }
@@ -286,14 +286,11 @@ class ScreenKeeper(
         }
     }
 
-    /** The brightness while in use: fixed, or by the light (log scale, 10 to 2000). */
+    /** The brightness while in use: fixed, or by the light (LightScale). */
     private fun inUseLevel(c: Driven): Int {
         if (!c.autoBrightness || !sensors.hasLight) return c.brightness
         val lux = settledLux ?: return c.brightnessBright
-        val lo = kotlin.math.ln(10.0)
-        val hi = kotlin.math.ln(2000.0)
-        val t = ((kotlin.math.ln(maxOf(lux, 1).toDouble()) - lo) / (hi - lo)).coerceIn(0.0, 1.0)
-        return (c.brightnessDark + t * (c.brightnessBright - c.brightnessDark)).roundToIntSafe().coerceIn(1, 100)
+        return (c.brightnessDark + LightScale.share(lux) * (c.brightnessBright - c.brightnessDark)).roundToIntSafe().coerceIn(1, 100)
     }
 
     private fun Double.roundToIntSafe(): Int = Math.round(this).toInt()
