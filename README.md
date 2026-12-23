@@ -34,7 +34,7 @@ NSPanel (ESP32), in place of Sonoff's, and an **Android app** for the NSPanel Pr
 | **NSPanel Pro 86** (first generation) | 480 x 480 | an Android app | ❔ Should run, not tested | [Guide](docs/install-nspanel-pro.md#nspanel-pro-86-first-generation) |
 
 - **Stable:** in every [release](https://github.com/bruestel/ohpanel/releases/latest), with updates from the web interface.
-- **Experimental:** runs on the author's panels and changes often. In every release after 0.28.1, with updates from the web
+- **Experimental:** runs on the author's panels and changes often. In every release since 0.29.0, with updates from the web
   interface.
 - **Not tested:** nobody has tried it yet. [Tell us](https://github.com/bruestel/ohpanel/issues) if you do.
 
@@ -141,8 +141,7 @@ Every step, the files for each panel and what to do when something goes wrong: *
 You need nothing but the panel. It stays on the wall, and Sonoff's firmware and the eWeLink app stay on it.
 
 1. On the panel, open **F-Droid**, search for **Termux** and open it.
-2. Type `curl https://bruestel.github.io/ohpanel/pro | su`: the panel downloads and installs OHpanel (from the release
-   after 0.28.1 on). Or install the APK [from a computer with adb](docs/install-nspanel-pro.md#install-from-a-computer-adb).
+2. Type `curl https://bruestel.github.io/ohpanel/pro | su`: the panel downloads and installs OHpanel. Or install the APK [from a computer with adb](docs/install-nspanel-pro.md#install-from-a-computer-adb).
 3. Choose on the panel whether OHpanel is its interface or runs beside the eWeLink app.
 4. In the web interface (`https://<address of the panel>:8443`): set a password, connect openHAB, build your pages.
 

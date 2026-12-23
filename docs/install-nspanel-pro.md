@@ -37,10 +37,6 @@ Steps 1 to 4 are the same for all of them; what is special about each is in its 
 The panel installs OHpanel by itself, with one line typed on its screen. No computer is needed. Everything for it is on
 the panel from the factory: the app store **F-Droid** and the terminal **Termux**.
 
-> [!NOTE]
-> The app is in every release after 0.28.1. While 0.28.1 is still the
-> [latest one](https://github.com/bruestel/ohpanel/releases/latest), the line below finds no app and installs nothing.
-
 1. Open **F-Droid**, a tile on the eWeLink app's own pages.
 2. Tap the green magnifier, search for **termux** and choose **Termux**, "Terminal emulator with packages". Its add-ons
    (Termux:API and others) come first, so scroll down. The right one has no download arrow: it is installed already.
@@ -194,7 +190,7 @@ ones are for PCs, not for a Raspberry Pi) and unpack them. Open a terminal in th
 
 Download `ohpanel-nspanel-pro-<version>.apk` from the
 [latest release](https://github.com/bruestel/ohpanel/releases/latest). It has the version of the NSPanel's firmware and is
-the same for all NSPanel Pro models. Releases up to 0.28.1 do not have it.
+the same for all NSPanel Pro models. Releases before 0.29.0 do not have it.
 
 > [!TIP]
 > **To build it yourself** you need a JDK 17 or newer, the Android SDK, Node.js with npm, Python with Pillow and NumPy,
