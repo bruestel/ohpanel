@@ -643,6 +643,8 @@ class Engine {
   CoverLook cover_look(const cJSON *page) const;
   CoverLook cover_look(const cJSON *page, const std::string &item) const;   // for one of its items (a pair's)
   std::string cover_item(const cJSON *page) const;   // its item, a pair's first
+  std::string cover_button(int k) const;   // the cover page's button k (0..2) as it stands: "btn1".. or "foot1"..
+  bool cover_foot_ = false;                // without presets the buttons stand at the drawing's foot
   int cover_way(const CoverLook &look, const std::string &item, int closed);   // moving as shown: +1 closing, -1, 0
   // the page of two covers (a cover page with "pair"; the design's "cover2")
   std::string pair_item(const cJSON *page, int k) const;

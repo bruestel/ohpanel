@@ -922,6 +922,16 @@ int main(int argc, char **argv) {
   e.on_message(loaded("cover"));
   CHECK(rec.has("value.txt=\"30 %\"") && rec.has("state.txt=\"geschlossen\""));   // closed this far
   CHECK(rec.has_prefix("fill 18,48,142,"));                     // the shutter drawn in its window (draw_hs, inside the frame)
+  CHECK(rec.has("vis foot1_icon,1") && rec.has("vis foot3_hs,1") && !rec.has("vis btn1_hs,1"));   // no presets: at the foot
+  // its presets come from openHAB later: the page anew, the buttons above them
+  metadata["Blind_Left"] = {{"cover", appoh::Metadata{" ", {{"presets", "Sun=70"}}}}};
+  rec.out.clear();
+  e.on_options("Blind_Left");
+  e.on_message(loaded("cover"));
+  CHECK(rec.has("vis btn1_icon,1") && rec.has("vis btn3_hs,1") && rec.has("vis preset1_hs,1") && !rec.has("vis foot1_hs,1"));
+  metadata.erase("Blind_Left");
+  e.on_options("Blind_Left");
+  e.on_message(loaded("cover"));
   const size_t sent = commands.size();
   e.on_message(event("cover", "stop_cover", "press"));       // touching: nothing yet
   CHECK(commands.size() == sent);

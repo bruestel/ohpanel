@@ -134,10 +134,11 @@ VALUE_NUMBER = (40, 92)
 VALUE_UNIT_W, VALUE_DIGIT, VALUE_UNIT_STEPS = 35, 13, 8
 VALUE_UNIT_STEP = 7
 FONT_VALUE, FONT_VALUE_UNIT = 3, 1
-# the shortcuts (32 px font) in 35 px fields 47 px apart, right-aligned in three rows of four, numbered as read: the
-# top one under the weather block, the lower two beside the value rows
-SHORTCUT, SHORTCUT_STEP = 35, 47
-SHORTCUTS = [(RIGHT + 1 - SHORTCUT - k * SHORTCUT_STEP, y) for y in (243, 290, 337) for k in reversed(range(4))]
+# the shortcuts (32 px font) in 35 px fields 43 px apart, right-aligned in three rows of four, numbered as read: the
+# top one under the weather block, the lowest row's icons two pixels above the middle of the second value row (y=363: their ink's
+# middle is 18 px down the field), clear of the info lines (y=386)
+SHORTCUT, SHORTCUT_STEP = 35, 43
+SHORTCUTS = [(RIGHT + 1 - SHORTCUT - k * SHORTCUT_STEP, y) for y in (249, 296, 343) for k in reversed(range(4))]
 
 
 # The weather page: the icon left, the high and the low beside it, the condition across the page under them; six
@@ -253,6 +254,7 @@ COVER_STATE = (COVER_RIGHT + 2, 100, RIGHT - COVER_RIGHT - 2, 24)
 COVER_MOVING_ICON = (COVER_RIGHT + 2, 126, 24, 24)
 COVER_MOVING = (COVER_RIGHT + 28, 124, RIGHT - COVER_RIGHT - 28, 26)
 COVER_BUTTONS = [(MARGIN + k * 103, 316, 90, 64) for k in range(3)]
+COVER_BUTTONS_FOOT = []                      # under the drawing, with presets or without: one place
 COVER_PRESETS = [(MARGIN + k * 103, 396, 90, 40) for k in range(3)]
 COVER_PRESET_INSET = 8
 

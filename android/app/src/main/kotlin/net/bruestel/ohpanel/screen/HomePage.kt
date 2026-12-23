@@ -214,18 +214,18 @@ private fun PortraitHome(c: Ctx, relays: List<Boolean>, sticky: Float, room: Flo
         // field at its end)
         ValueRows(c, h, { v -> xs(v) }, { _, i -> g.px(i + 162f) + bottomDown })
         InfoLines(c, h, { v -> xs(if (v < 150f) v else v + 52f) }, { _, i -> g.px(i + 156f) + bottomDown })
-        // the shortcuts: three rows of four, 47 px apart, right-aligned at 308, numbered as read (12 px up with the
-        // value rows)
+        // the shortcuts: three rows of four, 43 px apart, right-aligned at 308, numbered as read; the bottom row on the second
+        // value row, two pixels above its middle
         val edit = LocalPreviewEdit.current
         for (i in 0 until 12) {
-            val cx = xs(308f + 1f - 17.5f - (3 - i % 4) * 47f)
-            val cy = g.px(231f + 17.5f + (i / 4) * 47f) + bottomDown
+            val cx = xs(308f + 1f - 17.5f - (3 - i % 4) * 43f)
+            val cy = g.px(363f - (2 - i / 4) * 47f) + bottomDown
             Part("shortcut:$i", cx - g.px(17.5f), cy - g.px(17.5f), g.px(35f), g.px(35f))
             val sc = slot(h, "shortcuts", i) ?: continue
             if (!c.shown(sc) && !(edit && has(sc, "item") && c.stateOf(sc) == null)) continue
             ShortcutIcon(c, sc, cx, cy)
             val target = shortcutTarget(sc)
-            if (target.isNotEmpty()) Hotspot(cx - g.px(23.5f), cy - g.px(23.5f), g.px(47f), g.px(47f)) { open(target) }
+            if (target.isNotEmpty()) Hotspot(cx - g.px(21.5f), cy - g.px(23.5f), g.px(43f), g.px(47f)) { open(target) }
         }
         if (relays.isNotEmpty() && sticky == 0f) Relays(c, h, relays, relayPressed)
     }
@@ -408,7 +408,7 @@ private fun BoxScope.InfoLines(c: Ctx, h: JsonObject?, x: (Float) -> Float, y: (
         val mainEnd = if (rightValue.isEmpty()) 256f else 174f
         TextMid(mainValue, x(44f), cy, Fonts.TEXT[1], (mainStyle.color ?: c.color(main, "color", c.theme.text)).color(), maxWidth = x(mainEnd) - x(44f))
         if (rightValue.isNotEmpty())
-            TextMid(rightValue, x(219f), cy, Fonts.TEXT[1], (rightStyle.color ?: c.color(right, "color", c.theme.dim)).color(), Align.CENTER, maxWidth = g.px(74f))
+            TextMid(rightValue, x(256f), cy, Fonts.TEXT[1], (rightStyle.color ?: c.color(right, "color", c.theme.dim)).color(), Align.END, maxWidth = g.px(74f))
     }
 }
 
@@ -418,20 +418,20 @@ private fun BoxScope.Shortcuts(c: Ctx, h: JsonObject?, x: (Float) -> Float, y: (
     val a = 160f   // at the bottom
     // as the ESP32's (short1_icon .. short12_icon): three rows of four numbered as read, each shortcut at its own place
     // -- one hidden now leaves its place empty; the last icon's right edge where the clock ends (on a wider screen at
-    // its right edge), the bottom row's middle on the second info line's
+    // its right edge), the bottom row on the second info line, two pixels above its middle: the icons are taller than the text
     val right = x(438f) - g.px(Fonts.ICON32 / 2)
     // the preview's edit mode: one shown or its item without a state yet drawn (to see it); every place told (Part)
     val edit = LocalPreviewEdit.current
     for (i in 0 until 12) {
-        val cx = right - (3 - i % 4) * g.px(47f)
-        val cy = y(a, 264.5f - 44f * (2 - i / 4))
+        val cx = right - (3 - i % 4) * g.px(43f)
+        val cy = y(a, 262.5f - 44f * (2 - i / 4))
         // (each 35 px square, as the ESP32's touch areas: apart as the icons are)
         Part("shortcut:$i", cx - g.px(17.5f), cy - g.px(17.5f), g.px(35f), g.px(35f))
         val s = slot(h, "shortcuts", i) ?: continue
         if (!c.shown(s) && !(edit && has(s, "item") && c.stateOf(s) == null)) continue
         ShortcutIcon(c, s, cx, cy)
         val target = shortcutTarget(s)
-        if (target.isNotEmpty()) Hotspot(cx - g.px(23.5f), cy - g.px(22f), g.px(47f), g.px(44f)) { open(target) }
+        if (target.isNotEmpty()) Hotspot(cx - g.px(21.5f), cy - g.px(22f), g.px(43f), g.px(44f)) { open(target) }
     }
 }
 

@@ -307,6 +307,10 @@ void Engine::draw_cover_art(int x, int y, int w, int h, const std::string &style
   }
 }
 
+/* The cover page's button k (0..2): "btn1".. above the presets, "foot1".. where they would be, without any -- on a
+   design that has both (layout.py COVER_BUTTONS_FOOT; draw_cover chooses). */
+std::string Engine::cover_button(int k) const { return (cover_foot_ ? "foot" : "btn") + std::to_string(k + 1); }
+
 void Engine::draw_cover(const cJSON *page) {
   if (member(page, "group")) {
     draw_covers(page);
@@ -323,10 +327,13 @@ void Engine::draw_cover(const cJSON *page) {
   }
   const CoverLook look = cover_look(page);
   cover_drawn_key_ = cover_look_key(look);
+  const auto pg = boxes_.find("cover");   // a display still on the design before has the one set only
+  cover_foot_ = look.presets.empty() && pg != boxes_.end() && pg->second.count("foot1_hs") &&
+                !(cb_.system && cb_.system().display_outdated);
   txt("title", str(page, "title", look.label));   // the page's own title, else its item's metadata's label
   const int si = cover_style_index(look.style);
   for (int k = 0; k < 3; k++) {   // their rounded squares: cover_refresh (lit while it moves that way)
-    const std::string n = "btn" + std::to_string(k + 1);
+    const std::string n = cover_button(k);
     txt(n + "_icon", icon_glyph(cover_icon(si, k, look.from_left)));
     vis(n + "_icon", true);
     vis(n + "_hs", true);
@@ -410,7 +417,7 @@ void Engine::cover_refresh(const cJSON *page) {
   // icon on it
   const auto pg = boxes_.find("cover");
   for (int k = 0; k < 3 && pg != boxes_.end(); k++) {
-    const std::string n = "btn" + std::to_string(k + 1);
+    const std::string n = cover_button(k);
     const bool lit = (k == 0 && shown_dir < 0) || (k == 2 && shown_dir > 0);
     const int bg = lit ? theme_.tile_on : theme_.tile;
     // (lit or not in the key: with a ring both have the tile's colour)
@@ -491,9 +498,9 @@ void Engine::cover_command(const std::string &item, const std::string &which, bo
 
 void Engine::cover_event(const cJSON *page, const std::string &component) {
   // a touch coloured an icon or a label on the display itself: what the firmware sent there is not what shows
-  for (const char *n : {"btn1_icon", "btn2_icon", "btn3_icon"})
-    sent_.erase(std::string(n) + ".pco");
   const CoverLook look = cover_look(page);
+  for (int k = 0; k < 3; k++)
+    sent_.erase(cover_button(k) + "_icon.pco");
   const std::string item = cover_item(page);
   const cJSON *cmds = member(page, "commands");
   if (component == "open_cover" || component == "stop_cover" || component == "close_cover") {

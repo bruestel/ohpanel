@@ -8674,8 +8674,11 @@ function fillCover(page) {
   f.state = closed >= 0 ? {text: t.cover_words[si][closed === 0 ? 0 : 1]} : {hide: true};
   f.moving = {hide: true}; f.moving_icon = {hide: true};
   const squares = [], pills = [];   // what the firmware draws: the buttons' rounded squares, the presets' pills
+  // above the presets, or without any where they would be (Engine::cover_button)
+  const foot = !look.presets.length && !!layoutBox('cover', 'foot1_hs');
   for (let k = 0; k < 3; k++) {
-    const n = 'btn' + (k + 1), bx = layoutBox('cover', n + '_hs');
+    const n = (foot ? 'foot' : 'btn') + (k + 1), bx = layoutBox('cover', n + '_hs');
+    f[(foot ? 'btn' : 'foot') + (k + 1) + '_icon'] = {hide: true};
     f[n + '_icon'] = {icon: coverIcon(si, k, look.fromLeft), color: THEME.dim, bg: PALETTE['dark-grey']};
     if (bx) squares.push(bx);
   }

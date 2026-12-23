@@ -438,7 +438,7 @@ def home_page(p: Project) -> None:
         text(home, f"info{line}_wide", (layout.INFO_MAIN_X, y, rx + rw - layout.INFO_MAIN_X, layout.INFO_H), 1, maxl=20,
              pco=LIGHT_GREY)
         text(home, f"info{line}_tag", (lx, y, lw, layout.INFO_H), 1, xcen=1, maxl=5)
-        text(home, f"info{line}_right", (rx, y, rw, layout.INFO_H), 1, xcen=1, maxl=8, pco=LIGHT_GREY)   # "12:41 PM"
+        text(home, f"info{line}_right", (rx, y, rw, layout.INFO_H), 1, xcen=2, maxl=8, pco=LIGHT_GREY)   # "12:41 PM"
         # an icon in a field as high as its font, up where it shows centred on the line (layout.INFO_ICON_UP)
         icon_box = (lx, y - layout.INFO_ICON_UP, lw, layout.INFO_ICON_H)
         text(home, f"info{line}_tagicon", icon_box, ICON_FONT, xcen=1, maxl=5)
@@ -757,12 +757,13 @@ def cover_page(p: Project) -> None:
     timer(page, "draw_tm", WHEEL_TICK_MS, ["if(tch0>0)", "{"] + ["  " + l for l in where] + ["}"])
     let_go = ["draw_tm.en=0", "printh 91", 'prints "cdru",0', "printh 00", "prints sys2,0", "printh FF FF FF"]
     hotspot(page, "draw_hs", layout.COVER_DRAW, let_go, where + ["draw_tm.en=1"])
-    for k, (x, y, w, h) in enumerate(layout.COVER_BUTTONS, start=1):
-        icon(page, f"btn{k}_icon", x + w / 2, y + h / 2, ICON_FONT_LARGE, pco=LIGHT_GREY, bco=TILE_OFF_565)
-        # touched: the icon in the accent at once, by the display itself (the firmware answers after the command)
-        hotspot(page, f"btn{k}_hs", (x, y, w, h),
-                event("cover", ("open_cover", "stop_cover", "close_cover")[k - 1], "release"),
-                [f"btn{k}_icon.pco=th_accent"])
+    for name, boxes in (("btn", layout.COVER_BUTTONS), ("foot", layout.COVER_BUTTONS_FOOT)):   # foot: without presets
+        for k, (x, y, w, h) in enumerate(boxes, start=1):
+            icon(page, f"{name}{k}_icon", x + w / 2, y + h / 2, ICON_FONT_LARGE, pco=LIGHT_GREY, bco=TILE_OFF_565)
+            # touched: the icon in the accent at once, by the display itself (the firmware answers after the command)
+            hotspot(page, f"{name}{k}_hs", (x, y, w, h),
+                    event("cover", ("open_cover", "stop_cover", "close_cover")[k - 1], "release"),
+                    [f"{name}{k}_icon.pco=th_accent"])
     inset = layout.COVER_PRESET_INSET
     for k, (x, y, w, h) in enumerate(layout.COVER_PRESETS, start=1):
         text(page, f"preset{k}", (x + inset, y + 2, w - 2 * inset, h - 4), 2, xcen=1, maxl=16, pco=LIGHT_GREY,
@@ -1591,7 +1592,8 @@ def drawn_boxes(p: Project) -> dict:
     return {"buttons": favorites, "media": {"art_pic": box("media", "art_pic"), "play_hs": box("media", "play_hs")},
             "light": {"wheel_pic": box("light", "wheel_pic"), "swatch": box("light", "swatch"), **sides},
             "qr": {"qr_area": box("qr", "qr_area")},
-            "cover": {n: box("cover", n) for n in ["draw_hs"] + [f"{b}{k}_hs" for b in ("btn", "preset") for k in range(1, 4)]},
+            "cover": {n: box("cover", n) for n in ["draw_hs"] + [f"{b}{k}_hs" for b in ("btn", "preset") for k in range(1, 4)] +
+                      [f"foot{k + 1}_hs" for k in range(len(layout.COVER_BUTTONS_FOOT))]},
             "cover2": {n: box("cover2", n) for n in ["draw1_hs", "draw2_hs"] + [f"{b}{k}_hs" for b in ("btn", "pick") for k in range(1, 4)]},
             "covers": {f"{n}{part}": box("covers", f"{n}{part}")
                        for n in ["all"] + [f"row{r}" for r in range(1, layout.COVERS_ROWS_N + 1)]

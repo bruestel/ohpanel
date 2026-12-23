@@ -138,7 +138,7 @@ INFO_ICON_UP, INFO_ICON_H = 4, 24
 INFO_LEFT = (MARGIN, 26)  # x, w: even, so a two-digit number has as much room left as right
 BADGE_RADIUS = 5
 # the right field (a time, mostly) clear of the main text by INFO_GAP
-INFO_RIGHT = (182, 74)    # x, w: "11:11 AM" (74 px), to x=256, clear of the lower shortcuts (from 263)
+INFO_RIGHT = (182, 74)    # x, w: "11:11 AM" (74 px), to x=256, clear of the lower shortcuts (from 275)
 INFO_GAP = 8
 INFO_MAIN_X = 44          # the main text: 6 px clear of the left field (12..38)
 # the vertical centres of the two value rows: one group, the number fields
@@ -171,10 +171,11 @@ CLOCK_XCEN = 2
 DATE = (HOME_RIGHT - 165, 104, 165, 30)    # font 3, right-aligned, on the field's bottom
 DATE_XCEN = 2
 RANGE_END = DATE[0]                   # today's low and high end before the date
-# the shortcut icons (32 px font) in 35 px fields 47 px apart, right-aligned in three rows of four, numbered as read:
-# the top one under the low and high, the lowest 8 px above the second info line's text
-SHORTCUT, SHORTCUT_STEP = 35, 47
-SHORTCUTS = [(HOME_RIGHT + 1 - SHORTCUT - k * SHORTCUT_STEP, y) for y in (172, 219, 266) for k in reversed(range(4))]
+# the shortcut icons (32 px font) in 35 px fields 43 px apart, right-aligned in three rows of four, numbered as read:
+# the top one under the low and high, the lowest row's icons two pixels above the middle of the second info line's text (y=291: their
+# ink's middle is 18 px down the field)
+SHORTCUT, SHORTCUT_STEP = 35, 43
+SHORTCUTS = [(HOME_RIGHT + 1 - SHORTCUT - k * SHORTCUT_STEP, y) for y in (177, 224, 271) for k in reversed(range(4))]
 
 
 # The weather page (page type "weather", the days of the forecast as sheets):
@@ -362,8 +363,11 @@ COVER_VALUE = (COVER_RIGHT, 40, 282, 56)     # x, y, w, h: font 5 (48 px)
 COVER_STATE = (COVER_RIGHT + 2, 96, 280, 24)
 COVER_MOVING_ICON = (COVER_RIGHT + 2, 122, 24, 24)
 COVER_MOVING = (COVER_RIGHT + 28, 120, 252, 26)
-COVER_BUTTONS = [(COVER_RIGHT + k * 96, 154, 88, 64) for k in range(3)]   # x, y, w, h
-COVER_PRESETS = [(COVER_RIGHT + k * 96, 232, 88, 34) for k in range(3)]   # the pills
+# the buttons end where the drawing does, or above the presets that do; the display moves no fields: a set at each
+# height, the firmware shows one (Engine::cover_button)
+COVER_BUTTONS = [(COVER_RIGHT + k * 96, 178, 88, 64) for k in range(3)]   # x, y, w, h: with presets
+COVER_BUTTONS_FOOT = [(x, 226, w, h) for x, _, w, h in COVER_BUTTONS]     # without
+COVER_PRESETS = [(COVER_RIGHT + k * 96, 256, 88, 34) for k in range(3)]   # the pills
 COVER_PRESET_INSET = 8                       # their label fields inside the round ends
 
 # The page of two covers (ohpanel_hmi.py cover2_page; Engine::draw_cover2): three pills at the top choose what the
