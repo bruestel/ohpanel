@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>OHpanel: back to the panel</title>
+<style>
+:root{--bg:#f4f4f6;--card:#fff;--fg:#1c1c1e;--dim:#6d6d72;--line:#e2e2e6;--accent:#e64a19}
+@media (prefers-color-scheme:dark){:root{--bg:#121214;--card:#1c1c1f;--fg:#f2f2f4;--dim:#9a9aa0;--line:#2c2c30}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:48px 16px}
+h1{font-size:30px;margin:0 0 6px}
+p{color:var(--dim);margin:0 0 24px}
+a.card{display:block;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 20px;color:inherit;text-decoration:none;overflow-wrap:anywhere}
+a.card:hover{border-color:var(--accent)}
+a.card b{color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+  <h1>OHpanel</h1>
+  <p id="text">Spotify returns here after a login, as it accepts no address inside a home network. This page only passes the answer on to your panel. It stores and sends nothing.</p>
+  <a class="card" id="go" hidden><b>Back to the panel</b><br><span id="where"></span></a>
+</main>
+<script>
+// state = <the panel's random value>.<the panel's origin, base64url>. The answer goes on in the fragment, which no
+// server sees; the code in it is of no use without the panel's PKCE verifier.
+(() => {
+  const q = new URLSearchParams(location.search), state = q.get('state') || '';
+  if (!state) return;
+  history.replaceState(null, '', location.pathname);
+  const say = t => { document.getElementById('text').textContent = t; };
+  let to;
+  try {
+    const b = state.slice(state.indexOf('.') + 1).replace(/-/g, '+').replace(/_/g, '/');
+    to = new URL(atob(b));
+    if (!/^https?:$/.test(to.protocol) || to.username || to.password) throw 0;
+  } catch (e) { say('This login does not name a panel. Start it again in the panel\'s web interface.'); return; }
+  const back = new URLSearchParams({ state });
+  for (const k of ['code', 'error']) if (q.get(k)) back.set(k, q.get(k));
+  const url = to.origin + '/#spotify?' + back;
+  document.getElementById('where').textContent = to.origin;
+  const a = document.getElementById('go');
+  a.href = url; a.hidden = false;
+  // by itself only to an address of a home network, so that nobody can send others elsewhere through this page
+  const h = to.hostname;
+  const home = /^(10|127)\.\d+\.\d+\.\d+$/.test(h) || /^192\.168\.\d+\.\d+$/.test(h) ||
+    /^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(h) || /^[a-z0-9-]+$/i.test(h) || /\.(local|lan|home|internal|home\.arpa|fritz\.box)$/i.test(h);
+  if (home) { say('Back to your panel …'); location.replace(url); }
+  else say('Go on only if this is the address of your panel:');
+})();
+</script>
+</body>
+</html>

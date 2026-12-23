@@ -40,6 +40,8 @@ jobs:
           cp site/pro _site/   # the NSPanel Pro installs OHpanel with it (docs/install-nspanel-pro.md)
           mkdir -p _site/flash
           cp site/flash/index.html _site/flash/
+          mkdir -p _site/spotify
+          cp site/spotify/index.html _site/spotify/   # a Spotify login's way back to the panel
       - name: The releases' files (the latest release, the latest test build), and the licences that go with them
         env:
           GH_TOKEN: ${{ github.token }}
