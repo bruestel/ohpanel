@@ -721,6 +721,7 @@ private fun BoxScope.Notification(c: Ctx, display: JsonObject?) {
                     val d = LocalDesign.current
                     androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = g.dp(14f), vertical = g.dp(12f))) {
                         if (n.title.isNotEmpty()) androidx.compose.foundation.text.BasicText(n.title, maxLines = 2,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             style = androidx.compose.ui.text.TextStyle(color = colour, fontSize = g.sp(Fonts.TEXT[4]), fontFamily = d?.ubuntu))
                         androidx.compose.foundation.text.BasicText(n.text, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             style = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = g.sp(Fonts.TEXT[3]), fontFamily = d?.ubuntu,
