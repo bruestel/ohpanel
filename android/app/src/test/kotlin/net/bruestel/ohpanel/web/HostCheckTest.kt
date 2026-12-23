@@ -16,4 +16,10 @@ class HostCheckTest {
         for (h in listOf("evil.example:8888", "192.0.2.7.evil.example", "local.evil.example", "evillocal.example", "1.2.3.4.5:8888"))
             assertFalse(h, allowed(h))
     }
+
+    @Test fun pageTakesNoMarkup() {
+        val p = HostCheck.page("<script>x</script>.example:8888", "192.0.2.7:8888")
+        assertFalse(p, "<script" in p)
+        assertTrue(p, "http://192.0.2.7:8888/#/security" in p)
+    }
 }

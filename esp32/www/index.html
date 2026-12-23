@@ -669,7 +669,7 @@ button.b.sec.quiet{margin-left:auto;color:var(--dim);border-color:var(--line)}
 button.b.sec.quiet:hover{color:var(--fg);background:var(--surface2)}
 .cabox>.msg{grid-column:1/-1}
 .cabox>.msg:empty{display:none}
-/* the names the server certificate covers: the panel's own (grey), the ones added (removable), a field to add */
+/* the panel's names (the certificate's, and those it answers to over http without a password): its own (grey), the ones added (removable), a field to add */
 .namechips{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;padding:.35rem;margin:.3rem 0;
   border:1px solid var(--line);border-radius:.6rem}
 .namechips .nc{display:inline-flex;align-items:center;gap:.3rem;font:12px/1.8 ui-monospace,monospace;padding:0 .6rem;
@@ -1357,29 +1357,34 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
       <div class="ostabs" role="tablist" id="tOs"></div>
       <ol class="osguide" id="tGuide"></ol>
       <p class="sub">Compare the SHA-256 fingerprint above with what your device shows before you trust it.</p>
-      <h3 class="screenh">Names the certificate covers</h3>
+    </div>
+    <div class="card">
+      <h2>The panel's names</h2>
+      <p class="sub">The names you open the panel under. Without a password it answers over http only to its address,
+        to names of the home network (such as ohpanel.local) and to those added here. The https certificate covers them too.</p>
       <div class="namechips" id="tNames">
         <input type="text" id="tHostAdd" spellcheck="false" autocapitalize="off" placeholder="Add a name or an IPv6 prefix…">
       </div>
       <p class="sub">Grey ones come by themselves. Server certificate valid until <span id="tSrvUntil"></span>, issued anew
         whenever the address or a name changes. <button class="linkbtn" id="tPrefix" type="button" hidden>Add the current IPv6 prefix</button></p>
-      <p class="sub" id="tSrvOwn" hidden>Your own server certificate is in use: the panel issues none, and the names above
-        are the ones it was made for. Renew it before the date above, see the install guide.</p>
-      <p class="sub" id="tOwnNames" hidden>With your own CA the names you add go into the server certificate only:
-        your CA has to allow them (tools/make_ca.sh takes them when it makes the CA).</p>
+      <p class="sub" id="tSrvOwn" hidden>Your own server certificate is in use: the panel issues none. The grey
+        names are the ones it was made for; those you add count over http only. Renew it before the date above, see the
+        install guide.</p>
+      <p class="sub" id="tOwnNames" hidden>With your own CA: for https it has to allow the names
+        you add (tools/make_ca.sh takes them when it makes the CA). Over http they count without that.</p>
       <div class="actions" id="tHostsBar" hidden><button class="b" id="tHostsSave" type="button">Save names</button>
         <button class="b sec" id="tHostsUndo" type="button">Undo</button></div>
       <span class="msg" id="tHostsMsg"></span>
       <details class="raw"><summary>When do I need more names?</summary>
         <p class="sub">Do you reach the panel under another name as well, for example one you gave it in your router or
-          your own DNS server (panel.myhome.example)? Add it here. The certificate then covers that name and every name
-          below it (such as kitchen.panel.myhome.example).</p>
+          your own DNS server (panel.myhome.example)? Add it here. It then counts with every name below it (such as
+          kitchen.panel.myhome.example), over http and in the https certificate.</p>
         <p class="sub">Reaching it by a global IPv6 address? The CA vouches only for private addresses; add your network's
           prefix (such as 2001:db8:1:2::/64) and the certificate covers the panel's address in it. Only worth it if your
           provider keeps the prefix. A unique local address (fd…), which many routers hand out besides, is covered
           without that.</p>
-        <p class="sub">With the panel's own CA, saving a change makes a new CA certificate: download it again and replace
-          the old one on every device.</p>
+        <p class="sub">Only if you use https: with the panel's own CA, saving a change makes a new CA certificate. Download it
+          again and replace the old one on every device.</p>
       </details>
     </div>
   </section>

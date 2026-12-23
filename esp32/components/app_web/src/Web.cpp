@@ -175,7 +175,8 @@ bool name_ok(httpd_req_t *req) {
     c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
   in_addr ip;
   // an address needs no DNS; a name without a dot is the home network's
-  return name.find('.') == std::string::npos || inet_pton(AF_INET, name.c_str(), &ip) == 1 || tls::allowed(name);
+  return name.find('.') == std::string::npos || inet_pton(AF_INET, name.c_str(), &ip) == 1 || tls::allowed(name) ||
+         tls::own_server_covers(name);
 }
 
 bool check_auth(httpd_req_t *req) {
@@ -237,13 +238,36 @@ esp_err_t deny(httpd_req_t *req) {
   if (!auth_required()) {   // name_ok
     httpd_resp_set_status(req, "403 Forbidden");
     httpd_resp_sendstr(req, "{\"error\":\"not under this name without a password: open the panel by its address or over "
-                            "https, or set a password\"}");
+                            "https, set a password, or add the name (Settings > Security > The panel's names)\"}");
     return ESP_OK;
   }
   httpd_resp_set_status(req, "401 Unauthorized");
   httpd_resp_set_hdr(req, "WWW-Authenticate", "Basic realm=\"ohpanel\"");
   httpd_resp_sendstr(req, "{\"error\":\"unauthorized\"}");
   return ESP_OK;
+}
+
+/* deny() for a browser that opens the page: refused for its name (name_ok), it says so and links the address. */
+esp_err_t deny_page(httpd_req_t *req) {
+  if (auth_required())
+    return deny(req);
+  char host[128] = "";   // a longer one is cut, not shown at all
+  std::string name;
+  if (httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host)) == ESP_OK)
+    for (const char *c = host; *c && *c != ':'; c++)
+      if (isalnum(static_cast<unsigned char>(*c)) || *c == '.' || *c == '-' || *c == '_')   // no markup
+        name += *c;
+  const std::string ip = appnet::ip();
+  const std::string page =
+      "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\">"
+      "<title>OHpanel</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:3rem auto;"
+      "padding:0 1rem;color-scheme:light dark}</style><h1>This panel has no password yet</h1>"
+      "<p>For your safety it does not answer under the name <b>" + name + "</b>.</p>"
+      "<ol><li>Open it by its address: <a href=\"http://" + ip + "/#security\">http://" + ip + "</a></li>"
+      "<li>Under <b>Settings, Security</b> set a password, or add the name under <b>The panel's names</b>.</li></ol></html>";
+  httpd_resp_set_status(req, "403 Forbidden");
+  httpd_resp_set_type(req, "text/html");
+  return httpd_resp_send(req, page.c_str(), page.size());
 }
 
 esp_err_t send_json(httpd_req_t *req, cJSON *root) {
@@ -425,7 +449,7 @@ esp_err_t get_index(httpd_req_t *req) {
      open, the page would load and then fail with 401 in the background, which
      browsers do not turn into a login prompt. */
   if (!check_auth(req))
-    return deny(req);
+    return deny_page(req);
 
   static char etag[12] = "";
   return send_gzipped(req, ui_index_html_gz, ui_index_html_gz_len, "text/html", etag);

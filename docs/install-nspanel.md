@@ -186,8 +186,8 @@ Choose your WiFi and enter its password. The panel joins it, the hotspot closes,
 Give it a name of its own under **Device** (`ohpanel-kitchen`): it becomes the panel's `.local` name too.
 
 Set a password under **Security**. Until then the web interface is open to everyone in your network, and over http it
-answers only under its address, a name of the home network (`ohpanel-kitchen.local`) or one added to the certificate: so
-no web page can reach it through your browser.
+answers only under its address, a name of the home network (`ohpanel-kitchen.local`) or one added under **Security, The
+panel's names**: so no web page can reach it through your browser.
 
 ## Connect openHAB
 

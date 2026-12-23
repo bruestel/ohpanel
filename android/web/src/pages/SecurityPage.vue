@@ -272,7 +272,11 @@ const prefix64 = computed(() => {
       <ol class="osguide"><li v-for="(step, i) in GUIDES[os]" :key="i" v-html="step"></li></ol>
       <p class="sub">Compare the SHA-256 fingerprint above with what your device shows before you trust it.</p>
 
-      <h3 class="screenh">Names the certificate covers</h3>
+    </div>
+    <div class="card">
+      <h2>The panel's names</h2>
+      <p class="sub">The names you open the panel under. Without a password it answers over http only to its address,
+        to names of the home network (such as ohpanel.local) and to those added here. The https certificate covers them too.</p>
       <div class="namechips">
         <span v-for="n in fixedNames" :key="'f' + n" class="nc fixed">{{ n }}</span>
         <span v-for="h in hosts" :key="'h' + h" class="nc">{{ h }}<button type="button" :title="'Remove ' + h"
@@ -284,23 +288,24 @@ const prefix64 = computed(() => {
         {{ tls?.server ? fmtDay(tls.server.valid_to) : '' }}, issued anew whenever the address or a name changes, and
         30 days before its end. <button v-if="prefix64 && !hosts.includes(prefix64)" class="linkbtn" type="button"
           :title="prefix64" @click="addHost(prefix64)">Add the current IPv6 prefix</button></p>
-      <p v-if="tls?.server?.own" class="sub">Your own server certificate is in use: the panel issues none, and the names
-        above are the ones it was made for. Renew it before the date above, see the install guide.</p>
-      <p v-if="tls?.ca?.own" class="sub">With your own CA the names you add go into the server certificate only: your CA has
-        to allow them (tools/make_ca.sh takes them when it makes the CA).</p>
+      <p v-if="tls?.server?.own" class="sub">Your own server certificate is in use: the panel issues none. The grey
+        names are the ones it was made for; those you add count over http only. Renew it before the date above, see the
+        install guide.</p>
+      <p v-if="tls?.ca?.own" class="sub">With your own CA: for https it has to allow the names
+        you add (tools/make_ca.sh takes them when it makes the CA). Over http they count without that.</p>
       <div v-if="dirty" class="actions"><button class="b" type="button" @click="saveHosts">Save names</button>
         <button class="b sec" type="button" @click="hosts = [...saved]">Undo</button></div>
       <span class="msg" :class="hostsMsg.cls">{{ hostsMsg.text }}</span>
       <details class="raw"><summary>When do I need more names?</summary>
         <p class="sub">Do you reach the panel under another name as well, for example one you gave it in your router or
-          your own DNS server (panel.myhome.example)? Add it here. The certificate then covers that name and every name
-          below it (such as kitchen.panel.myhome.example).</p>
+          your own DNS server (panel.myhome.example)? Add it here. It then counts with every name below it (such as
+          kitchen.panel.myhome.example), over http and in the https certificate.</p>
         <p class="sub">Reaching it by a global IPv6 address? The CA vouches only for private addresses; add your network's
           prefix (such as 2001:db8:1:2::/64) and the certificate covers the panel's address in it. Only worth it if your
           provider keeps the prefix. A unique local address (fd…), which many routers hand out besides, is covered
           without that.</p>
-        <p class="sub">With the panel's own CA, saving a change makes a new CA certificate: download it again and replace
-          the old one on every device.</p>
+        <p class="sub">Only if you use https: with the panel's own CA, saving a change makes a new CA certificate. Download it
+          again and replace the old one on every device.</p>
       </details>
     </div>
 

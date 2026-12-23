@@ -190,8 +190,10 @@ class WebServer(
                 if (path == "/api/v1/health") return@intercept
                 if (!auth.state().enabled && context.request.local.localPort == HTTP_PORT) {
                     val asked = context.request.header(HttpHeaders.Host)
-                    if (!HostCheck.allowed(asked, tls::allowed)) {
-                        context.respond(HttpStatusCode.Forbidden, fail(HostCheck.refused(asked)))
+                    if (!HostCheck.allowed(asked) { tls.allowed(it) || tls.ownServerCovers(it) }) {
+                        if (path.startsWith("/api/")) context.respond(HttpStatusCode.Forbidden, fail(HostCheck.refused(asked)))
+                        else context.respondText(HostCheck.page(asked, "${context.request.local.localAddress}:$HTTP_PORT"),
+                            ContentType.Text.Html, HttpStatusCode.Forbidden)
                         return@intercept finish()
                     }
                 }

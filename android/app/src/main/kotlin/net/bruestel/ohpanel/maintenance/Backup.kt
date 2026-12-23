@@ -177,7 +177,7 @@ class Backup(
         else if (tzGiven != null) skipped += "the timezone $tzGiven (this Android does not know it)"
         (obj(b["https"])?.get("force") as? JsonPrimitive)?.booleanOrNull?.let { tls.forceHttps = it }
         (obj(b["https"])?.get("hosts") as? kotlinx.serialization.json.JsonArray)?.mapNotNull { str(it) }?.let { hosts ->
-            tls.setExtraHosts(hosts)?.let { skipped += "the names the certificate covers ($it)" }
+            tls.setExtraHosts(hosts)?.let { skipped += "the panel's names ($it)" }
         }
         if (a != null) {
             val user = str(a["user"]) ?: auth.user

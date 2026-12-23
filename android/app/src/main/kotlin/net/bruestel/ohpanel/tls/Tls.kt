@@ -187,6 +187,14 @@ class Tls(context: Context) {
     fun allowed(name: String): Boolean =
         (SUFFIXES + extraHosts.filter { '/' !in it }).any { name == it || name.endsWith(".$it") }
 
+    /** Whether a server certificate of one's own, if there is one, was made for `name` (lower case). */
+    fun ownServerCovers(name: String): Boolean = synchronized(lock) {
+        if (!serverOwn) return false
+        val any = "*." + name.substringAfter('.', "")   // "*.home.example": one label
+        runCatching { readChain("own.crt").firstOrNull()?.let { namesOf(it) } }.getOrNull().orEmpty()
+            .any { it.lowercase() == name || it.lowercase() == any }
+    }
+
     // ---- the certificates ----
 
     /**

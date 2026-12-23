@@ -17,5 +17,15 @@ object HostCheck {
     }
 
     fun refused(host: String?) = "not under the name ${host?.take(80)} without a password: open the panel by its address or " +
-        "over https, or set a password"
+        "over https, set a password, or add the name (Settings > Security > The panel's names)"
+
+    /** The same for a browser that opens the page: [address] the panel's own, with the port. */
+    fun page(host: String?, address: String): String {
+        val name = host.orEmpty().substringBefore(':').filter { it.isLetterOrDigit() || it in ".-_" }.take(80)
+        return """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>OHpanel</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:3rem auto;padding:0 1rem;color-scheme:light dark}</style>
+<h1>This panel has no password yet</h1><p>For your safety it does not answer under the name <b>$name</b>.</p>
+<ol><li>Open it by its address: <a href="http://$address/#/security">http://$address</a></li>
+<li>Under <b>Settings, Security</b> set a password, or add the name under <b>The panel's names</b>.</li></ol></html>"""
+    }
 }

@@ -656,6 +656,22 @@ bool allowed(const std::string &name) {
   }();
 }
 
+bool own_server_covers(const std::string &name) {
+  std::lock_guard<std::mutex> lock(g_mx);
+  const std::string own = blob_get("own_crt");
+  if (own.empty())
+    return false;
+  std::string fingerprint, until;
+  std::vector<std::string> names;
+  describe(own, fingerprint, until, nullptr, &names);
+  const size_t dot = name.find('.');
+  const std::string any = dot == std::string::npos ? "" : "*" + name.substr(dot);   // "*.home.example": one label
+  return std::any_of(names.begin(), names.end(), [&](std::string n) {
+    std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) { return std::tolower(c); });
+    return n == name || n == any;
+  });
+}
+
 bool covered(const uint8_t *ip, size_t len) {
   for (const std::string &e : extra_hosts()) {
     std::string am;

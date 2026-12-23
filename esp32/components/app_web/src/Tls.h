@@ -86,6 +86,8 @@ std::vector<std::string> extra_hosts();
 
 /* Whether a name (lower case) is the home network's: under one of the suffixes the CA may vouch for or a name added. */
 bool allowed(const std::string &name);
+// whether a server certificate of one's own, if there is one, was made for `name` (lower case)
+bool own_server_covers(const std::string &name);
 bool set_extra_hosts(const std::vector<std::string> &hosts, std::string *error);
 
 /* Whether an address (4 or 16 bytes) is in one of the prefixes above: then it goes into the server certificate. */

@@ -96,8 +96,8 @@ The usual ports 80 and 8080 to 8082 are the eWeLink app's.
 First of all:
 
 - **Settings → Security:** set a password. Until then the web interface is open to everyone in your network,
-  and over http it answers only under its address, a name of the home network (`ohpanel.local`) or one added to the
-  certificate: so no web page can reach it through your browser.
+  and over http it answers only under its address, a name of the home network (`ohpanel.local`) or one added under
+  *The panel's names* there: so no web page can reach it through your browser.
 - **Settings → Device:** give the panel a name (`ohpanel-kitchen`); it then answers at
   `https://ohpanel-kitchen.local:8443` too.
 
