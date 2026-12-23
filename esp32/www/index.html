@@ -11791,6 +11791,7 @@ async function checkUpdates() {
 function updateArrived() {
   const w = UPD && UPD.waiting, dp = (info && info.display) || {};
   if (!w || (w.version ? info.version !== w.version : !(dp.design === w.design && dp.design_current))) return;
+  if (dp.design === undefined && info.uptime_s < 60) return;   // just started: the display has not told its design yet
   UPD.waiting = null;
   checkUpdates();
 }
