@@ -113,7 +113,7 @@ class WebService : Service() {
             net.bruestel.ohpanel.screen.ScreenItems.start(openhabClient, relays.takeIf { it.count > 0 }, sound, openhabConfig)
             scope.launch { PanelConfig.current.collect { net.bruestel.ohpanel.screen.ScreenItems.follow(it) } }
             val web = WebServer(applicationContext, info, device, adb, Apps(applicationContext), Tls(applicationContext), WebAuth(applicationContext), setup, startScreen, panel, relays, Device.relayModes(applicationContext),
-                sensors, openhabConfig, openhab, openhabClient, ItemList(openhabConfig), sound) {
+                sensors, openhabConfig, openhab, openhabClient, ItemList(openhabConfig), sound, net.bruestel.ohpanel.spotify.SpotifyAccounts.of(applicationContext)) {
                 announcer.refresh()
                 server?.checkTls()   // the new name into the certificate
             }

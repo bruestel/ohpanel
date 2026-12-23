@@ -1,10 +1,6 @@
 package net.bruestel.ohpanel.openhab
 
 import android.content.Context
-import android.os.Build
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.Base64
 import android.util.Log
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -12,17 +8,12 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
+import net.bruestel.ohpanel.system.Secrets
 import java.io.ByteArrayInputStream
-import java.security.KeyStore
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.text.SimpleDateFormat
 import java.util.Locale
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.IvParameterSpec
 
 /**
  * Where openHAB is and how the panel gets in, as the ESP32 firmware keeps it (its openHAB page, GET/POST
@@ -37,7 +28,6 @@ class OpenhabConfig(context: Context) {
     companion object {
         private const val TAG = "OHpanel.Openhab"
         private const val KEY_ALIAS = "ohpanel-openhab-token"
-        private const val CBC_ALIAS = "ohpanel-openhab-token-cbc"
         const val MAX_CA = 16 * 1024
         val TLS = setOf("bundle", "custom", "insecure")
     }
@@ -53,10 +43,11 @@ class OpenhabConfig(context: Context) {
     }
 
     private val prefs = context.getSharedPreferences("openhab", Context.MODE_PRIVATE)
+    private val secrets = Secrets(KEY_ALIAS, TAG)
 
     fun cfg(): Cfg = Cfg(
         url = prefs.getString("url", "")!!,
-        token = prefs.getString("token", null)?.let { decrypt(it) } ?: "",
+        token = prefs.getString("token", null)?.let { secrets.decrypt(it) } ?: "",
         tls = prefs.getString("tls", "bundle")!!,
         ca = prefs.getString("ca", "")!!,
         checkName = prefs.getBoolean("check_name", true),
@@ -107,79 +98,13 @@ class OpenhabConfig(context: Context) {
     fun save(c: Cfg) {
         prefs.edit()
             .putString("url", c.url)
-            .putString("token", if (c.token.isEmpty()) null else encrypt(c.token))
+            .putString("token", if (c.token.isEmpty()) null else secrets.encrypt(c.token))
             .putString("tls", c.tls)
             .putString("ca", c.ca)
             .putBoolean("check_name", c.checkName)
             .commit()
         Log.i(TAG, "saved: ${c.url.ifEmpty { "none" }}, ${if (c.token.isEmpty()) "no token" else "a token"}, tls ${c.tls}")
     }
-
-    // ---- the token, encrypted with a key that never leaves Android's keystore
-
-    private fun key(alias: String, mode: String, padding: String): SecretKey {
-        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (ks.getKey(alias, null) as? SecretKey)?.let { return it }
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
-            init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(mode)
-                .setEncryptionPaddings(padding)
-                .build())
-        }.generateKey()
-    }
-
-    private fun gcmKey() = key(KEY_ALIAS, KeyProperties.BLOCK_MODE_GCM, KeyProperties.ENCRYPTION_PADDING_NONE)
-    private fun cbcKey() = key(CBC_ALIAS, KeyProperties.BLOCK_MODE_CBC, KeyProperties.ENCRYPTION_PADDING_PKCS7)
-
-    private fun b64(b: ByteArray) = Base64.encodeToString(b, Base64.NO_WRAP)
-    private fun unb64(s: String) = Base64.decode(s, Base64.NO_WRAP)
-
-    /**
-     * Stored as "iv:data" (AES-GCM), "cbc:iv:data" (AES-CBC) or "plain:data"; each way tried back before it is
-     * kept, the token as it is where none reads back (in the app's own storage: only root reads it there -- which
-     * every app on the panel can be). On the first generation (Android 8.1, Rockchip) always so: its keystore's keys
-     * do not outlast a restart (the key's file still there, what it decrypts no longer right), a token encrypted
-     * with them would be lost at the next one.
-     */
-    private fun encrypt(plain: String): String {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return "plain:" + b64(plain.toByteArray())
-        val ways = listOf<Pair<String, () -> String>>(
-            "AES-GCM" to {
-                val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, gcmKey()) }
-                b64(c.iv) + ":" + b64(c.doFinal(plain.toByteArray()))
-            },
-            "AES-CBC" to {
-                val c = Cipher.getInstance("AES/CBC/PKCS7Padding").apply { init(Cipher.ENCRYPT_MODE, cbcKey()) }
-                "cbc:" + b64(c.iv) + ":" + b64(c.doFinal(plain.toByteArray()))
-            },
-        )
-        for ((name, way) in ways) {
-            val stored = runCatching(way).onFailure { Log.w(TAG, "$name: the token cannot be encrypted", it) }.getOrNull()
-                ?: continue
-            if (decrypt(stored, quiet = true) == plain) return stored
-            Log.w(TAG, "$name: the keystore cannot read the token back")
-        }
-        Log.w(TAG, "the keystore encrypts nothing it can read back: the token kept unencrypted in the app's storage")
-        return "plain:" + b64(plain.toByteArray())
-    }
-
-    private fun decrypt(stored: String, quiet: Boolean = false): String? = runCatching {
-        when {
-            stored.startsWith("plain:") -> String(unb64(stored.removePrefix("plain:")))
-            stored.startsWith("cbc:") -> {
-                val (iv, data) = stored.removePrefix("cbc:").split(':', limit = 2)
-                val c = Cipher.getInstance("AES/CBC/PKCS7Padding")
-                c.init(Cipher.DECRYPT_MODE, cbcKey(), IvParameterSpec(unb64(iv)))
-                String(c.doFinal(unb64(data)))
-            }
-            else -> {
-                val (iv, data) = stored.split(':', limit = 2)
-                val c = Cipher.getInstance("AES/GCM/NoPadding")
-                c.init(Cipher.DECRYPT_MODE, gcmKey(), GCMParameterSpec(128, unb64(iv)))
-                String(c.doFinal(unb64(data)))
-            }
-        }
-    }.onFailure { if (!quiet) Log.w(TAG, "the stored token cannot be read", it) }.getOrNull()
 }
 
 /** scheme://host[:port][/path] without a trailing slash; null without http:// or https:// */

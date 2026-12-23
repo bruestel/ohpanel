@@ -11,6 +11,7 @@ import PanelPage from './pages/PanelPage.vue'
 import OpenhabPage from './pages/OpenhabPage.vue'
 import MaintenancePage from './pages/MaintenancePage.vue'
 import HelpPage from './pages/HelpPage.vue'
+import SpotifyPage from './pages/SpotifyPage.vue'
 import VoicePage from './pages/VoicePage.vue'
 import './style.css'
 
@@ -25,6 +26,7 @@ const router = createRouter({
     // ESP32 page's address has it (#panel/kitchen/edit/tile-3); EditorFrame keeps the two alike
     { path: '/panel/:at(.*)*', component: PanelPage, meta: { title: 'Panel' } },
     { path: '/openhab', component: OpenhabPage, meta: { title: 'openHAB' } },
+    { path: '/spotify', component: SpotifyPage, meta: { title: 'Spotify' } },
     { path: '/voice', component: VoicePage, meta: { title: 'Voice assistant' } },
     { path: '/device', component: DevicePage, meta: { title: 'Device' } },
     { path: '/security', component: SecurityPage, meta: { title: 'Security' } },

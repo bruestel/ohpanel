@@ -26,6 +26,7 @@ import net.bruestel.ohpanel.screen.OwnBackground
 import net.bruestel.ohpanel.screen.PreviewStore
 import net.bruestel.ohpanel.screen.VideoSource
 import net.bruestel.ohpanel.sensor.ScreenSettings
+import net.bruestel.ohpanel.spotify.SpotifyAccounts
 import net.bruestel.ohpanel.tls.Tls
 import net.bruestel.ohpanel.voice.OhpanelVoice
 import net.bruestel.ohpanel.voice.VoiceAssistant
@@ -50,6 +51,7 @@ class Backup(
     private val mode: PanelMode,
     private val adb: AdbControl,
     private val setup: PanelSetup,
+    private val spotify: SpotifyAccounts,
 ) {
     companion object {
         private const val TAG = "OHpanel.Backup"
@@ -95,6 +97,8 @@ class Backup(
             putJsonObject("adb") { put("enabled", adb.wanted); put("port", adb.port) }
             // the voice assistant: its provider and its settings
             put("voice", VoiceAssistant.configJson(context))
+            // the Spotify app's ID, not the accounts: their logins hold on one panel only (SpotifyAccounts)
+            putJsonObject("spotify") { put("client_id", spotify.clientId) }
             // the picture of one's own behind the pages, which the panel configuration names
             if (withPanel) ownBackground()?.let { put("background_picture", Base64.encodeToString(it.readBytes(), Base64.NO_WRAP)) }
         }
@@ -200,6 +204,11 @@ class Backup(
             (voice["timer_ring_max"] as? JsonPrimitive)?.intOrNull, glowDarken = str(voice["glow_darken"]))
             ?.let { skipped += "the voice assistant ($it)" }
 
+        // (one set: the accounts logged in on this panel with the same ID stay)
+        str(obj(pro?.get("spotify"))?.get("client_id"))?.takeIf { it.isNotEmpty() }?.let { id ->
+            runCatching { spotify.setClient(id) }.onFailure { skipped += "Spotify (${it.message})" }
+        }
+
         // what only the ESP32 has
         if (str(obj(b["wifi"])?.get("ssid")).orEmpty().isNotEmpty())
             skipped += "WiFi (the NSPanel Pro's network is set in Android)"
@@ -210,7 +219,7 @@ class Backup(
     }
 
     /**
-     * The wipe, the ESP32's factory reset: the password protection, openHAB, the device name, timezone and time
+     * The wipe, the ESP32's factory reset: the password protection, openHAB, the Spotify accounts, the device name, timezone and time
      * server, an own server certificate and the panel configuration go. With `android` also how OHpanel is set in
      * Android: the eWeLink app as without OHpanel (its own start app, start screen and back button; its screen
      * settings as before OHpanel held them, else its own defaults), OHpanel's back button off, and OHpanel asks
@@ -231,6 +240,7 @@ class Backup(
         ok = OwnBackground.clear(context) && ok
         ok = PreviewStore.clear(context) && ok
         ok = VoiceAssistant.reset(context) && ok
+        ok = spotify.reset() && ok
         runCatching { tls.clearServer() }.onFailure { ok = false }
         if (!ok) problems += "not all of OHpanel's settings could be erased"
         if (android) {

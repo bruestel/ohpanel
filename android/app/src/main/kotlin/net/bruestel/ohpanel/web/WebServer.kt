@@ -89,6 +89,7 @@ import net.bruestel.ohpanel.maintenance.Backup
 import net.bruestel.ohpanel.BuildConfig
 import net.bruestel.ohpanel.device.nspanelpro.PanelModel
 import net.bruestel.ohpanel.sound.SoundConfig
+import net.bruestel.ohpanel.spotify.SpotifyAccounts
 import net.bruestel.ohpanel.system.Power
 import net.bruestel.ohpanel.system.Service
 import net.bruestel.ohpanel.system.Services
@@ -123,12 +124,13 @@ class WebServer(
     private val openhabClient: OpenhabClient,
     private val itemList: ItemList,
     private val sound: SoundConfig,
+    private val spotify: SpotifyAccounts,
     private val onNameChanged: () -> Unit,
 ) {
     /** Settings → Maintenance: backup, restore, factory reset */
     private val backup by lazy {
         Backup(context, "${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})", PanelModel.detect(context).model,
-            device, auth, openhabConfig, tls, panel, setup.mode, adb, setup)
+            device, auth, openhabConfig, tls, panel, setup.mode, adb, setup, spotify)
     }
 
     /** an update being received or installed (POST /api/v1/ota): one at a time */
@@ -464,6 +466,23 @@ class WebServer(
                     val body = body(call) ?: return@post call.respond(HttpStatusCode.BadRequest, fail("invalid JSON"))
                     val c = openhabConfig.from(body).getOrElse { return@post call.respond(HttpStatusCode.BadRequest, fail(it.message ?: "bad settings")) }
                     call.respond(json.encodeToJsonElement(Openhab.Probe.serializer(), withContext(Dispatchers.IO) { openhab.probe(c) }))
+                }
+                /* Settings → Spotify (SpotifyAccounts.kt): the client ID and the accounts, never their tokens. A login:
+                   its address asked for with the page's own ({"origin"}), Spotify's answer handed over with its state */
+                get("/api/v1/spotify") {
+                    call.respond(withContext(Dispatchers.IO) { spotify.view() })
+                }
+                post("/api/v1/spotify") {
+                    spotifyCall(call) { b -> spotify.setClient(b("client_id")); null }
+                }
+                post("/api/v1/spotify/login") {
+                    spotifyCall(call) { b -> "url" to spotify.begin(b("origin")) }
+                }
+                post("/api/v1/spotify/finish") {
+                    spotifyCall(call) { b -> "name" to spotify.finish(b("state"), b("code"), b("error")).name }
+                }
+                post("/api/v1/spotify/remove") {
+                    spotifyCall(call) { b -> if (!spotify.remove(b("id"))) throw SpotifyAccounts.Refused("no such account"); null }
                 }
                 /* {"url"}: whether openHAB answers over https at its host, and with which certificate */
                 post("/api/v1/openhab/discover") {
@@ -1111,6 +1130,20 @@ class WebServer(
         val origin = call.request.header("Origin") ?: return true
         val host = call.request.header("Host") ?: return false
         return origin.substringAfter("://") == host
+    }
+
+    /** A change on the Spotify page: [what] with the body's texts, its answer beside "ok". */
+    private suspend fun spotifyCall(call: RoutingCall, what: ((String) -> String) -> Pair<String, String>?) {
+        if (!sameOrigin(call)) return call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+        val body = body(call) ?: return call.respond(HttpStatusCode.BadRequest, fail("invalid JSON"))
+        val r = withContext(Dispatchers.IO) { runCatching { what { k -> (body[k] as? JsonPrimitive)?.contentOrNull.orEmpty() } } }
+        r.fold({ extra -> call.respond(buildJsonObject { put("ok", true); extra?.let { put(it.first, it.second) } }) }, { e ->
+            when (e) {
+                is SpotifyAccounts.Refused -> call.respond(HttpStatusCode.BadRequest, fail(e.message!!))
+                is java.io.IOException -> { Log.w(TAG, "spotify", e); call.respond(HttpStatusCode.BadGateway, fail("Spotify was not reached: ${e.message}")) }
+                else -> throw e
+            }
+        })
     }
 
     /** The setup's state after a change, with why not where it failed (the rest set all the same). */
