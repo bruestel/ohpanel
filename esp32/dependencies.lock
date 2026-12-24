@@ -37,6 +37,6 @@ direct_dependencies:
 - defensiblelogic/lowzag
 - espressif/cjson
 - espressif/mdns
-manifest_hash: 156b495f3547fc7dcc4af42925579868b3a52d46f234e72d849179152c2f7e2e
-target: esp32
+manifest_hash: 2424a54788963695693d789f7dff33ab64e66f42fd0ed611e5843eddf0ca7417
+target: esp32s3
 version: 2.0.0

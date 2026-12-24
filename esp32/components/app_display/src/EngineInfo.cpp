@@ -218,7 +218,7 @@ void Engine::draw_system(const cJSON *page) {
     std::string label, value;
     const char *badge;
   };
-  const Card cards[8] = {
+  std::vector<Card> cards = {
       {"information-outline", t.system[0], i.version.empty() ? none : i.version, ""},
       {"monitor", t.system[1],
        i.display_outdated ? t.design_outdated : i.display_design.empty() ? none : i.display_design, ""},
@@ -233,8 +233,12 @@ void Engine::draw_system(const cJSON *page) {
       {"ip-network", t.system[6], i.ip.empty() ? (v6.empty() ? none : v6) : i.ip, ""},
       {"ohpanel-openhab", oh_label, oh_host.empty() ? none : oh_host, ""},
   };
+  // Add humidity card if available
+  if (!std::isnan(i.humidity)) {
+    cards.push_back({"water-percent", "Humidity", format_number(i.humidity, 1, false, settings_.decimal) + " %", ""});
+  }
   txt("title", str(page, "title", t.system_title));
-  for (int k = 0; k < 8; k++) {
+  for (size_t k = 0; k < cards.size(); k++) {
     const Card &c = cards[k];
     const std::string n = "card" + std::to_string(k + 1);
     if (const int pic = picture(n, "box"); pic >= 0)   // the card on the background in use

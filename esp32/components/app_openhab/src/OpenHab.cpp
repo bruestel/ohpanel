@@ -22,7 +22,7 @@ namespace {
 
 const char *const TAG = "appoh";
 
-constexpr int kTimeoutMs = 5000;
+constexpr int kTimeoutMs = 15000;
 /* A picture fetched (a cover, a camera's snapshot): a camera's bridge takes some seconds for a fresh one (3.5 s
    measured, more over WiFi), and nothing waits on it but the picture's own task. */
 constexpr int kFetchTimeoutMs = 15000;
@@ -51,7 +51,11 @@ bool make_room(std::string &body, size_t more, size_t limit, int64_t announced) 
 
 }  // namespace
 
-void apply_tls(esp_http_client_config_t &hc, const appcfg::OpenHab &cfg) {
+void apply_tls(esp_http_client_config_t &hc, const appcfg::OpenHab &cfg, const std::string &url) {
+  // Only apply TLS config for HTTPS URLs; for HTTP it must be left zeroed,
+  // otherwise esp_http_client may spuriously try TLS session resumption.
+  if (url.rfind("https://", 0) != 0)
+    return;
   // e.g. a certificate for "openhab.local" while the URL has the IP address
   hc.skip_cert_common_name_check = !cfg.check_name;
   switch (cfg.tls) {
@@ -80,8 +84,8 @@ esp_http_client_handle_t get_client(const appcfg::OpenHab &cfg, const std::strin
   esp_http_client_config_t hc = {};
   hc.url = url.c_str();
   hc.timeout_ms = timeout_ms > 0 ? timeout_ms : kTimeoutMs;
-  apply_tls(hc, cfg);
-  hc.save_client_session = keep_session;
+  apply_tls(hc, cfg, url);
+  hc.save_client_session = keep_session && url.rfind("https://", 0) == 0;
   esp_http_client_handle_t client = esp_http_client_init(&hc);
   if (!client)
     return nullptr;
@@ -210,7 +214,7 @@ bool fetch_parts(const std::string &url, size_t limit,
   hc.timeout_ms = kFetchTimeoutMs;
   hc.max_redirection_count = 3;
   if (own)
-    apply_tls(hc, cfg);
+    apply_tls(hc, cfg, full);
   else
     hc.crt_bundle_attach = esp_crt_bundle_attach;   // somewhere on the internet: the usual certificates
   esp_http_client_handle_t client = esp_http_client_init(&hc);

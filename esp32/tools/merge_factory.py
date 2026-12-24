@@ -44,7 +44,7 @@ def merge(target, source, env):
             return
     board = variant.board(variant.current(env))
     stamp = build / "ohpanel-version.txt"   # version_stamp.py
-    version = stamp.read_text().strip() if stamp.exists() else "unknown"
+    version = stamp.read_text(encoding="utf-8").strip() if stamp.exists() else "unknown"
     if version[:1] == "v" and version[1:2].isdigit():
         version = version[1:]   # a tag v1.2.0: ohpanel-...-1.2.0.bin
     for old in [*build.glob(f"ohpanel-{board}-*.bin"), build / "ohpanel-factory.bin"]:

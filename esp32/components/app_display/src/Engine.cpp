@@ -21,6 +21,15 @@
 
 #include "EngineDetail.h"
 
+#ifdef ESP_PLATFORM
+#include <esp_log.h>
+#else
+#define ESP_LOGI(tag, format, ...) printf(format "\n", ##__VA_ARGS__)
+#define ESP_LOGW(tag, format, ...) printf("W: " format "\n", ##__VA_ARGS__)
+#define ESP_LOGE(tag, format, ...) printf("E: " format "\n", ##__VA_ARGS__)
+#define ESP_LOGD(tag, format, ...) printf("D: " format "\n", ##__VA_ARGS__)
+#endif
+
 namespace appdisplay {
 
 namespace {
@@ -1831,6 +1840,7 @@ void Engine::draw_dots() {
 
 void Engine::on_message(const nextion::Message &m) {
   using Kind = nextion::Message::Kind;
+  ESP_LOGD("s3_display", "ENGINE_ON_MESSAGE: kind=%d name=%s text=%s", static_cast<int>(m.kind), m.name.c_str(), m.text.c_str());
   // someone is using the panel (idle()) -- a slider moving, the colour wheel too; not a page that loaded (the
   // display reports every one, the night's black page too: it woke the screen again at once)
   const bool loaded = m.kind == Kind::Event && m.text.find("\"currentpage\"") != std::string::npos;
@@ -1912,6 +1922,7 @@ void Engine::on_message(const nextion::Message &m) {
 constexpr int64_t kSwipeQuietMs = 300;
 
 void Engine::on_event(const std::string &from, const std::string &component, const std::string &value) {
+  ESP_LOGD("s3_display", "ENGINE_ON_EVENT: from=%s component=%s value=%s", from.c_str(), component.c_str(), value.c_str());
   if (component == "currentpage") {
     on_page_loaded(from);
     return;
@@ -2000,10 +2011,12 @@ void Engine::act(const std::string &page, const std::string &component, const st
   const std::string item = str(cfg, "item");
 
   if (page == "buttons" && component.rfind("tile", 0) == 0 && value == "release") {
+    int tile_index = component[4] - '1';
+    ESP_LOGD("s3_display", "ACT_BUTTON: page=%s component=%s index=%d type=%d", page.c_str(), component.c_str(), tile_index, type_of(cfg));
     if (type_of(cfg) == PageType::MediaFavorites)
-      favorites_event(cfg, component[4] - '1');
+      favorites_event(cfg, tile_index);
     else
-      act_button(cfg, component[4] - '1');
+      act_button(cfg, tile_index);
   } else if (page == "cover" && value == "release") {
     cover_event(cfg, component);
   } else if (page == "cover2" && value == "release") {
@@ -2067,24 +2080,36 @@ void Engine::relay_tiles() {
 
 void Engine::act_button(const cJSON *page, int index) {
   const cJSON *b = button_at(page, index);
-  if (!b)
+  ESP_LOGD("s3_display", "ACT_BUTTON: index=%d button_at=%p", index, (void*)b);
+  if (!b) {
+    ESP_LOGD("s3_display", "ACT_BUTTON: button_at returned null!");
     return;
+  }
   const std::string action = str(b, "action", member(b, "open") ? "open" : member(b, "item") ? "toggle" : "none");
   const std::string item = str(b, "item");
+  const std::string open_target = str(b, "open");
+  const bool has_command_cb = cb_.command != nullptr;
+  ESP_LOGD("s3_display", "ACT_BUTTON: action=%s item=%s open=%s cb_command=%d", action.c_str(), item.c_str(), open_target.c_str(), has_command_cb);
   if (action == "open") {
-    open(str(b, "open"));
+    ESP_LOGD("s3_display", "ACT_BUTTON: opening %s", open_target.c_str());
+    open(open_target);
   } else if (action == "toggle" && cb_.command && !item.empty()) {
     const std::string command = toggle_command(b);
+    ESP_LOGD("s3_display", "ACT_BUTTON: toggle item=%s command=%s", item.c_str(), command.c_str());
     if (!ask_confirm(page, b, item, command))
       cb_.command(item, command);
   } else if (action == "command" && cb_.command && !item.empty()) {
-    if (!ask_confirm(page, b, item, str(b, "command")))
-      cb_.command(item, str(b, "command"));
+    const std::string command = str(b, "command");
+    ESP_LOGD("s3_display", "ACT_BUTTON: command item=%s command=%s", item.c_str(), command.c_str());
+    if (!ask_confirm(page, b, item, command))
+      cb_.command(item, command);
   } else if (const int r = relay_to_switch(b); action == "relay" && r >= 0) {
     // the relay switched as its front button's press does; asked first as a toggle ("Switch on?" while off)
     if (!ask_confirm(page, b, "", relays_[r] ? "OFF" : "ON", r))
       button_relay(r);
-  }
+  } else {
+    ESP_LOGD("s3_display", "ACT_BUTTON: no action taken (action=%s, cb_command=%d, item_empty=%d)", action.c_str(), has_command_cb, item.empty());
+  } 
 }
 
 /* A relay with an item switches at once and tells openHAB (ON/OFF), so the

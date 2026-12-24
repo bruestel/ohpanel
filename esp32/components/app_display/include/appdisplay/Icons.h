@@ -27,11 +27,13 @@ struct AssetsHeader {
 };
 static_assert(sizeof(AssetsHeader) == 32);
 
+/* Assets information. */
 struct AssetsInfo {
   uint32_t version = 0;
   size_t size = 0;  // of the whole set
   size_t icons = 0;
 };
+
 AssetsInfo assets_info();
 
 /* The embedded set (header and the rest, assets_info().size bytes), for the web interface. */

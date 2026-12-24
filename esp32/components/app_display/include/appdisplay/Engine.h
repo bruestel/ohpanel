@@ -74,6 +74,7 @@ struct SystemInfo {
   size_t heap_free = 0, heap_min = 0;
   size_t psram_free = 0, psram_total = 0;
   double temperature = NAN;  // degrees Celsius, corrected
+  double humidity = NAN;     // percent relative humidity
   std::string display_model, display_firmware;
   std::string display_design;     // the version of the design it runs ("" unknown)
   bool display_outdated = false;  // the display runs another design than this firmware was built for

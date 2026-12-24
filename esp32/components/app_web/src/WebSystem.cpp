@@ -302,6 +302,8 @@ esp_err_t get_backup(httpd_req_t *req) {
   cJSON *sensor = cJSON_AddObjectToObject(r, "sensor");
   cJSON_AddNumberToObject(sensor, "offset_tenths", sn.offset_tenths);
   cJSON_AddStringToObject(sensor, "item", sn.item.c_str());
+  cJSON_AddNumberToObject(sensor, "humidity_offset_tenths", sn.humidity_offset_tenths);
+  cJSON_AddStringToObject(sensor, "humidity_item", sn.humidity_item.c_str());
   cJSON_AddNumberToObject(r, "tx_power_dbm", appcfg::tx_power_dbm());
   // "Always use https" -- not the keys: every panel makes its own CA (Tls.cpp)
   cJSON_AddBoolToObject(cJSON_AddObjectToObject(r, "https"), "force", tls::force_https());

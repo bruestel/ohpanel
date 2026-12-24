@@ -13,6 +13,7 @@
 #include "panel_config.h"
 #include "recovery.h"
 #include "temperature.h"
+#include "humidity.h"
 
 #include "appcfg/Config.h"
 #include "appdisplay/Display.h"
@@ -197,10 +198,11 @@ static appdisplay::SystemInfo system_info() {
   i.psram_free = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
   i.psram_total = heap_caps_get_total_size(MALLOC_CAP_SPIRAM);
   i.temperature = temperature::celsius();
+  i.humidity = humidity::percent();
   return i;
 }
 
-/* The temperature sensor and the display, for GET /info. */
+/* The temperature and humidity sensors and the display, for GET /info. */
 static void info_extra(cJSON *root) {
   const appcfg::Sensor s = appcfg::sensor();
   cJSON *t = cJSON_AddObjectToObject(root, "temperature");
@@ -211,10 +213,27 @@ static void info_extra(cJSON *root) {
   }
   cJSON_AddNumberToObject(t, "offset_tenths", s.offset_tenths);
   cJSON_AddStringToObject(t, "item", s.item.c_str());
+  cJSON_AddBoolToObject(t, "available", temperature::available());
+
+  cJSON *h = cJSON_AddObjectToObject(root, "humidity");
+  const double hp = humidity::percent();
+  if (!std::isnan(hp)) {
+    cJSON_AddNumberToObject(h, "percent", std::round(hp * 10) / 10);
+  }
+  cJSON_AddNumberToObject(h, "offset_tenths", s.humidity_offset_tenths);
+  cJSON_AddStringToObject(h, "item", s.humidity_item.c_str());
+  cJSON_AddBoolToObject(h, "available", humidity::available());
 
   // the panel variant (tools/variant.py) and the board as the release files name it: ohpanel-<board>-display-...
-  cJSON_AddStringToObject(root, "variant", appdisplay::variant());
-  cJSON_AddStringToObject(root, "board", (std::string("nspanel-") + appdisplay::variant()).c_str());
+  const char *variant_str = appdisplay::variant();
+  cJSON_AddStringToObject(root, "variant", variant_str);
+  // board name in release files: ohpanel-nspanel-<variant>-display-... or ohpanel-s3-4848s040-...
+  const char *board_name = (std::string("s3-") + variant_str).c_str();  // e.g. "s3-4848s040"
+  // Override for NSPanel variants: prepend "npanel-"
+  #ifndef OHPANEL_BOARD_S3
+  board_name = (std::string("nspanel-") + variant_str).c_str();
+  #endif
+  cJSON_AddStringToObject(root, "board", board_name);
   cJSON *j = cJSON_AddObjectToObject(root, "display");
   const appdisplay::DesignCheck dc = appdisplay::design_check();
   cJSON_AddStringToObject(j, "design_expected", dc.expected.c_str());
@@ -224,14 +243,23 @@ static void info_extra(cJSON *root) {
     cJSON_AddStringToObject(j, "design", dc.actual.c_str());
     cJSON_AddBoolToObject(j, "design_current", dc.current());
   }
+  // S3 has no Nextion UART; provide a minimal DeviceInfo from board config.
   nextion::DeviceInfo d;
-  if (appdisplay::display_info(d)) {
-    cJSON_AddStringToObject(j, "model", d.model.c_str());
-    cJSON_AddStringToObject(j, "firmware", d.firmware.c_str());
-    cJSON_AddStringToObject(j, "mcu", d.mcu.c_str());
-    cJSON_AddStringToObject(j, "serial", d.serial.c_str());
-    cJSON_AddNumberToObject(j, "flash", d.flash);
-  }
+  #ifdef OHPANEL_BOARD_S3
+  d.model = "ESP32-S3-4848S040";
+  d.firmware = "S3";
+  d.mcu = "ESP32-S3";
+  d.serial = "";
+  d.flash = 0;
+  d.touch = true;
+  #else
+  appdisplay::display_info(d);
+  #endif
+  cJSON_AddStringToObject(j, "model", d.model.c_str());
+  cJSON_AddStringToObject(j, "firmware", d.firmware.c_str());
+  cJSON_AddStringToObject(j, "mcu", d.mcu.c_str());
+  cJSON_AddStringToObject(j, "serial", d.serial.c_str());
+  cJSON_AddNumberToObject(j, "flash", d.flash);
 }
 
 /* A relay switched and its state kept for the next boot: its pin held at its level otherwise (gpio_hold_en), so a
@@ -317,12 +345,45 @@ extern "C" void app_main() {
   for (int i = 0; i < 2; i++)
     set_relay(i, appcfg::relay(i));
 
-  temperature::begin();
   buzzer::begin();
 
   /* The timezone from the settings, before the display formats any time. */
   appnet::apply_clock();
 
+  // NSPanel temperature sensor (ADC-based, independent of display init)
+  #ifndef OHPANEL_BOARD_S3
+  temperature::begin();
+  humidity::begin();
+  #endif
+
+#if defined(OHPANEL_BOARD_S3)
+  /* S3-4848s040: no Nextion UART; the display backend is the S3 renderer
+     with a 480×480 RGB565 PSRAM framebuffer, bit-banged ST7701S panel,
+     and GT911 I2C touch.  We initialise appdisplay::begin with the
+     board-neutral Config (S3 version: model="ESP32-S3-4848S040", touch=true). */
+  appdisplay::Config s3_config{};
+  s3_config.touch = true;
+  appdisplay::begin(
+      s3_config,
+      appdisplay::Hooks{
+          .relay = set_relay,
+          .restart = restart,
+          .sound = [](const std::string &tone, int volume) { play_tone(tone, volume); },
+          .system = system_info,
+          .remember = remember_screen,
+          .power_cycle =
+              [] {
+                gpio_set_level(board::PIN_DISPLAY_POWER, 1);   // off (the pin switches its supply, low: on)
+                vTaskDelay(pdMS_TO_TICKS(800));
+                gpio_set_level(board::PIN_DISPLAY_POWER, 0);
+                vTaskDelay(pdMS_TO_TICKS(1500));   // its boot, until it listens
+              },
+      });
+
+  // Initialize temperature/humidity AFTER display hardware (I2C bus is ready)
+  temperature::begin();
+  humidity::begin();
+#else
   appdisplay::begin(
       nextion::Config{
           .port = UART_NUM_2,
@@ -344,6 +405,7 @@ extern "C" void app_main() {
                 vTaskDelay(pdMS_TO_TICKS(1500));   // its boot, until it listens
               },
       });
+#endif
   for (int i = 0; i < 2; i++)
     appdisplay::relay_state(i, appcfg::relay(i));
 
@@ -431,6 +493,7 @@ extern "C" void app_main() {
     recovery::tick(now);
     watch_buttons(buttons, now);
     temperature::tick(now);
+    humidity::tick(now);
 
     /* What the boot page and the home screen show about the panel; the
        display only redraws what changed. In hotspot mode the boot page stays,

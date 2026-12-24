@@ -547,7 +547,7 @@ class Validator {
       if (const cJSON *bg = cJSON_GetObjectItem(d, k); bg && (!cJSON_IsString(bg) || !valid_slug(bg->valuestring)))
         fail(member(path, k), "must be a background id such as \"aurora\"");
     // texts: begin
-    one_of(d, "language", path, {"en", "de", "fr", "es", "it", "nl", "pt", "da", "sv", "nb", "fi", "bg", "cs", "el", "et", "ga", "hr", "hu", "lt", "lv", "mt", "pl", "ro", "sk", "sl"});
+    one_of(d, "language", path, {"en", "de", "fr", "es", "it", "nl", "pt", "da", "sv", "nb", "fi", "bg", "cs", "el", "et", "ga", "hr", "hu", "lt", "lv", "mt", "pl", "ro", "sk", "sl", "uk"});
     // texts: end
     string(d, "date_format", path, false, 48);
     string(d, "time_format", path, false, 16);

@@ -119,4 +119,6 @@ double raw_celsius() { return g_raw; }
 
 double celsius() { return std::isnan(g_raw) ? NAN : g_raw + appcfg::sensor().offset_tenths / 10.0; }
 
+bool available() { return g_adc && !std::isnan(g_raw); }
+
 }  // namespace temperature
