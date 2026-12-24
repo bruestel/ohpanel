@@ -20,30 +20,6 @@ if(OHPANEL_S3)
     message(STATUS "app_display: Building for S3")
     set(S3_ASM ${CMAKE_CURRENT_LIST_DIR}/src/s3_assets.bin.S)
     message(STATUS "Generating s3_assets.bin.S at ${S3_ASM}")
-    execute_process(COMMAND ${PYTHON_EXECUTABLE}
-        -c "
-import struct, zlib
-bin_path = '${CMAKE_CURRENT_LIST_DIR}/src/s3_assets.bin'
-with open(bin_path, 'rb') as f:
-    data = f.read()
-out = bytearray(data)
-lines = [
-    '/* Data converted from components/app_display/src/s3_assets.bin */',
-    '.data',
-    '#if !defined (__APPLE__) && !defined (__linux__)',
-    '.section .rodata.embedded',
-    '#endif',
-    '.global s3_assets_bin',
-    's3_assets_bin:',
-]
-for i in range(0, len(out), 16):
-    chunk = out[i:i+16]
-    hex_bytes = ' '.join(f'0{b:02x}' for b in chunk)
-    lines.append(f'.byte {hex_bytes}')
-lines.append('_binary_s3_assets_bin_end:')
-lines.append(f'_binary_s3_assets_bin_size: .{len(out)}')
-open('${S3_ASM}', 'w').write('\\n'.join(lines))
-")
     if(NOT EXISTS ${S3_ASM})
         message(WARNING "Could not generate s3_assets.bin.S")
     else()

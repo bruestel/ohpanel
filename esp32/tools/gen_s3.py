@@ -414,7 +414,7 @@ def build_binary():
     sbin_path = pathlib.Path(str(BIN) + ".S")
     bin_data = bytes(out)
     s_lines = [
-        "/* Data converted from components/app_display/src/s3_assets.bin */",
+        "/* Data+5 converted from components/app_display/src/s3_assets.bin */",
         ".data",
         "#if !defined (__APPLE__) && !defined (__linux__)",
         ".section .rodata.embedded",
@@ -446,7 +446,12 @@ def ensure(project_root=None):
     inputs = [ROOT / "www" / "layout-eu.json", NEXTION / "display-manifest-eu.json",
               ROOT / "tools" / "gen_s3.py", NEXTION / "layout.py", NEXTION / "layout_eu.py",
               NEXTION / "fonts.py", NEXTION / "tools" / "zifont.py", NEXTION / "own_icons.py",
-              NEXTION / "assets" / "compose.py", NEXTION / "assets" / "generate.py"]
+             NEXTION / "assets" / "compose.py", NEXTION / "assets" / "generate.py"]
+    nf, nr, nid, size = build_binary()
+    print(
+        f"gen_s3: {nf} fonts, {nr} unique pictures "
+        f"for {nid} picture ids, {size} bytes"
+    )
     h = hashlib.sha256()
     for p in inputs:
         h.update(str(p.relative_to(ROOT)).encode())
@@ -487,6 +492,14 @@ def ensure(project_root=None):
 if __name__ == "__main__":
     if "--all" in sys.argv or len(sys.argv) == 1:
         nf, nr, nid, size = build_binary()
-        print(f"gen_s3: {nf} fonts, {nr} unique pictures for {nid} picture ids, {size} bytes")
+        print(
+            f"gen_s3: {nf} fonts, {nr} unique pictures "
+            f"for {nid} picture ids, {size} bytes"
+        )
     else:
         sys.exit(__doc__)
+
+else:
+    # Loaded by PlatformIO as an extra_script.
+    print("gen_s3: PlatformIO hook invoked")
+    ensure()
