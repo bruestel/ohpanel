@@ -254,9 +254,6 @@ def main():
             else:
                 sys.exit(__doc__)
         return
-    if IS_S3:
-        import gen_s3
-        gen_s3.ensure(ROOT)
     blob = icon_set.image()
     generate(blob)
     if not ICON_SET.exists() or ICON_SET.read_bytes() != blob:  # unchanged: no rebuild
