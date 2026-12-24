@@ -42,12 +42,12 @@ g++ $FLAGS -Icomponents/app_display/include -Icomponents/app_display/src \
     test/host/png_test.cpp components/app_display/src/Png.cpp components/app_display/src/Cover.cpp \
     -lz -o test/host/build/png_test
 
-g++ $FLAGS -DOHPANEL_HOST -Icomponents/app_display/include -I$CJSON \
-    test/host/s3_assets_test.cpp components/app_display/src/S3Assets.cpp test/host/build/cJSON.o \
+g++ $FLAGS -DOHPANEL_HOST -Icomponents/app_display_s3/include -I$CJSON \
+    test/host/s3_assets_test.cpp components/app_display_s3/src/S3Assets.cpp test/host/build/cJSON.o \
     -lz -o test/host/build/s3_assets_test
-g++ $FLAGS -DOHPANEL_HOST -Itest/host/stubs -Icomponents/app_display/include -Icomponents/app_openhab/include \
+g++ $FLAGS -DOHPANEL_HOST -Itest/host/stubs -Icomponents/app_display_s3/include -Icomponents/app_display/include -Icomponents/app_openhab/include \
     -Icomponents/app_config/include -I$CJSON -Icomponents/nextion/include \
-    test/host/s3_renderer_test.cpp components/app_display/src/S3Renderer.cpp components/app_display/src/S3Assets.cpp \
+    test/host/s3_renderer_test.cpp components/app_display_s3/src/S3Renderer.cpp components/app_display_s3/src/S3Assets.cpp \
     test/host/build/cJSON.o -lz -o test/host/build/s3_renderer_test
 
 test/host/build/openhab_test > /dev/null && echo "openhab: all checks passed"
@@ -55,7 +55,7 @@ test/host/build/format_test test/host/build/icons.bin
 test/host/build/engine_test test/host/build/icons.bin
 test/host/build/png_test
 test/host/build/s3_assets_test
-test/host/build/s3_renderer_test components/app_display/src/s3_assets.bin
+test/host/build/s3_renderer_test components/app_display_s3/src/s3_assets.bin
 test/host/build/nextion_test
 test/host/build/schema_test
 test/host/build/sound_test

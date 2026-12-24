@@ -18,7 +18,6 @@
 #include "appcfg/Config.h"
 #include "appdisplay/Display.h"
 #include "appdisplay/Icons.h"
-#include "appdisplay/S3Renderer.h"
 #include "sound/Sound.h"
 #include "appnet/Net.h"
 #include "appoh/OpenHab.h"

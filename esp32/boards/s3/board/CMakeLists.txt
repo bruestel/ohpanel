@@ -3,7 +3,7 @@
 idf_component_register(
     SRCS "temperature.cpp" "humidity.cpp" "buzzer.cpp"
     INCLUDE_DIRS "."
-    REQUIRES esp_driver_gpio app_config app_openhab bme280 app_display cjson
+    REQUIRES esp_driver_gpio app_config app_openhab bme280 app_display_s3 cjson
 )
 
 target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_20)

@@ -91,7 +91,7 @@ std::string asymmetric_glyph(appdisplay::s3::Font &font) {
 }  // namespace
 
 int main(int argc, char **argv) {
-  const char *path = argc > 1 ? argv[1] : "components/app_display/src/s3_assets.bin";
+  const char *path = argc > 1 ? argv[1] : "components/app_display_s3/src/s3_assets.bin";
   const std::vector<uint8_t> data = read_bytes(path);
   CHECK(!data.empty());
 

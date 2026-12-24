@@ -1,5 +1,5 @@
 /*
-   Host test for the S3 asset package (components/app_display/src/s3_assets.bin):
+   Host test for the S3 asset package (components/app_display_s3/src/s3_assets.bin):
    the header, the .zi fonts and the compressed RGB565 pictures. Every picture
    id the S3 layout refers to must decode, as must every font it names.
 */
@@ -63,7 +63,7 @@ void collect_pictures(const cJSON *node, std::set<int> &ids) {
 }  // namespace
 
 int main(int argc, char **argv) {
-  const char *bin = argc > 1 ? argv[1] : "components/app_display/src/s3_assets.bin";
+  const char *bin = argc > 1 ? argv[1] : "components/app_display_s3/src/s3_assets.bin";
   const char *layout = argc > 2 ? argv[2] : "www/layout-s3-4848s040.json";
 
   const std::vector<uint8_t> data = read_bytes(bin);

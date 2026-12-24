@@ -3,19 +3,13 @@
 # fallback covers a first configure before the hook has run.
 set(ASSETS_C ${CMAKE_CURRENT_LIST_DIR}/src/display_assets.c)
 set(ICON_SET ${CMAKE_CURRENT_LIST_DIR}/src/icon_set.bin)
-set(S3_BIN ${CMAKE_CURRENT_LIST_DIR}/src/s3_assets.bin)
-if(NOT EXISTS ${ASSETS_C} OR NOT EXISTS ${ICON_SET} OR (OHPANEL_S3 AND NOT EXISTS ${S3_BIN}))
+if(NOT EXISTS ${ASSETS_C} OR NOT EXISTS ${ICON_SET})
     execute_process(COMMAND cmake -E env OHPANEL_VARIANT=${OHPANEL_VARIANT}
                     python3 ${CMAKE_CURRENT_LIST_DIR}/../../tools/gen_display_assets.py
                     RESULT_VARIABLE gen_result)
     if(NOT gen_result EQUAL 0)
         message(FATAL_ERROR "Could not generate ${ASSETS_C}")
     endif()
-endif()
-
-message(STATUS "app_display: OHPANEL_S3 = ${OHPANEL_S3}")
-if(OHPANEL_S3)
-    message(STATUS "app_display: Building for S3")
 endif()
 
 set(COMMON_SRCS
@@ -25,43 +19,17 @@ set(COMMON_SRCS
     "src/EngineThermostat.cpp" "src/EngineKeypad.cpp" "src/EngineMedia.cpp" "src/EngineInfo.cpp" "src/EngineImage.cpp" "src/EngineConfirm.cpp" "src/OhIcons.cpp"
     "src/display_assets.c"
 )
-if(OHPANEL_S3)
-    idf_component_register(
-        SRCS ${COMMON_SRCS} "src/DisplayS3.cpp" "src/S3Renderer.cpp" "src/S3Assets.cpp" "src/DisplayS3Hardware.cpp" "src/S3EngineSink.cpp"
-        INCLUDE_DIRS "include"
-        EMBED_FILES "src/icon_set.bin"
-        REQUIRES app_openhab nextion_protocol qrcodegen esp_rom heap sound esp_lcd esp_mm esp_driver_spi esp_driver_i2c esp_driver_gpio esp_driver_ledc board esp_hal_lcd esp_hal_i2c esp_hal_gpspi esp_hal_parlio hal esp_driver_parlio esp_hal_ledc
-        PRIV_INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/boards/s3/board" "$ENV{IDF_PATH}/components/esp_mm/include" "$ENV{IDF_PATH}/components/esp_lcd/include" "$ENV{IDF_PATH}/components/esp_lcd/interface" "$ENV{IDF_PATH}/components/esp_lcd/rgb/include" "$ENV{IDF_PATH}/components/esp_hal_lcd/include" "$ENV{IDF_PATH}/components/esp_driver_i2c/include" "$ENV{IDF_PATH}/components/esp_driver_spi/include" "$ENV{IDF_PATH}/components/hal/include" "$ENV{IDF_PATH}/components/esp_hal_i2c/include" "$ENV{IDF_PATH}/components/esp_hal_gpspi/include" "$ENV{IDF_PATH}/components/esp_hal_parlio/include" "$ENV{IDF_PATH}/components/esp_driver_parlio/include" "$ENV{IDF_PATH}/components/esp_driver_ledc/include" "$ENV{IDF_PATH}/components/esp_hal_ledc/include"
-    )
-else()
-    idf_component_register(
-        SRCS ${COMMON_SRCS} "src/Display.cpp"
-        INCLUDE_DIRS "include"
-        EMBED_FILES "src/icon_set.bin"
-        REQUIRES app_openhab nextion nextion_protocol qrcodegen esp_rom heap sound
-    )
+set(DISPLAY_REQUIRES app_openhab nextion_protocol qrcodegen esp_rom heap sound)
+if(NOT OHPANEL_S3)
+    list(APPEND COMMON_SRCS "src/Display.cpp")
+    list(APPEND DISPLAY_REQUIRES nextion)
 endif()
 
-if(OHPANEL_S3)
-    # IDF's EMBED_FILES expands binary data into a large .byte assembly source.
-    # Convert the package straight into an object file instead.
-    set(S3_ASSET_OBJECT "${CMAKE_BINARY_DIR}/s3_assets.bin.o")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${S3_BIN}")
-    if(NOT EXISTS "${S3_ASSET_OBJECT}" OR "${S3_BIN}" IS_NEWER_THAN "${S3_ASSET_OBJECT}")
-        execute_process(
-            COMMAND "${CMAKE_OBJCOPY}" --input-target=binary --output-target=elf32-xtensa-le
-                    --binary-architecture=xtensa --rename-section .data=.rodata.embedded
-                    s3_assets.bin "${S3_ASSET_OBJECT}"
-            WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}/src"
-            RESULT_VARIABLE objcopy_result
-        )
-        if(NOT objcopy_result EQUAL 0)
-            message(FATAL_ERROR "Could not create the S3 asset object (objcopy exit ${objcopy_result})")
-        endif()
-    endif()
-    set_source_files_properties("${S3_ASSET_OBJECT}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
-    # PlatformIO adds this object to its link inputs through tools/embed_s3_assets.py.
-    target_sources(${COMPONENT_LIB} PRIVATE "${S3_ASSET_OBJECT}")
-endif()
+idf_component_register(
+    SRCS ${COMMON_SRCS}
+    INCLUDE_DIRS "include"
+    EMBED_FILES "src/icon_set.bin"
+    REQUIRES ${DISPLAY_REQUIRES}
+)
 
 target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_20)
