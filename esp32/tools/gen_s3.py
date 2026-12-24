@@ -414,17 +414,12 @@ def build_binary():
 
 
 def ensure(project_root=None):
-    """Called by gen_display_assets.py; regenerates only when inputs change."""
+    """Regenerate S3 assets only when inputs change."""
     root = pathlib.Path(project_root) if project_root else ROOT
     inputs = [ROOT / "www" / "layout-eu.json", NEXTION / "display-manifest-eu.json",
               ROOT / "tools" / "gen_s3.py", NEXTION / "layout.py", NEXTION / "layout_eu.py",
               NEXTION / "fonts.py", NEXTION / "tools" / "zifont.py", NEXTION / "own_icons.py",
              NEXTION / "assets" / "compose.py", NEXTION / "assets" / "generate.py"]
-    nf, nr, nid, size = build_binary()
-    print(
-        f"gen_s3: {nf} fonts, {nr} unique pictures "
-        f"for {nid} picture ids, {size} bytes"
-    )
     h = hashlib.sha256()
     for p in inputs:
         h.update(str(p.relative_to(ROOT)).encode())
@@ -472,7 +467,7 @@ if __name__ == "__main__":
     else:
         sys.exit(__doc__)
 
-else:
+elif "__file__" not in globals():
     # Loaded by PlatformIO as an extra_script.
     print("gen_s3: PlatformIO hook invoked")
     ensure()
