@@ -226,18 +226,15 @@ bool Package::picture(int id, Picture &out) {
   return true;
 }
 
-// Load the embedded s3_assets.bin from firmware
-// The binary is embedded via the assembly file (s3_assets.bin.S)
-// Symbols defined in assembly: _binary_s3_assets_bin_start, _binary_s3_assets_bin_end, s3_assets_bin_length
+// Load the S3 asset package linked as a binary object.
 extern "C" {
 extern const uint8_t s3_assets_bin_start[] asm("_binary_s3_assets_bin_start");
 extern const uint8_t s3_assets_bin_end[] asm("_binary_s3_assets_bin_end");
-extern const uint32_t s3_assets_bin_length;
 }
 
 bool Package::load() {
   const uint8_t *data = s3_assets_bin_start;
-  size_t size = s3_assets_bin_length;
+  size_t size = static_cast<size_t>(s3_assets_bin_end - s3_assets_bin_start);
   return open(data, size);
 }
 

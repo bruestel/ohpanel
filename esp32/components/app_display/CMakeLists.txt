@@ -13,19 +13,9 @@ if(NOT EXISTS ${ASSETS_C} OR NOT EXISTS ${ICON_SET} OR (OHPANEL_S3 AND NOT EXIST
     endif()
 endif()
 
-# Generate s3_assets.bin.S assembly file for the build system so it can
-# reference the embedded binary data via symbols like _binary_s3_assets_bin_start.
 message(STATUS "app_display: OHPANEL_S3 = ${OHPANEL_S3}")
 if(OHPANEL_S3)
     message(STATUS "app_display: Building for S3")
-    set(S3_ASM ${CMAKE_CURRENT_LIST_DIR}/src/s3_assets.bin.S)
-    message(STATUS "Generating s3_assets.bin.S at ${S3_ASM}")
-    if(NOT EXISTS ${S3_ASM})
-        message(WARNING "Could not generate s3_assets.bin.S")
-    else()
-        message(STATUS "Successfully generated s3_assets.bin.S")
-    endif()
-    list(APPEND EMBED_FILES_ASM ${S3_ASM})
 endif()
 
 set(COMMON_SRCS
@@ -36,11 +26,8 @@ set(COMMON_SRCS
     "src/display_assets.c"
 )
 if(OHPANEL_S3)
-    # s3_assets.bin.S is pre-generated and committed to the repository
-    # It contains the embedded s3_assets.bin data as assembly bytes
-    # Symbols provided: _binary_s3_assets_bin_start, _binary_s3_assets_bin_end, s3_assets_bin_length
     idf_component_register(
-        SRCS ${COMMON_SRCS} "src/DisplayS3.cpp" "src/S3Renderer.cpp" "src/S3Assets.cpp" "src/DisplayS3Hardware.cpp" "src/S3EngineSink.cpp" "src/s3_assets.bin.S"
+        SRCS ${COMMON_SRCS} "src/DisplayS3.cpp" "src/S3Renderer.cpp" "src/S3Assets.cpp" "src/DisplayS3Hardware.cpp" "src/S3EngineSink.cpp"
         INCLUDE_DIRS "include"
         EMBED_FILES "src/icon_set.bin"
         REQUIRES app_openhab nextion_protocol qrcodegen esp_rom heap sound esp_lcd esp_mm esp_driver_spi esp_driver_i2c esp_driver_gpio esp_driver_ledc board esp_hal_lcd esp_hal_i2c esp_hal_gpspi esp_hal_parlio hal esp_driver_parlio esp_hal_ledc
@@ -53,6 +40,28 @@ else()
         EMBED_FILES "src/icon_set.bin"
         REQUIRES app_openhab nextion nextion_protocol qrcodegen esp_rom heap sound
     )
+endif()
+
+if(OHPANEL_S3)
+    # IDF's EMBED_FILES expands binary data into a large .byte assembly source.
+    # Convert the package straight into an object file instead.
+    set(S3_ASSET_OBJECT "${CMAKE_BINARY_DIR}/s3_assets.bin.o")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${S3_BIN}")
+    if(NOT EXISTS "${S3_ASSET_OBJECT}" OR "${S3_BIN}" IS_NEWER_THAN "${S3_ASSET_OBJECT}")
+        execute_process(
+            COMMAND "${CMAKE_OBJCOPY}" --input-target=binary --output-target=elf32-xtensa-le
+                    --binary-architecture=xtensa --rename-section .data=.rodata.embedded
+                    s3_assets.bin "${S3_ASSET_OBJECT}"
+            WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}/src"
+            RESULT_VARIABLE objcopy_result
+        )
+        if(NOT objcopy_result EQUAL 0)
+            message(FATAL_ERROR "Could not create the S3 asset object (objcopy exit ${objcopy_result})")
+        endif()
+    endif()
+    set_source_files_properties("${S3_ASSET_OBJECT}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+    # PlatformIO adds this object to its link inputs through tools/embed_s3_assets.py.
+    target_sources(${COMPONENT_LIB} PRIVATE "${S3_ASSET_OBJECT}")
 endif()
 
 target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_20)
