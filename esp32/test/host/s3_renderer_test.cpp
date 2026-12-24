@@ -15,7 +15,7 @@
 
 extern "C" {
 extern const uint8_t _binary_s3_assets_bin_start[] = {0};
-extern const uint32_t s3_assets_bin_length = 0;
+extern const uint8_t _binary_s3_assets_bin_end[] = {0};
 }
 
 namespace {
