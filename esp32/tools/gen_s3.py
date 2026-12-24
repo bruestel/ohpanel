@@ -10,7 +10,7 @@ once and referenced by every Nextion picture id that resolves to them.
 Outputs (all deterministic):
   www/layout-s3-4848s040.json
   boards/s3/display-manifest-s3-4848s040.json
-  components/app_display/src/s3_assets.bin  (embedded on the S3 build)
+  components/app_display_s3/src/s3_assets.bin  (embedded on the S3 build)
 
 Run standalone (needs Pillow/numpy; the PlatformIO hook falls back to the
 system Python when its own interpreter lacks them):
@@ -45,7 +45,7 @@ S3 = ROOT / "boards" / "s3"
 VARIANT = "s3-4848s040"
 LAYOUT = ROOT / "www" / f"layout-{VARIANT}.json"
 MANIFEST = S3 / f"display-manifest-{VARIANT}.json"
-BIN = ROOT / "components" / "app_display" / "src" / "s3_assets.bin"
+BIN = ROOT / "components" / "app_display_s3" / "src" / "s3_assets.bin"
 FONTS = ROOT / "build" / "s3-fonts"
 MAGIC = b"OHS3A2\0\0"
 
