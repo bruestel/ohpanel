@@ -414,7 +414,7 @@ def build_binary():
     sbin_path = pathlib.Path(str(BIN) + ".S")
     bin_data = bytes(out)
     s_lines = [
-        "/* Data+5 converted from components/app_display/src/s3_assets.bin */",
+        "/* Data converted from components/app_display/src/s3_assets.bin */",
         ".data",
         "#if !defined (__APPLE__) && !defined (__linux__)",
         ".section .rodata.embedded",
