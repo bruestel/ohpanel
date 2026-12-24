@@ -2103,13 +2103,13 @@ void Engine::act_button(const cJSON *page, int index) {
     ESP_LOGD("s3_display", "ACT_BUTTON: command item=%s command=%s", item.c_str(), command.c_str());
     if (!ask_confirm(page, b, item, command))
       cb_.command(item, command);
-  } else {
-    ESP_LOGD("s3_display", "ACT_BUTTON: no action taken (action=%s, cb_command=%d, item_empty=%d)", action.c_str(), has_command_cb, item.empty());
   } else if (const int r = relay_to_switch(b); action == "relay" && r >= 0) {
     // the relay switched as its front button's press does; asked first as a toggle ("Switch on?" while off)
     if (!ask_confirm(page, b, "", relays_[r] ? "OFF" : "ON", r))
       button_relay(r);
-  }
+  } else {
+    ESP_LOGD("s3_display", "ACT_BUTTON: no action taken (action=%s, cb_command=%d, item_empty=%d)", action.c_str(), has_command_cb, item.empty());
+  } 
 }
 
 /* A relay with an item switches at once and tells openHAB (ON/OFF), so the

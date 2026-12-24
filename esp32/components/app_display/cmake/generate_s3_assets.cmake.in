@@ -13,7 +13,7 @@ with open(bin_path, 'rb') as f:
     data = f.read()
 out = bytearray(data)
 with open(asm_path, 'w') as f:
-    f.write('/* Data converted from components/app_display/src/s3_assets.bin */\n')
+    f.write('/* Data+1 converted from components/app_display/src/s3_assets.bin */\n')
     f.write('.data\n')
     f.write('#if !defined (__APPLE__) && !defined (__linux__)\n')
     f.write('.section .rodata.embedded\n')
