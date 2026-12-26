@@ -56,5 +56,10 @@ class FormatTest {
         val tomorrow = ItemState("2026-11-24T00:00:00.000+0100", "", "DateTime")
         assertFalse(Format.ruleMatches(obj("""{"within_days": 1, "from": "15:00"}"""), tomorrow, t))
         assertTrue(Format.ruleMatches(obj("""{"within_days": 1, "from": "15:00"}"""), tomorrow, t.withHour(16)))
+        // a field without a state of its own: a rule by another item, else the fallback; a comparison never
+        val other = arr("""[{"item": "Burner", "equals": "ON", "color": "red"}, {"above": 0, "color": "blue"}, {"color": "green"}]""")
+        val on: Lookup = { ItemState("ON", "ON", "OnOff") }
+        assertEquals(Theme.PALETTE["red"], Format.ruleStyle(other, null, t, Theme.AURORA, null, on).color)
+        assertEquals(Theme.PALETTE["green"], Format.ruleStyle(other, null, t, Theme.AURORA, null) { null }.color)
     }
 }

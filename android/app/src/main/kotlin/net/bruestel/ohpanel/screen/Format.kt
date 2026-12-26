@@ -253,7 +253,8 @@ object Format {
     /** As [ruleMatches], the time asked for only by a rule that needs it (within_days): the screen's clock is read there only. */
     fun ruleMatchesAt(r: JsonObject, own: ItemState?, clock: () -> ZonedDateTime, vars: JsonObject? = null, lookup: Lookup? = null): Boolean {
         val item = str(r, "item")
-        val s = (if (item.isNotEmpty()) lookup?.invoke(item) else own) ?: return false
+        // no state of its own: an empty one, so that a fallback without a condition matches (Format.cpp rule_matches)
+        val s = if (item.isNotEmpty()) lookup?.invoke(item) ?: return false else own ?: ItemState("", "")
         val op = listOf("below", "above", "at_most", "at_least").firstOrNull { r.containsKey(it) }
         if (op != null) {
             val t = threshold(r[op], vars) ?: return false
