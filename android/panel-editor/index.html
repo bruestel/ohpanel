@@ -3680,6 +3680,12 @@ function ruleStyle(rules, ref) {
   }
   return {};
 }
+/* The rules' look for a field (Engine::style_of): its own rules, else `rules` (its page's). Without an item of its
+   own only where a rule names one. */
+function styleOf(ref, rules) {
+  const list = (ref && ref.value_style) || rules || [];
+  return ref && (ref.item || list.some(r => r.item)) ? ruleStyle(list, ref) : {};
+}
 /* Whether a rule's condition holds for `own` -- or, with an "item" of its own, for that item's state (forum #161);
    not known: it does not (Format.cpp rule_matches). */
 function ruleHolds(r, own, limit, cmp) {
@@ -3741,7 +3747,7 @@ function homeValues(h) {
 /* A status icon or shortcut as it shows (Engine::show_icon): its icon(s),
    colour and blinking -- or what a matching value_style rule sets. */
 function indicatorLook(s) {
-  const style = s.item ? ruleStyle(s.value_style, s) : {};
+  const style = styleOf(s);
   return {icon: style.icon || iconOf(s.icon, s), interval: s.interval, blink: style.blink || s.blink,
           color: style.color || color(s.color, THEME.text)};
 }
@@ -3819,7 +3825,7 @@ function fillHome(cfg, template = 'home') {
   homeValues(h).forEach((v, i) => {
     const row = 'row' + (i + 1), icon = row + '_icon', text = row;
     if (!v) { [icon, text].forEach(o => { f[o] = {hide: true}; }); placeUnit(f, row + '_u', '', ''); return; }
-    const style = v.item ? ruleStyle(v.value_style, v) : {};
+    const style = styleOf(v);
     const [num, unit] = numberUnit(v, style);
     const ic = style.icon || iconOf(v.icon, v);
     f[icon] = ic ? {icon: ic, color: style.iconColor || color(v.color, THEME.dim), blink: style.blink} : {text: ''};
@@ -3874,13 +3880,13 @@ function fillHome(cfg, template = 'home') {
     [['left', n + '_tag'], ['main', n + '_text'], ['right', n + '_right']].forEach(([key, plain], k) => {
       const ref = line && line[key];
       const isIcon = k === 0 && ref && ref.icon;
-      const style = ref && ref.item ? ruleStyle(ref.value_style, ref) : {};
+      const style = styleOf(ref);
       const text = ref && !isIcon ? (ref.text !== undefined ? ref.text : shown(ref, null, style)) : '';
       // a badge (the left field only) with a value; empty: the plain field
       const bg = k === 0 && ref && ref.bg && (isIcon || text !== '');
       // the left field also as an icon ("_tagicon"), both also as a badge ("_badge", "_badgeico"): one shows
       // the main text on the whole line while the right field is empty ("_wide"): one of the two shows
-      const r = line && line.right, rightText = !r ? '' : r.text !== undefined ? r.text : shown(r, null, r.item ? ruleStyle(r.value_style, r) : {});
+      const r = line && line.right, rightText = !r ? '' : r.text !== undefined ? r.text : shown(r, null, styleOf(r));
       const free = k === 1 && !rightText;
       const obj = k === 1 ? (free ? n + '_wide' : plain)
                 : k !== 0 ? plain : n + (isIcon ? (bg ? '_badgeico' : '_tagicon') : (bg ? '_badge' : '_tag'));
@@ -4077,7 +4083,7 @@ function fillEntities(page) {
     for (const k of parts) f[n + k] = {hide: true};
     if (!r) continue;
     if (!list) f[n + '_pic'] = {bg, radius: cards ? 12 : 10};
-    const style = r.item ? ruleStyle(r.value_style || page.value_style, r) : {};
+    const style = styleOf(r, page.value_style);
     const badge = badgeOf(r), icon = style.icon || (badge ? '' : iconOf(r.icon, r));
     // a rule colours the icon by its icon_color only (Engine::draw_entities)
     const iconColor = style.iconColor || color(r.color, THEME.accent);
