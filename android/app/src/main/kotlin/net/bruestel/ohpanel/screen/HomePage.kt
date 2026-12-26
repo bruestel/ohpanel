@@ -821,7 +821,7 @@ private fun BoxScope.GradientCard(c: Ctx, withInfo: Boolean, low: Boolean, x: Fl
 }
 
 /** Text on the accent: dark on a light accent (Aurora's, Dunes', Forest's), white on a dark one (Black's, White's). */
-private fun onAccent(accent: Int): Color {
+internal fun onAccent(accent: Int): Color {
     val c = Color(accent)
     return if (0.2126f * c.red + 0.7152f * c.green + 0.0722f * c.blue > 0.55f) lerp(c, Color.Black, 0.85f) else Color.White
 }

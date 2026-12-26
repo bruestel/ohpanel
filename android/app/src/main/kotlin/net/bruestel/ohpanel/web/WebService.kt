@@ -107,6 +107,8 @@ class WebService : Service() {
             net.bruestel.ohpanel.voice.VoiceGlow(applicationContext, scope) { scope.launch { keeper.voiceStarted() } }.start()
             // the voice server's timers: a countdown while they run, the whole screen while one rings
             net.bruestel.ohpanel.voice.TimerOverlay(applicationContext, scope) { scope.launch { keeper.voiceStarted() } }.start()
+            // a wake word's training: led through on the screen, over any app
+            net.bruestel.ohpanel.voice.TrainingOverlay(applicationContext, scope) { scope.launch { keeper.voiceStarted() } }.start()
             // the relays, followed and switched through the eWeLink app
             val relays = Relays(scope, Device.relays(bus)).also { it.start() }
             // the panel's own screen: the items its configuration names, the relays' bars

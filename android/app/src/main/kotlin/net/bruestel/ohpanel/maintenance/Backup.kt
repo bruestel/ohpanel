@@ -242,6 +242,7 @@ class Backup(
         ok = PreviewStore.clear(context) && ok
         ok = VoiceAssistant.reset(context) && ok
         ok = spotify.reset() && ok
+        ok = net.bruestel.ohpanel.voice.wake.WakeTraining.clear(context) && ok
         net.bruestel.ohpanel.spotify.SpotifySpeakers.of(context).reset()
         net.bruestel.ohpanel.spotify.SpotifyHistory.clear(context, null)
         runCatching { tls.clearServer() }.onFailure { ok = false }

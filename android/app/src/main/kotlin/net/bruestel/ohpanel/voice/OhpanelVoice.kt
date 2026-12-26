@@ -178,12 +178,13 @@ object OhpanelVoice : VoiceProvider {
 
 
     /** POST /v1/tts: speech only -- no model, nothing switched. */
-    override fun speak(cfg: VoiceAssistant.Config, text: String, voice: String, speaker: String): Pair<VoiceProvider.Speech, String> {
+    override fun speak(cfg: VoiceAssistant.Config, text: String, voice: String, speaker: String, neutral: Boolean): Pair<VoiceProvider.Speech, String> {
         check(cfg)
         val body = JSONObject().put("text", text)
             .apply { if (voice.isNotEmpty()) put("voice", voice) }
             .apply { if (voice.isNotEmpty() && speaker.isNotEmpty()) put("speaker", speaker) }
-            .apply { if (cfg.persona.isNotEmpty()) put("persona", cfg.persona) }
+            // neutral: no character, not the panel's own either (a server before it speaks as the panel's settings say)
+            .apply { if (neutral) put("neutral", true).put("persona", "neutral") else if (cfg.persona.isNotEmpty()) put("persona", cfg.persona) }
             .toString().toRequestBody("application/json".toMediaType())
         val (head, speech) = call(cfg, Request.Builder().url(cfg.server + "/v1/tts?stream=1").post(body).build())
         return (speech ?: throw IllegalStateException("voice server: no speech")) to

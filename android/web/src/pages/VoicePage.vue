@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { apiUrl, getApi, postJson } from '@/api'
 import ItemField from '@/components/ItemField.vue'
 import WakeModelDialog from '@/components/WakeModelDialog.vue'
+import WakeTraining from '@/components/WakeTraining.vue'
 
 /* Settings → Voice: the voice assistant (VoiceAssistant.kt) -- the NSPanel Pro's own, the ESP32 has none. Its
    provider (VoiceProvider.kt; so far one: ohpanel-voice, one's own voice server -- speech recognition, the model,
@@ -591,6 +592,8 @@ const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: '
         </div>
         </div>
       </div>
+
+      <WakeTraining :models="wakeModels" :chosen="words" />
 
       <div v-if="draft.provider === OWN" class="card">
         <h2>Timers</h2>

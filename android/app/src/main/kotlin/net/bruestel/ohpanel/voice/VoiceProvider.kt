@@ -31,7 +31,7 @@ interface VoiceProvider {
     fun ask(cfg: VoiceAssistant.Config, panel: String, wav: ByteArray, heard: (String) -> Unit = {}): Answer
 
     /** [text] spoken in [voice] / [speaker] (empty: the provider's own): its speech and the voice used. */
-    fun speak(cfg: VoiceAssistant.Config, text: String, voice: String, speaker: String): Pair<Speech, String>
+    fun speak(cfg: VoiceAssistant.Config, text: String, voice: String, speaker: String, neutral: Boolean = false): Pair<Speech, String>
 
     /** Before a sentence goes: the connection made ready (a handshake out of the way); nothing by default. */
     fun warm(cfg: VoiceAssistant.Config) {}

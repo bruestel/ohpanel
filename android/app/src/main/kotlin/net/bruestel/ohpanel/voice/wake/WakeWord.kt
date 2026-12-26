@@ -398,6 +398,30 @@ object WakeWord {
         }
     }
 
+    /**
+     * How sure the model [id] is of recordings (WakeTraining's, 16 kHz): the highest mean of each, as listening has it, and
+     * its cutoff as set. Null: no such model. Each begins after a moment of the recording's own quiet, as the model settles.
+     */
+    fun scores(context: Context, id: String, clips: List<File>): Pair<Float, Map<String, Float>>? {
+        val m = models(context).firstOrNull { it.id == id } ?: return null
+        val l = Listener(m, cutoff(m, config(context).sensitivity))
+        try {
+            val fe = MicroFrontend(); val features = IntArray(MicroFrontend.CHANNELS)
+            return l.cutoff to clips.associate { f ->
+                val said = net.bruestel.ohpanel.voice.Wav.read(f.readBytes()).first
+                val quiet = TakeCheck.rms(said, 0, minOf(said.size, 1600)).coerceIn(1.0, 300.0)
+                val rnd = java.util.Random(1)
+                fun hush(ms: Int) = ShortArray(ms * MicroFrontend.RATE / 1000) { (rnd.nextGaussian() * quiet).toInt().toShort() }
+                val pcm = hush(1500) + said + hush(300)
+                fe.reset(); l.reset()
+                var best = 0f
+                for (at in 0..pcm.size - MicroFrontend.STEP step MicroFrontend.STEP)
+                    if (fe.process(pcm, at, MicroFrontend.STEP, features)) best = maxOf(best, l.feed(features))
+                f.name to best
+            }
+        } finally { l.interpreter.close() }
+    }
+
     @SuppressLint("MissingPermission")
     private fun run(context: Context, models: List<Model>, sensitivity: String) {
         val listeners = models.map { Listener(it, cutoff(it, sensitivity)) }

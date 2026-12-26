@@ -290,6 +290,18 @@ object VoiceAssistant {
         return used
     }
 
+    /** [text] spoken by the provider, in a plain voice without a character, whole: samples and rate. Fails without a provider. */
+    fun spoken(context: Context, text: String): Pair<ShortArray, Int> {
+        val cfg = config(context)
+        ready(cfg).speak(cfg, text, "", "", neutral = true).first.use { s ->
+            val parts = generateSequence { s.next() }.toList()
+            val all = ShortArray(parts.sumOf { it.size })
+            var at = 0
+            for (p in parts) { p.copyInto(all, at); at += p.size }
+            return all to s.rate
+        }
+    }
+
     /** What the panel does now, for the web interface. */
     fun stateJson(): JsonObject = buildJsonObject {
         when (val s = _state.value) {

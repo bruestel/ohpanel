@@ -17,6 +17,7 @@ import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
+import io.ktor.server.response.respondOutputStream
 import io.ktor.server.request.header
 import io.ktor.server.request.receiveChannel
 import io.ktor.server.request.receiveText
@@ -67,6 +68,8 @@ import net.bruestel.ohpanel.diag.LogcatBuffer
 import net.bruestel.ohpanel.diag.Diagnostics
 import net.bruestel.ohpanel.voice.VoiceAssistant
 import net.bruestel.ohpanel.voice.VoiceToken
+import net.bruestel.ohpanel.voice.wake.Take
+import net.bruestel.ohpanel.voice.wake.WakeTraining
 import net.bruestel.ohpanel.voice.wake.WakeWord
 import net.bruestel.ohpanel.auth.WebAuth
 import io.ktor.server.application.ApplicationCallPipeline
@@ -980,6 +983,77 @@ class WebServer(
                 }
                 get("/api/v1/voice/wake/state") {
                     call.respond(WakeWord.stateJson())
+                }
+                /* Recordings to train a wake word with (WakeTraining): {"view": what the panel shows now, null: nothing is
+                   recorded, "error": why the last one broke off, "sessions": those kept, the newest first} */
+                get("/api/v1/voice/wake/training") {
+                    val v = WakeTraining.view.value
+                    val kept = withContext(Dispatchers.IO) { WakeTraining.sessions(context) }
+                    call.respond(buildJsonObject {
+                        put("view", if (v == null) JsonNull else buildJsonObject {
+                            put("id", v.id); put("person", v.person); put("word", v.word); put("index", v.index); put("total", v.total)
+                            put("phase", v.phase.name.lowercase()); put("seconds", v.seconds); put("why", v.why?.name?.lowercase())
+                            v.take?.let { put("take", it.slug); put("text", it.text) }
+                        })
+                        put("error", WakeTraining.error)
+                        put("sessions", json.encodeToJsonElement(ListSerializer(WakeTraining.Session.serializer()), kept))
+                    })
+                }
+                /* {"person", "word", "similar": [phrases not to wake it]}: the panel leads through it, once "Start" is touched there */
+                post("/api/v1/voice/wake/training") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val body = body(call) ?: return@post call.respond(HttpStatusCode.BadRequest, fail("bad body"))
+                    fun text(k: String) = (body[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
+                    val similar = (body["similar"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim() }.orEmpty()
+                    val problem = withContext(Dispatchers.IO) {
+                        WakeTraining.start(context, text("person"), text("word"), similar, device.name, PanelModel.detect(context).model)
+                    }
+                    if (problem != null) call.respond(HttpStatusCode.Conflict, fail(problem)) else call.respond(buildJsonObject { put("ok", true) })
+                }
+                /* {"do": "go" | "pause" | "back" | "cancel"}: as its keys on the screen */
+                post("/api/v1/voice/wake/training/do") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val problem = WakeTraining.command((body(call)?.get("do") as? JsonPrimitive)?.contentOrNull.orEmpty())
+                    if (problem != null) call.respond(HttpStatusCode.Conflict, fail(problem)) else call.respond(buildJsonObject { put("ok", true) })
+                }
+                /* all of them as a ZIP, or ?id= one person's */
+                get("/api/v1/voice/wake/training.zip") {
+                    val id = call.request.queryParameters["id"]
+                    val list = withContext(Dispatchers.IO) { if (id == null) WakeTraining.sessions(context) else listOfNotNull(WakeTraining.session(context, id)) }
+                    if (list.isEmpty()) return@get call.respond(HttpStatusCode.NotFound, fail("no recordings"))
+                    val name = "wake-word-" + Take.slug(device.name) + if (id == null) "" else "-" + Take.slug(list[0].person)
+                    call.response.header("Content-Disposition", "attachment; filename=\"$name.zip\"")
+                    call.respondOutputStream(ContentType.Application.Zip) { WakeTraining.zip(context, list, this) }
+                }
+                get("/api/v1/voice/wake/training/{id}/{file}") {
+                    val f = withContext(Dispatchers.IO) { WakeTraining.clip(context, call.parameters["id"].orEmpty(), call.parameters["file"].orEmpty()) }
+                        ?: return@get call.respond(HttpStatusCode.NotFound)
+                    call.response.header("Cache-Control", "no-store")
+                    val wav = withContext(Dispatchers.IO) { f.readBytes() }
+                    // in parts where asked for: Safari plays nothing from a server that cannot
+                    call.response.header("Accept-Ranges", "bytes")
+                    val range = Regex("bytes=(\\d+)-(\\d*)").matchEntire(call.request.header("Range").orEmpty())?.groupValues
+                    val from = range?.get(1)?.toIntOrNull() ?: 0
+                    val to = minOf(range?.get(2)?.toIntOrNull() ?: Int.MAX_VALUE, wav.size - 1)
+                    if (range == null || from > to) return@get call.respondBytes(wav, ContentType("audio", "wav"))
+                    call.response.header("Content-Range", "bytes $from-$to/${wav.size}")
+                    call.respondBytes(wav.copyOfRange(from, to + 1), ContentType("audio", "wav"), HttpStatusCode.PartialContent)
+                }
+                /* ?model=: how sure this wake word's model is of each: {"cutoff", "scores": {file: 0..1}} */
+                get("/api/v1/voice/wake/training/{id}/scores") {
+                    val id = call.parameters["id"].orEmpty()
+                    val s = WakeTraining.session(context, id) ?: return@get call.respond(HttpStatusCode.NotFound, fail("no such recordings"))
+                    val r = withContext(Dispatchers.Default) {
+                        WakeWord.scores(context, call.request.queryParameters["model"].orEmpty(), s.clips.mapNotNull { WakeTraining.clip(context, id, it.file) })
+                    } ?: return@get call.respond(HttpStatusCode.NotFound, fail("no such wake word"))
+                    call.respond(buildJsonObject {
+                        put("cutoff", r.first); put("scores", buildJsonObject { r.second.forEach { (f, v) -> put(f, v) } })
+                    })
+                }
+                delete("/api/v1/voice/wake/training/{id}/{file?}") {
+                    if (!sameOrigin(call)) return@delete call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val problem = withContext(Dispatchers.IO) { WakeTraining.delete(context, call.parameters["id"].orEmpty(), call.parameters["file"]) }
+                    if (problem != null) call.respond(HttpStatusCode.Conflict, fail(problem)) else call.respond(buildJsonObject { put("ok", true) })
                 }
                 get("/api/v1/voice/config") {
                     call.respond(VoiceAssistant.configJson(context))
