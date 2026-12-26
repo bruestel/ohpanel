@@ -30,6 +30,7 @@
       "feed_loading": "Loading...", "feed_no_answer": "No answer from openHAB", "feed_too_long": "List too long",
       "feed_invalid": "Invalid list (JSON)",
       "confirm_on": "Switch on?", "confirm_off": "Switch off?", "confirm_do": "Carry this out?", "confirm_yes": "Yes", "confirm_no": "Cancel",
+      "spotify": ["Playlists", "Albums", "Recent", "Nothing here yet", "No account yet", "Log in again", "Accounts", "Scan to log in", "Speakers", "No speaker found", "Nothing is playing", "Liked Songs", "Pause {name}?", "Keep playing", "Pause", "Choose music", "Titles cannot be shown", "Next up", "Spotify playlist", "Search", "Songs", "Nothing found", "No account set for this page", "Scan to open the settings"],
       "qr_wifi": "Wi-Fi", "qr_password": "Password"
     },
     {
@@ -61,6 +62,7 @@
       "feed_loading": "Wird geladen...", "feed_no_answer": "Keine Antwort von openHAB", "feed_too_long": "Liste zu lang",
       "feed_invalid": "Ungültige Liste (JSON)",
       "confirm_on": "Einschalten?", "confirm_off": "Ausschalten?", "confirm_do": "Ausführen?", "confirm_yes": "Ja", "confirm_no": "Abbrechen",
+      "spotify": ["Playlists", "Alben", "Zuletzt", "Noch nichts hier", "Noch kein Konto", "Neu anmelden", "Konten", "Zum Anmelden scannen", "Lautsprecher", "Kein Lautsprecher gefunden", "Es läuft nichts", "Lieblingssongs", "{name} pausieren?", "Weiterspielen", "Pausieren", "Musik auswählen", "Titel lassen sich nicht anzeigen", "Als Nächstes", "Spotify-Playlist", "Suche", "Songs", "Nichts gefunden", "Für diese Seite ist kein Konto eingestellt", "Zum Einstellen scannen"],
       "qr_wifi": "WLAN", "qr_password": "Passwort"
     },
     {
@@ -92,6 +94,7 @@
       "feed_loading": "Chargement...", "feed_no_answer": "Pas de réponse d'openHAB", "feed_too_long": "Liste trop longue",
       "feed_invalid": "Liste invalide (JSON)",
       "confirm_on": "Allumer ?", "confirm_off": "Éteindre ?", "confirm_do": "Exécuter ?", "confirm_yes": "Oui", "confirm_no": "Annuler",
+      "spotify": ["Playlists", "Albums", "Récents", "Rien pour l'instant", "Aucun compte", "Se reconnecter", "Comptes", "Scanner pour se connecter", "Enceintes", "Aucune enceinte trouvée", "Aucune lecture en cours", "Titres likés", "Mettre en pause : {name} ?", "Continuer", "Pause", "Choisir la musique", "Titres impossibles à afficher", "À suivre", "Playlist Spotify", "Recherche", "Titres", "Aucun résultat", "Aucun compte défini pour cette page", "Scanner pour ouvrir les réglages"],
       "qr_wifi": "WiFi", "qr_password": "Mot de passe"
     },
     {
@@ -123,6 +126,7 @@
       "feed_loading": "Cargando...", "feed_no_answer": "Sin respuesta de openHAB", "feed_too_long": "Lista demasiado larga",
       "feed_invalid": "Lista no válida (JSON)",
       "confirm_on": "¿Encender?", "confirm_off": "¿Apagar?", "confirm_do": "¿Ejecutar?", "confirm_yes": "Sí", "confirm_no": "Cancelar",
+      "spotify": ["Playlists", "Álbumes", "Recientes", "Aún no hay nada", "Aún no hay cuenta", "Volver a iniciar sesión", "Cuentas", "Escanear para iniciar sesión", "Altavoces", "No se encontró ningún altavoz", "No se está reproduciendo nada", "Canciones que te gustan", "¿Pausar {name}?", "Seguir", "Pausar", "Elegir música", "No se pueden mostrar las canciones", "A continuación", "Playlist de Spotify", "Buscar", "Canciones", "Sin resultados", "Esta página no tiene cuenta configurada", "Escanear para abrir los ajustes"],
       "qr_wifi": "WiFi", "qr_password": "Contraseña"
     },
     {
@@ -154,6 +158,7 @@
       "feed_loading": "Caricamento...", "feed_no_answer": "Nessuna risposta da openHAB", "feed_too_long": "Elenco troppo lungo",
       "feed_invalid": "Elenco non valido (JSON)",
       "confirm_on": "Accendere?", "confirm_off": "Spegnere?", "confirm_do": "Eseguire?", "confirm_yes": "Sì", "confirm_no": "Annulla",
+      "spotify": ["Playlist", "Album", "Recenti", "Ancora niente", "Nessun account", "Accedi di nuovo", "Account", "Scansiona per accedere", "Altoparlanti", "Nessun altoparlante trovato", "Nessuna riproduzione", "Brani che ti piacciono", "Mettere in pausa {name}?", "Continua", "Pausa", "Scegli musica", "Impossibile mostrare i brani", "In coda", "Playlist di Spotify", "Cerca", "Brani", "Nessun risultato", "Nessun account impostato per questa pagina", "Scansiona per aprire le impostazioni"],
       "qr_wifi": "WiFi", "qr_password": "Password"
     },
     {
@@ -185,6 +190,7 @@
       "feed_loading": "Laden...", "feed_no_answer": "Geen antwoord van openHAB", "feed_too_long": "Lijst te lang",
       "feed_invalid": "Ongeldige lijst (JSON)",
       "confirm_on": "Inschakelen?", "confirm_off": "Uitschakelen?", "confirm_do": "Uitvoeren?", "confirm_yes": "Ja", "confirm_no": "Annuleren",
+      "spotify": ["Playlists", "Albums", "Recent", "Nog niets hier", "Nog geen account", "Opnieuw inloggen", "Accounts", "Scan om in te loggen", "Luidsprekers", "Geen luidspreker gevonden", "Er speelt niets", "Gelikete nummers", "{name} pauzeren?", "Doorspelen", "Pauzeren", "Muziek kiezen", "Nummers kunnen niet worden getoond", "Hierna", "Spotify-playlist", "Zoeken", "Nummers", "Niets gevonden", "Geen account ingesteld voor deze pagina", "Scan om de instellingen te openen"],
       "qr_wifi": "WiFi", "qr_password": "Wachtwoord"
     },
     {
@@ -216,6 +222,7 @@
       "feed_loading": "A carregar...", "feed_no_answer": "Sem resposta do openHAB", "feed_too_long": "Lista demasiado longa",
       "feed_invalid": "Lista inválida (JSON)",
       "confirm_on": "Ligar?", "confirm_off": "Desligar?", "confirm_do": "Executar?", "confirm_yes": "Sim", "confirm_no": "Cancelar",
+      "spotify": ["Playlists", "Álbuns", "Recentes", "Ainda nada aqui", "Ainda sem conta", "Iniciar sessão de novo", "Contas", "Ler para iniciar sessão", "Colunas", "Nenhuma coluna encontrada", "Nada a tocar", "Músicas favoritas", "Pausar {name}?", "Continuar", "Pausar", "Escolher música", "Não é possível mostrar as músicas", "A seguir", "Playlist do Spotify", "Pesquisa", "Músicas", "Nada encontrado", "Nenhuma conta definida para esta página", "Digitalizar para abrir as definições"],
       "qr_wifi": "WiFi", "qr_password": "Palavra-passe"
     },
     {
@@ -247,6 +254,7 @@
       "feed_loading": "Indlæser...", "feed_no_answer": "Intet svar fra openHAB", "feed_too_long": "Listen er for lang",
       "feed_invalid": "Ugyldig liste (JSON)",
       "confirm_on": "Tænd?", "confirm_off": "Sluk?", "confirm_do": "Udfør?", "confirm_yes": "Ja", "confirm_no": "Annuller",
+      "spotify": ["Playlister", "Album", "Seneste", "Intet her endnu", "Ingen konto endnu", "Log ind igen", "Konti", "Scan for at logge ind", "Højttalere", "Ingen højttaler fundet", "Der spilles intet", "Sange, du synes godt om", "Sæt {name} på pause?", "Fortsæt", "Pause", "Vælg musik", "Numrene kan ikke vises", "Næste", "Spotify-playliste", "Søg", "Sange", "Intet fundet", "Ingen konto valgt for denne side", "Scan for at åbne indstillingerne"],
       "qr_wifi": "WiFi", "qr_password": "Adgangskode"
     },
     {
@@ -278,6 +286,7 @@
       "feed_loading": "Laddar...", "feed_no_answer": "Inget svar från openHAB", "feed_too_long": "Listan är för lång",
       "feed_invalid": "Ogiltig lista (JSON)",
       "confirm_on": "Slå på?", "confirm_off": "Stäng av?", "confirm_do": "Utför?", "confirm_yes": "Ja", "confirm_no": "Avbryt",
+      "spotify": ["Spellistor", "Album", "Senaste", "Inget här än", "Inget konto än", "Logga in igen", "Konton", "Skanna för att logga in", "Högtalare", "Ingen högtalare hittades", "Inget spelas", "Gillade låtar", "Pausa {name}?", "Fortsätt", "Pausa", "Välj musik", "Låtarna kan inte visas", "Näst på tur", "Spotify-spellista", "Sök", "Låtar", "Inget hittades", "Inget konto valt för den här sidan", "Skanna för att öppna inställningarna"],
       "qr_wifi": "WiFi", "qr_password": "Lösenord"
     },
     {
@@ -309,6 +318,7 @@
       "feed_loading": "Laster...", "feed_no_answer": "Ingen svar fra openHAB", "feed_too_long": "Listen er for lang",
       "feed_invalid": "Ugyldig liste (JSON)",
       "confirm_on": "Slå på?", "confirm_off": "Slå av?", "confirm_do": "Utfør?", "confirm_yes": "Ja", "confirm_no": "Avbryt",
+      "spotify": ["Spillelister", "Album", "Nylig", "Ingenting her ennå", "Ingen konto ennå", "Logg inn igjen", "Kontoer", "Skann for å logge inn", "Høyttalere", "Fant ingen høyttaler", "Ingenting spilles", "Likte sanger", "Sette {name} på pause?", "Fortsett", "Pause", "Velg musikk", "Låtene kan ikke vises", "Neste", "Spotify-spilleliste", "Søk", "Låter", "Ingenting funnet", "Ingen konto valgt for denne siden", "Skann for å åpne innstillingene"],
       "qr_wifi": "WiFi", "qr_password": "Passord"
     },
     {
@@ -340,6 +350,7 @@
       "feed_loading": "Ladataan...", "feed_no_answer": "Ei vastausta openHABilta", "feed_too_long": "Luettelo on liian pitkä",
       "feed_invalid": "Virheellinen luettelo (JSON)",
       "confirm_on": "Kytke päälle?", "confirm_off": "Kytke pois?", "confirm_do": "Suoritetaanko?", "confirm_yes": "Kyllä", "confirm_no": "Peruuta",
+      "spotify": ["Soittolistat", "Albumit", "Viimeksi", "Ei vielä mitään", "Ei vielä tiliä", "Kirjaudu uudelleen", "Tilit", "Kirjaudu skannaamalla", "Kaiuttimet", "Kaiutinta ei löytynyt", "Mitään ei toisteta", "Tykätyt kappaleet", "Keskeytetäänkö: {name}?", "Jatka", "Keskeytä", "Valitse musiikki", "Kappaleita ei voi näyttää", "Seuraavaksi", "Spotify-soittolista", "Haku", "Kappaleet", "Ei tuloksia", "Tälle sivulle ei ole asetettu tiliä", "Avaa asetukset skannaamalla"],
       "qr_wifi": "WiFi", "qr_password": "Salasana"
     },
     {
@@ -368,6 +379,7 @@
       "feed_loading": "Зареждане...", "feed_no_answer": "Няма отговор от openHAB", "feed_too_long": "Списъкът е твърде дълъг",
       "feed_invalid": "Невалиден списък (JSON)",
       "confirm_on": "Да се включи ли?", "confirm_off": "Да се изключи ли?", "confirm_do": "Да се изпълни ли?", "confirm_yes": "Да", "confirm_no": "Отказ",
+      "spotify": ["Плейлисти", "Албуми", "Скорошни", "Още няма нищо", "Още няма профил", "Влезте отново", "Профили", "Сканирайте за вход", "Високоговорители", "Няма намерен високоговорител", "Нищо не се възпроизвежда", "Харесани песни", "Пауза: {name}?", "Продължи", "Пауза", "Избор на музика", "Песните не могат да се покажат", "Следва", "Плейлист на Spotify", "Търсене", "Песни", "Нищо не е намерено", "Няма зададен профил за тази страница", "Сканирайте за настройките"],
       "qr_wifi": "WiFi", "qr_password": "Парола"
     },
     {
@@ -391,7 +403,8 @@
       "cover_words": [["otevřeno", "zavřeno", "otevírá", "zavírá"], ["nahoře", "dole", "jede nahoru", "jede dolů"],
                       ["zatažená", "vysunutá", "zatahuje", "vysouvá"], ["otevřeno", "zavřeno", "otevírá", "zavírá"],
                       ["otevřeno", "zavřeno", "otevírá", "zavírá"], ["otevřeno", "zavřeno", "otevírá", "zavírá"]],
-      "cover_all": "Vše", "cover_both": "Obě", "thermostat_target": "Cíl", "heating": "topí", "cooling": "chladí", "qr_wifi": "WiFi",
+      "cover_all": "Vše", "cover_both": "Obě", "thermostat_target": "Cíl", "heating": "topí", "cooling": "chladí", "spotify": ["Playlisty", "Alba", "Nedávné", "Zatím nic", "Zatím žádný účet", "Přihlásit znovu", "Účty", "Naskenujte pro přihlášení", "Reproduktory", "Žádný reproduktor nenalezen", "Nic se nepřehrává", "Oblíbené skladby", "Pozastavit: {name}?", "Hrát dál", "Pozastavit", "Vybrat hudbu", "Skladby nelze zobrazit", "Další v pořadí", "Playlist Spotify", "Hledat", "Skladby", "Nic nenalezeno", "Pro tuto stránku není nastaven účet", "Naskenujte pro otevření nastavení"],
+      "qr_wifi": "WiFi",
       "keypad_sent": "Odesláno", "keypad_refused": "Nepřijato", "keypad_enter": "Zadejte kód",
       "feed_loading": "Načítání...", "feed_no_answer": "Žádná odpověď z openHAB", "feed_too_long": "Seznam je příliš dlouhý",
       "feed_invalid": "Neplatný seznam (JSON)",
@@ -424,6 +437,7 @@
       "feed_loading": "Φόρτωση...", "feed_no_answer": "Καμία απάντηση από το openHAB", "feed_too_long": "Η λίστα είναι πολύ μεγάλη",
       "feed_invalid": "Μη έγκυρη λίστα (JSON)",
       "confirm_on": "Ενεργοποίηση;", "confirm_off": "Απενεργοποίηση;", "confirm_do": "Εκτέλεση;", "confirm_yes": "Ναι", "confirm_no": "Άκυρο",
+      "spotify": ["Λίστες", "Άλμπουμ", "Πρόσφατα", "Τίποτα ακόμη", "Κανένας λογαριασμός", "Συνδεθείτε ξανά", "Λογαριασμοί", "Σαρώστε για σύνδεση", "Ηχεία", "Δεν βρέθηκε ηχείο", "Δεν παίζει τίποτα", "Αγαπημένα τραγούδια", "Παύση: {name};", "Συνέχεια", "Παύση", "Επιλογή μουσικής", "Τα τραγούδια δεν εμφανίζονται", "Επόμενα", "Λίστα του Spotify", "Αναζήτηση", "Τραγούδια", "Δεν βρέθηκε τίποτα", "Δεν έχει οριστεί λογαριασμός για τη σελίδα", "Σαρώστε για τις ρυθμίσεις"],
       "qr_wifi": "WiFi", "qr_password": "Κωδικός"
     },
     {
@@ -452,6 +466,7 @@
       "feed_loading": "Laadimine...", "feed_no_answer": "openHAB ei vasta", "feed_too_long": "Loend on liiga pikk",
       "feed_invalid": "Vigane loend (JSON)",
       "confirm_on": "Lülitan sisse?", "confirm_off": "Lülitan välja?", "confirm_do": "Täidan?", "confirm_yes": "Jah", "confirm_no": "Loobu",
+      "spotify": ["Esitusloendid", "Albumid", "Hiljutised", "Siin pole veel midagi", "Kontot veel pole", "Logi uuesti sisse", "Kontod", "Skanni sisselogimiseks", "Kõlarid", "Kõlarit ei leitud", "Midagi ei mängi", "Meeldivad laulud", "Peatada: {name}?", "Jätka", "Peata", "Vali muusika", "Lugusid ei saa kuvada", "Järgmisena", "Spotify esitusloend", "Otsing", "Laulud", "Midagi ei leitud", "Sellele lehele pole kontot määratud", "Skanni seadete avamiseks"],
       "qr_wifi": "WiFi", "qr_password": "Parool"
     },
     {
@@ -480,6 +495,7 @@
       "feed_loading": "Á lódáil...", "feed_no_answer": "Gan freagra ó openHAB", "feed_too_long": "Liosta rófhada",
       "feed_invalid": "Liosta neamhbhailí (JSON)",
       "confirm_on": "Cas air?", "confirm_off": "Cas as?", "confirm_do": "Déan é seo?", "confirm_yes": "Tá", "confirm_no": "Cealaigh",
+      "spotify": ["Seinmliostaí", "Albaim", "Le déanaí", "Níl aon rud anseo fós", "Níl aon chuntas fós", "Logáil isteach arís", "Cuntais", "Scan chun logáil isteach", "Callairí", "Níor aimsíodh callaire", "Níl aon rud á sheinm", "Amhráin is maith leat", "Cuir ar sos: {name}?", "Lean ar aghaidh", "Sos", "Roghnaigh ceol", "Ní féidir na hamhráin a thaispeáint", "Ar aghaidh", "Seinmliosta Spotify", "Cuardaigh", "Amhráin", "Níor aimsíodh aon rud", "Níl cuntas socraithe don leathanach seo", "Scan chun na socruithe a oscailt"],
       "qr_wifi": "WiFi", "qr_password": "Pasfhocal"
     },
     {
@@ -503,7 +519,8 @@
       "cover_words": [["otvoreno", "zatvoreno", "otvara se", "zatvara se"], ["gore", "dolje", "diže se", "spušta se"],
                       ["uvučena", "izvučena", "uvlači se", "izvlači se"], ["otvoreno", "zatvoreno", "otvara se", "zatvara se"],
                       ["otvoreno", "zatvoreno", "otvara se", "zatvara se"], ["otvoreno", "zatvoreno", "otvara se", "zatvara se"]],
-      "cover_all": "Sve", "cover_both": "Obje", "thermostat_target": "Cilj", "heating": "grije", "cooling": "hladi", "qr_wifi": "WiFi",
+      "cover_all": "Sve", "cover_both": "Obje", "thermostat_target": "Cilj", "heating": "grije", "cooling": "hladi", "spotify": ["Playliste", "Albumi", "Nedavno", "Još nema ničega", "Još nema računa", "Prijavite se ponovno", "Računi", "Skenirajte za prijavu", "Zvučnici", "Zvučnik nije pronađen", "Ništa se ne reproducira", "Omiljene pjesme", "Pauzirati: {name}?", "Nastavi", "Pauziraj", "Odaberi glazbu", "Pjesme se ne mogu prikazati", "Slijedi", "Spotify playlista", "Traži", "Pjesme", "Ništa nije pronađeno", "Za ovu stranicu nije postavljen račun", "Skenirajte za otvaranje postavki"],
+      "qr_wifi": "WiFi",
       "keypad_sent": "Poslano", "keypad_refused": "Nije prihvaćeno", "keypad_enter": "Unesite kod",
       "feed_loading": "Učitavanje...", "feed_no_answer": "Nema odgovora od openHAB-a", "feed_too_long": "Popis je predug",
       "feed_invalid": "Neispravan popis (JSON)",
@@ -531,7 +548,8 @@
       "cover_words": [["nyitva", "zárva", "nyílik", "záródik"], ["fent", "lent", "felmegy", "lemegy"],
                       ["behúzva", "kinyitva", "behúzódik", "kinyílik"], ["nyitva", "zárva", "nyílik", "záródik"],
                       ["nyitva", "zárva", "nyílik", "záródik"], ["nyitva", "zárva", "nyílik", "záródik"]],
-      "cover_all": "Mind", "cover_both": "Mindkettő", "thermostat_target": "Cél", "heating": "fűt", "cooling": "hűt", "qr_wifi": "WiFi",
+      "cover_all": "Mind", "cover_both": "Mindkettő", "thermostat_target": "Cél", "heating": "fűt", "cooling": "hűt", "spotify": ["Lejátszási listák", "Albumok", "Legutóbbi", "Még nincs itt semmi", "Még nincs fiók", "Újbóli bejelentkezés", "Fiókok", "Olvassa be a belépéshez", "Hangszórók", "Nem található hangszóró", "Semmi sem szól", "Kedvelt dalok", "Szünet: {name}?", "Szóljon tovább", "Szünet", "Zeneválasztás", "A dalok nem jeleníthetők meg", "Következik", "Spotify lejátszási lista", "Keresés", "Dalok", "Nincs találat", "Ehhez az oldalhoz nincs fiók beállítva", "Olvassa be a beállításokhoz"],
+      "qr_wifi": "WiFi",
       "keypad_sent": "Elküldve", "keypad_refused": "Nincs elfogadva", "keypad_enter": "Adja meg a kódot",
       "feed_loading": "Betöltés...", "feed_no_answer": "Nincs válasz az openHAB-tól", "feed_too_long": "Túl hosszú lista",
       "feed_invalid": "Érvénytelen lista (JSON)",
@@ -564,6 +582,7 @@
       "feed_loading": "Įkeliama...", "feed_no_answer": "openHAB neatsako", "feed_too_long": "Sąrašas per ilgas",
       "feed_invalid": "Netinkamas sąrašas (JSON)",
       "confirm_on": "Įjungti?", "confirm_off": "Išjungti?", "confirm_do": "Vykdyti?", "confirm_yes": "Taip", "confirm_no": "Atšaukti",
+      "spotify": ["Grojaraščiai", "Albumai", "Naujausi", "Čia dar nieko nėra", "Paskyros dar nėra", "Prisijungti iš naujo", "Paskyros", "Nuskaitykite ir prisijunkite", "Garsiakalbiai", "Garsiakalbių nerasta", "Niekas negroja", "Patikusios dainos", "Pristabdyti: {name}?", "Groti toliau", "Pristabdyti", "Rinktis muziką", "Dainų parodyti negalima", "Toliau", "Spotify grojaraštis", "Paieška", "Dainos", "Nieko nerasta", "Šiam puslapiui nenustatyta paskyra", "Nuskaitykite nustatymams atidaryti"],
       "qr_wifi": "WiFi", "qr_password": "Slaptažodis"
     },
     {
@@ -592,6 +611,7 @@
       "feed_loading": "Ielādē...", "feed_no_answer": "Nav atbildes no openHAB", "feed_too_long": "Saraksts ir pārāk garš",
       "feed_invalid": "Nederīgs saraksts (JSON)",
       "confirm_on": "Ieslēgt?", "confirm_off": "Izslēgt?", "confirm_do": "Izpildīt?", "confirm_yes": "Jā", "confirm_no": "Atcelt",
+      "spotify": ["Atskaņošanas saraksti", "Albumi", "Nesenie", "Šeit vēl nekā nav", "Konta vēl nav", "Pieslēgties vēlreiz", "Konti", "Skenējiet, lai pieslēgtos", "Skaļruņi", "Skaļrunis nav atrasts", "Nekas neskan", "Iecienītās dziesmas", "Pauzēt: {name}?", "Turpināt", "Pauzēt", "Izvēlēties mūziku", "Dziesmas nevar parādīt", "Tālāk", "Spotify saraksts", "Meklēt", "Dziesmas", "Nekas nav atrasts", "Šai lapai nav iestatīts konts", "Noskenējiet, lai atvērtu iestatījumus"],
       "qr_wifi": "WiFi", "qr_password": "Parole"
     },
     {
@@ -620,6 +640,7 @@
       "feed_loading": "Qed jillowdja...", "feed_no_answer": "L-ebda tweġiba minn openHAB", "feed_too_long": "Il-lista twila wisq",
       "feed_invalid": "Lista invalida (JSON)",
       "confirm_on": "Ixgħel?", "confirm_off": "Itfi?", "confirm_do": "Wettaq dan?", "confirm_yes": "Iva", "confirm_no": "Ikkanċella",
+      "spotify": ["Playlists", "Albums", "Riċenti", "Għad m'hawn xejn", "Għad m'hemmx kont", "Erġa' idħol", "Kontijiet", "Skennja biex tidħol", "Spikers", "L-ebda spiker ma nstab", "Xejn mhu jindaqq", "Kanzunetti favoriti", "Twaqqaf għal ftit: {name}?", "Kompli", "Waqqaf", "Agħżel mużika", "Il-kanzunetti ma jistgħux jintwerew", "Li jmiss", "Playlist ta' Spotify", "Fittex", "Kanzunetti", "Ma nstab xejn", "L-ebda kont issettjat għal din il-paġna", "Skennja biex tiftaħ is-settings"],
       "qr_wifi": "WiFi", "qr_password": "Password"
     },
     {
@@ -648,6 +669,7 @@
       "feed_loading": "Wczytywanie...", "feed_no_answer": "Brak odpowiedzi z openHAB", "feed_too_long": "Lista jest za długa",
       "feed_invalid": "Nieprawidłowa lista (JSON)",
       "confirm_on": "Włączyć?", "confirm_off": "Wyłączyć?", "confirm_do": "Wykonać?", "confirm_yes": "Tak", "confirm_no": "Anuluj",
+      "spotify": ["Playlisty", "Albumy", "Ostatnie", "Nic tu jeszcze nie ma", "Nie ma jeszcze konta", "Zaloguj ponownie", "Konta", "Zeskanuj, aby się zalogować", "Głośniki", "Nie znaleziono głośnika", "Nic nie jest odtwarzane", "Polubione utwory", "Wstrzymać: {name}?", "Graj dalej", "Wstrzymaj", "Wybierz muzykę", "Nie można pokazać utworów", "Następne", "Playlista Spotify", "Szukaj", "Utwory", "Nic nie znaleziono", "Nie ustawiono konta dla tej strony", "Zeskanuj, aby otworzyć ustawienia"],
       "qr_wifi": "WiFi", "qr_password": "Hasło"
     },
     {
@@ -676,6 +698,7 @@
       "feed_loading": "Se încarcă...", "feed_no_answer": "Niciun răspuns de la openHAB", "feed_too_long": "Lista este prea lungă",
       "feed_invalid": "Listă nevalidă (JSON)",
       "confirm_on": "Pornești?", "confirm_off": "Oprești?", "confirm_do": "Execuți?", "confirm_yes": "Da", "confirm_no": "Anulează",
+      "spotify": ["Playlisturi", "Albume", "Recente", "Încă nimic aici", "Încă niciun cont", "Conectați-vă din nou", "Conturi", "Scanați pentru conectare", "Difuzoare", "Niciun difuzor găsit", "Nu se redă nimic", "Melodii apreciate", "Pauză: {name}?", "Continuă", "Pauză", "Alege muzica", "Melodiile nu pot fi afișate", "Urmează", "Playlist Spotify", "Căutare", "Piese", "Nimic găsit", "Niciun cont setat pentru această pagină", "Scanați pentru a deschide setările"],
       "qr_wifi": "WiFi", "qr_password": "Parolă"
     },
     {
@@ -704,6 +727,7 @@
       "feed_loading": "Načítava sa...", "feed_no_answer": "Žiadna odpoveď z openHAB", "feed_too_long": "Zoznam je príliš dlhý",
       "feed_invalid": "Neplatný zoznam (JSON)",
       "confirm_on": "Zapnúť?", "confirm_off": "Vypnúť?", "confirm_do": "Vykonať?", "confirm_yes": "Áno", "confirm_no": "Zrušiť",
+      "spotify": ["Playlisty", "Albumy", "Nedávne", "Zatiaľ nič", "Zatiaľ žiadny účet", "Prihlásiť znova", "Účty", "Naskenujte na prihlásenie", "Reproduktory", "Žiadny reproduktor sa nenašiel", "Nič sa neprehráva", "Obľúbené skladby", "Pozastaviť: {name}?", "Hrať ďalej", "Pozastaviť", "Vybrať hudbu", "Skladby sa nedajú zobraziť", "Nasleduje", "Playlist Spotify", "Hľadať", "Skladby", "Nič sa nenašlo", "Pre túto stránku nie je nastavený účet", "Naskenujte na otvorenie nastavení"],
       "qr_wifi": "WiFi", "qr_password": "Heslo"
     },
     {
@@ -727,7 +751,8 @@
       "cover_words": [["odprto", "zaprto", "se odpira", "se zapira"], ["zgoraj", "spodaj", "gre gor", "gre dol"],
                       ["zvita", "razprta", "se zvija", "se razpira"], ["odprto", "zaprto", "se odpira", "se zapira"],
                       ["odprto", "zaprto", "se odpira", "se zapira"], ["odprto", "zaprto", "se odpira", "se zapira"]],
-      "cover_all": "Vse", "cover_both": "Obe", "thermostat_target": "Cilj", "heating": "greje", "cooling": "hladi", "qr_wifi": "WiFi",
+      "cover_all": "Vse", "cover_both": "Obe", "thermostat_target": "Cilj", "heating": "greje", "cooling": "hladi", "spotify": ["Seznami", "Albumi", "Nedavno", "Tu še ni ničesar", "Računa še ni", "Znova se prijavite", "Računi", "Skenirajte za prijavo", "Zvočniki", "Zvočnika ni mogoče najti", "Nič se ne predvaja", "Všečkane skladbe", "Začasno ustavi: {name}?", "Predvajaj naprej", "Ustavi", "Izberi glasbo", "Skladb ni mogoče prikazati", "Sledi", "Seznam Spotify", "Iskanje", "Skladbe", "Ni zadetkov", "Za to stran ni nastavljen račun", "Skenirajte za odpiranje nastavitev"],
+      "qr_wifi": "WiFi",
       "keypad_sent": "Poslano", "keypad_refused": "Ni sprejeto", "keypad_enter": "Vnesite kodo",
       "feed_loading": "Nalaganje...", "feed_no_answer": "Ni odgovora iz openHAB", "feed_too_long": "Seznam je predolg",
       "feed_invalid": "Neveljaven seznam (JSON)",

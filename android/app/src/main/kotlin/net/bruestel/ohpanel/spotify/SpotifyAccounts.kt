@@ -54,7 +54,12 @@ class SpotifyAccounts(
         private val CLIENT_ID = Regex("[0-9a-zA-Z]{32}")
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-        fun of(context: Context): SpotifyAccounts = SpotifyAccounts(object : Store {
+        @Volatile private var one: SpotifyAccounts? = null
+
+        /** The panel's accounts: one for the web interface and the screen, as a refresh replaces the token. */
+        fun of(context: Context): SpotifyAccounts = one ?: synchronized(this) { one ?: make(context).also { one = it } }
+
+        private fun make(context: Context) = SpotifyAccounts(object : Store {
             private val prefs = context.applicationContext.getSharedPreferences("spotify", Context.MODE_PRIVATE)
             private val secrets = Secrets("ohpanel-spotify", "OHpanel.Spotify")
             override fun load() = prefs.getString("accounts", null)

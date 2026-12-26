@@ -2342,7 +2342,8 @@
             "thermostat",
             "keypad",
             "image",
-            "video"
+            "video",
+            "spotify"
           ]
         },
         "title": {
@@ -3593,6 +3594,44 @@
                 }
               }
             ]
+          }
+        },
+        {
+          "x-nspanel-pro": true,
+          "if": {
+            "properties": {
+              "type": {
+                "const": "spotify"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/slug"
+              },
+              "type": true,
+              "title": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "account": {
+                "type": "string",
+                "maxLength": 128
+              },
+              "speaker": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "icon": {
+                "$ref": "#/$defs/icon"
+              }
+            },
+            "unevaluatedProperties": false,
+            "x-nspanel-pro": true
           }
         },
         {

@@ -311,14 +311,14 @@ fun ConfirmCard(c: Ctx, ask: Ask, done: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun BoxScope.Pill(x: Float, y: Float, w: Float, h: Float, fill: Int, ink: Int, label: String, onClick: () -> Unit) {
+internal fun BoxScope.Pill(x: Float, y: Float, w: Float, h: Float, fill: Int, ink: Int, label: String, onClick: () -> Unit) {
     val g = LocalGeo.current
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.95f else 1f, spring(dampingRatio = 0.6f), label = "pill")
     Box(Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }.size(g.dpOf(w), g.dpOf(h)).scale(scale)
         .background(fill.color(), RoundedCornerShape(50)).clickable(press, indication = null, onClick = onClick)) {
-        TextMid(label, w / 2, h / 2, Fonts.TEXT[2], ink.color(), Align.CENTER, maxWidth = w - h)
+        TextMid(label, w / 2, h / 2, fitEm(label, Fonts.TEXT[2], w - h), ink.color(), Align.CENTER, maxWidth = w - h)
     }
 }
 

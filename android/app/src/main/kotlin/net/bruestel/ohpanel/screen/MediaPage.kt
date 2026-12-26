@@ -340,7 +340,7 @@ fun MediaPage(c: Ctx, page: JsonObject, titleOf: (String) -> Unit, sheetDots: (P
 /** A text on one line where it fits [maxW] at [em], else broken at the last space that lets the first line fit (the
  *  second cut with "…" where it is still too wide); one word too long: one line, cut. */
 @Composable
-private fun twoLines(text: String, em: Float, maxW: Float): Pair<String, String> {
+internal fun twoLines(text: String, em: Float, maxW: Float): Pair<String, String> {
     val g = LocalGeo.current
     val d = LocalDesign.current ?: return text to ""
     val m = rememberTextMeasurer(8)
@@ -355,7 +355,7 @@ private fun twoLines(text: String, em: Float, maxW: Float): Pair<String, String>
 
 /** A line of what plays, a new text faded in over the old. */
 @Composable
-private fun BoxScope.Line(text: String, x: Float, cy: Float, em: Float, color: Int, maxW: Float, align: Align = Align.START) {
+internal fun BoxScope.Line(text: String, x: Float, cy: Float, em: Float, color: Int, maxW: Float, align: Align = Align.START) {
     Crossfade(text, Modifier.fillMaxSize(), animationSpec = tween(350), label = "media-line") { s ->
         Box(Modifier.fillMaxSize()) { if (s.isNotEmpty()) TextMid(s, x, cy, em, color.color(), align, maxWidth = maxW) }
     }
@@ -405,7 +405,7 @@ private data class Shown(val pic: ImageBitmap?, val cover: Boolean, val glyph: S
 
 /** A glyph to press (previous, next): centred on ([cx], [cy]), [size] its touch area; it gives a little as pressed. */
 @Composable
-private fun BoxScope.IconKey(glyph: String, cx: Float, cy: Float, size: Float, em: Float, ink: Color, onClick: () -> Unit) {
+internal fun BoxScope.IconKey(glyph: String, cx: Float, cy: Float, size: Float, em: Float, ink: Color, onClick: () -> Unit) {
     val g = LocalGeo.current
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
@@ -419,7 +419,7 @@ private fun BoxScope.IconKey(glyph: String, cx: Float, cy: Float, size: Float, e
 /** Play/pause (Engine::draw_play): a disc in the accent, two bars while playing (a square with a stop item), else a
  *  triangle nudged right to look centred; the symbol turns into the next one. */
 @Composable
-private fun BoxScope.PlayDisc(c: Ctx, cx: Float, cy: Float, d: Float, symbol: String, onClick: () -> Unit) {
+internal fun BoxScope.PlayDisc(c: Ctx, cx: Float, cy: Float, d: Float, symbol: String, onClick: () -> Unit) {
     val g = LocalGeo.current
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
@@ -453,7 +453,7 @@ private fun BoxScope.PlayDisc(c: Ctx, cx: Float, cy: Float, d: Float, symbol: St
 
 /** A disc with a glyph on it (the favourites' star, the volume): layout MEDIA_FAV / MEDIA_VOLUME, PILL_COLOUR. */
 @Composable
-private fun BoxScope.Disc(c: Ctx, x: Float, y: Float, d: Float, glyph: String, ink: Color, onClick: () -> Unit) {
+internal fun BoxScope.Disc(c: Ctx, x: Float, y: Float, d: Float, glyph: String, ink: Color, onClick: () -> Unit) {
     val g = LocalGeo.current
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
@@ -474,6 +474,20 @@ private fun BoxScope.Disc(c: Ctx, x: Float, y: Float, d: Float, glyph: String, i
  */
 @Composable
 private fun BoxScope.VolumeCard(c: Ctx, page: JsonObject, shown: Boolean, close: () -> Unit) {
+    BottomCard(c, LocalGeo.current.px(262f), shown, close) { cw ->
+        val volRef = obj(page, "volume"); val muteRef = obj(page, "mute")
+        val volItem = str(volRef, "item")
+        val vs = c.stateOf(volRef)
+        VolumeContent(c, cw, if (vs?.numeric != null && !vs.undefined) (vs.numeric!! + 0.5).toInt().coerceIn(0, 100) else null,
+            if (muteRef != null) c.on(muteRef) else null, (page["live"] as? JsonPrimitive)?.content != "false",
+            { if (volItem.isNotEmpty()) ScreenItems.command(volItem, it.toString()) },
+            { on -> str(muteRef, "item").takeIf { it.isNotEmpty() }?.let { ScreenItems.command(it, if (on) "ON" else "OFF") } }, close)
+    }
+}
+
+/** A card coming up over a page, [ch] high, the page dimmed behind it; a tap beside it closes it. [content]: its width. */
+@Composable
+internal fun BoxScope.BottomCard(c: Ctx, ch: Float, shown: Boolean, close: () -> Unit, content: @Composable BoxScope.(Float) -> Unit) {
     val g = LocalGeo.current
     val t = c.theme
     AnimatedVisibility(shown, enter = fadeIn(tween(220)), exit = fadeOut(tween(200))) {
@@ -481,27 +495,26 @@ private fun BoxScope.VolumeCard(c: Ctx, page: JsonObject, shown: Boolean, close:
             .pointerInput(Unit) { detectTapGestures { close() } }
             .pointerInput(Unit) { detectDragGestures { ch, _ -> ch.consume() } })
     }
-    val ch = g.px(262f)
     val cw = g.w - 2 * g.px(8f)
     AnimatedVisibility(shown, Modifier.offset { IntOffset(g.px(8f).roundToInt(), (g.h - ch - g.px(8f)).roundToInt()) },
         enter = slideInVertically(spring(dampingRatio = 0.85f, stiffness = 400f)) { it } + fadeIn(tween(150)),
         exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(220))) {
         Box(Modifier.size(g.dpOf(cw), g.dpOf(ch)).background(t.tile.color(), RoundedCornerShape(g.dp(22f)))
             .pointerInput(Unit) { detectTapGestures { } }) {
-            VolumeContent(c, page, cw, close)
+            content(cw)
         }
     }
 }
 
+/** The volume card's content: [level] 0 to 100 (null: not known), [muted] (null: no mute button); [live]: sent while the
+ *  slider moves. */
 @Composable
-private fun BoxScope.VolumeContent(c: Ctx, page: JsonObject, cw: Float, close: () -> Unit) {
+internal fun BoxScope.VolumeContent(c: Ctx, cw: Float, level: Int?, muted: Boolean?, live: Boolean, set: (Int) -> Unit,
+                                    mute: (Boolean) -> Unit, close: () -> Unit) {
     val g = LocalGeo.current
     val t = c.theme
-    val volRef = obj(page, "volume"); val muteRef = obj(page, "mute")
-    val volItem = str(volRef, "item")
-    val vs = c.stateOf(volRef)
-    val known = vs?.numeric != null && !vs.undefined
-    val volume = if (known) (vs!!.numeric!! + 0.5).toInt().coerceIn(0, 100) else 0
+    val known = level != null
+    val volume = level ?: 0
     var held by remember { mutableIntStateOf(-1) }
     var heldUntil by remember { mutableLongStateOf(0L) }
     var sentAt by remember { mutableLongStateOf(0L) }
@@ -510,12 +523,11 @@ private fun BoxScope.VolumeContent(c: Ctx, page: JsonObject, cw: Float, close: (
     }
     val holding = held >= 0 && (heldUntil == Long.MAX_VALUE || System.currentTimeMillis() < heldUntil)
     val shownValue = if (holding) held else volume
-    val live = (page["live"] as? JsonPrimitive)?.content != "false"
     fun send(v: Int, done: Boolean) {
         val now = System.currentTimeMillis()
-        if (volItem.isEmpty() || (!done && (!live || now - sentAt < LIVE_MS))) return
+        if (!done && (!live || now - sentAt < LIVE_MS)) return
         sentAt = now
-        ScreenItems.command(volItem, v.toString())
+        set(v)
     }
     fun step(by: Int) {
         val v = (shownValue + by).coerceIn(0, 100)
@@ -572,8 +584,7 @@ private fun BoxScope.VolumeContent(c: Ctx, page: JsonObject, cw: Float, close: (
         }
     }
     // the mute button, lit while muted
-    if (muteRef != null) {
-        val muted = c.on(muteRef)
+    if (muted != null) {
         val by = g.px(196f); val bh = g.px(48f)
         val press = remember { MutableInteractionSource() }
         val pressed by press.collectIsPressedAsState()
@@ -583,7 +594,7 @@ private fun BoxScope.VolumeContent(c: Ctx, page: JsonObject, cw: Float, close: (
         Box(Modifier.offset { IntOffset(pad.roundToInt(), by.roundToInt()) }.size(g.dpOf(cw - 2 * pad), g.dpOf(bh)).scale(scale)
             .background(bg, RoundedCornerShape(g.dp(14f))).clickable(press, null) {
                 ScreenItems.touched()
-                str(muteRef, "item").takeIf { it.isNotEmpty() }?.let { ScreenItems.command(it, if (muted) "OFF" else "ON") }
+                mute(!muted)
             }) {
             val label = c.lang.t("mute", "Mute")
             val iconW = g.px(24f); val gap = g.px(10f)

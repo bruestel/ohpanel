@@ -4846,7 +4846,7 @@ function templateOf(page) {
        : page.type === 'entities' && LAYOUT.pages['entities_' + page.style] ? 'entities_' + page.style
        : page.type === 'cover' && page.group && LAYOUT.pages.covers ? 'covers'
        : page.type === 'cover' && page.pair && LAYOUT.pages.cover2 ? 'cover2'   // two side by side
-       : page.type === 'image' || page.type === 'video' ? 'qr'   // its title and cross; the picture where the code goes (Engine::template_of)
+       : page.type === 'image' || page.type === 'video' || page.type === 'spotify' ? 'qr'   // its title and cross; the picture where the code goes (Engine::template_of)
        : LAYOUT.pages[page.type] ? page.type : 'home';
 }
 
@@ -10841,6 +10841,42 @@ function pvImageEditor(box, head, hint, page) {
          + 'live picture: a video page.'));
 }
 
+/* The NSPanel Pro's own (its app's SpotifyPage). Its account: one of Settings -> Spotify, without one it says so; its speaker until another is chosen there. */
+let spotifyAccounts = null;   // [{id, name}], asked for once an editor needs them
+let spotifySpeakers = null;   // {rooms, devices}: their names
+function pvSpotifyEditor(box, head, hint, page) {
+  head.textContent = page.title || page.id;
+  hint.textContent = 'A player on your Sonos speakers and Spotify Connect devices, and the playlists and albums of the accounts under Settings \u2192 Spotify. '
+                   + 'It opens from a tile, a shortcut or a hardware button. Changes show at once; Save (at the top) stores them on the panel.';
+  // as it is by now: each change makes the configuration anew, and the lists come later than the fields
+  const now = () => pagesOf(PV.cfg).find(p => p.id === PV.page) || page;
+  const place = document.createElement('span');
+  const fill = () => {
+    const {account} = now(), list = spotifyAccounts || [], options = [['', 'None yet: choose one'], ...list.map(a => [a.id, a.name])];
+    if (account && !list.some(a => a.id === account)) options.push([account, spotifyAccounts ? 'Not logged in on this panel' : '\u2026']);
+    place.replaceChildren(selectInput(options, account || '', v => { pvEdit((c, p) => { if (v) p.account = v; else delete p.account; }); askSpeakers(); }));
+  };
+  fill();
+  api('/spotify').then(r => { spotifyAccounts = r.accounts || []; fill(); }).catch(() => {});
+  const speaker = document.createElement('span');
+  const fillSpeakers = () => {
+    const wanted = now().speaker, {rooms, devices} = spotifySpeakers || {rooms: [], devices: []}, options = [['', 'Chosen on the panel']];
+    if (rooms.length) options.push({group: 'Sonos', options: rooms.map(r => [r, r])});
+    if (devices.length) options.push({group: 'Spotify Connect', options: devices.map(r => [r, r])});
+    const known = [...rooms, ...devices];
+    if (wanted && !known.includes(wanted)) options.push([wanted, wanted + (spotifySpeakers ? ' (not there now)' : '')]);
+    speaker.replaceChildren(selectInput(options, wanted || '', v => pvEdit((c, p) => { if (v) p.speaker = v; else delete p.speaker; })));
+  };
+  const askSpeakers = () => api('/spotify/speakers?account=' + encodeURIComponent(now().account || ''))
+    .then(r => { spotifySpeakers = {rooms: r.rooms || [], devices: r.devices || []}; fillSpeakers(); }).catch(() => {});
+  fillSpeakers();
+  askSpeakers();
+  box.append(two(field('Title', titleInput(page, v => pvEdit((c, p) => { p.title = v; }))), field('Account', place)),
+             field('Speaker', speaker),
+             note('A page for each of the family, each with its account. The speaker is a Sonos room, or a Spotify Connect device the account is logged in on just now. '
+                  + 'It counts until another one is chosen on the panel, which the page remembers then.'));
+}
+
 /* The NSPanel Pro's own (its app's VideoPage): a camera's stream or a clip. */
 function pvVideoEditor(box, head, hint, page) {
   head.textContent = page.title || page.id;
@@ -11525,6 +11561,8 @@ const PAGE_KINDS = {
           fill: fillImage, editor: pvImageEditor},
   video: {label: 'Video', about: 'A camera\'s live picture, a clip', icon: 'cctv',
           fill: p => ({title: {text: p.title}, caption1: {text: ''}, caption2: {text: ''}}), editor: pvVideoEditor},
+  spotify: {label: 'Spotify', about: 'A player with the playlists of your accounts', icon: 'spotify',
+            fill: p => ({title: {text: p.title}, caption1: {text: ''}, caption2: {text: ''}}), editor: pvSpotifyEditor},
   system: {label: 'Panel info', fill: fillSystem},
   settings: {label: 'Settings', fill: fillSettings},
 };

@@ -4775,7 +4775,7 @@ function templateOf(page) {
        : page.type === 'entities' && LAYOUT.pages['entities_' + page.style] ? 'entities_' + page.style
        : page.type === 'cover' && page.group && LAYOUT.pages.covers ? 'covers'
        : page.type === 'cover' && page.pair && LAYOUT.pages.cover2 ? 'cover2'   // two side by side
-       : page.type === 'image' || page.type === 'video' ? 'qr'   // its title and cross; the picture where the code goes (Engine::template_of)
+       : page.type === 'image' || page.type === 'video' || page.type === 'spotify' ? 'qr'   // its title and cross; the picture where the code goes (Engine::template_of)
        : LAYOUT.pages[page.type] ? page.type : 'home';
 }
 
@@ -10836,6 +10836,7 @@ const PAGE_KINDS = {
   image: {label: 'Image', about: 'A camera\'s snapshot, a picture from openHAB', icon: 'image',
           fill: fillImage, editor: pvImageEditor},
   // taken along in a configuration both have, not shown here nor offered
+  spotify: {label: 'Spotify (NSPanel Pro only)', fill: p => ({title: {text: p.title}, caption1: {text: 'Shown on an NSPanel Pro only'}, caption2: {text: ''}})},
   video: {label: 'Video (NSPanel Pro only)', fill: p => ({title: {text: p.title}, caption1: {text: 'Shown on an NSPanel Pro only'}, caption2: {text: ''}})},
   system: {label: 'Panel info', fill: fillSystem},
   settings: {label: 'Settings', fill: fillSettings},

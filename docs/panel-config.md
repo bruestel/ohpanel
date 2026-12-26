@@ -3,7 +3,7 @@
 Everything a panel shows (pages, buttons, entries, the home screen) is one
 JSON document, stored on the panel and edited in its web interface (tab
 *Panel*). One firmware serves every room; the rooms differ only in this file.
-[`esp32/demo/config.json`](../esp32/demo/config.json) is an example with every page type, the one the
+[`esp32/demo/config.json`](../esp32/demo/config.json) is an example with every page type of the NSPanel, the one the
 [demo](https://bruestel.github.io/ohpanel/demo/) shows; [openHAB items for the example](openhab-items.md) has the
 items it names, as an `.items` file.
 
@@ -36,6 +36,7 @@ written can be set as well, see [Formatting values](#formatting-values).
 </tr>
 <tr>
 <td width="25%" valign="top"><a href="#video"><img src="images/screens/camera.svg" alt="Video" width="200"></a><br><b><a href="#video">Video</a></b><br>a camera's stream, a clip<br><sub><del>NSPanel</del> · Pro Gen2 · Pro 1st gen</sub></td>
+<td width="25%" valign="top"><a href="#spotify"><img src="images/screens/pro-120/spotify.jpg" alt="Spotify" width="200"></a><br><b><a href="#spotify">Spotify</a></b><br>playlists, albums and search, on Sonos and Connect<br><sub><del>NSPanel</del> · Pro Gen2 · Pro 1st gen</sub></td>
 <td width="25%" valign="top"><a href="#system"><img src="images/screens/display-info.png" alt="Info" width="200"></a><br><b><a href="#system">Info</a></b><br>network, versions, memory<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
 </tr>
 </table>
@@ -48,6 +49,7 @@ Struck through: not on that panel. The *Pro 1st gen* is the NSPanel Pro 120 and 
 |---|:---:|:---:|:---:|
 | Pages: [buttons](#buttons-up-to-12-buttons), [entities](#entities-a-list-of-states), [cover](#cover), [light](#light), [thermostat](#thermostat), [keypad](#keypad), [media](#media), [stations](#media_favorites-stations-to-choose-from), [weather](#weather), [QR code](#qr), [image](#image), [info](#system) | ✓ | ✓ | ✓ |
 | Page: [video](#video), a camera's stream | – | ✓ | ✓ |
+| Page: [spotify](#spotify), a player for Sonos and Spotify Connect with the playlists of your accounts | – | ✓ | ✓ |
 | [Home screen](#home-screen), swipe row, notifications, sounds | ✓ | ✓ | ✓ |
 | Relays | two, with hardware buttons | two, with buttons on the screen | none |
 | A picture of your own as the [background](#display) | – | ✓ | ✓ |
@@ -211,7 +213,7 @@ with a `format` it shows the whole text instead.
 | `language` | all | `en` (default), `bg`, `cs`, `da`, `de`, `el`, `es`, `et`, `fi`, `fr`, `ga`, `hr`, `hu`, `it`, `lt`, `lv`, `mt`, `nb`, `nl`, `pl`, `pt`, `ro`, `sk`, `sl`, `sv` | language of the texts the panel itself writes (on/off, weekdays, months, "no value", the info, settings, cover and thermostat words) and how it writes numbers: `1,234.5` (en, ga, mt), `1.234,5` (de, da, el, es, hr, it, nl, ro, sl), `1 234,5` (bg, cs, et, fi, fr, hu, lt, lv, nb, pl, pt, sk, sv) |
 | `date_format` | all | string | how dates are written; default: the language's own, short enough for the home screen (`%a, %e %b` "Mon, 5 Oct", `%a, %e. %b` "Mo, 5. Okt.", `%a %e %b` "lun 5 oct", `%a %-d.%-m.` "ma 5.10." ...); e.g. `%a, %e. %b %y` ("Mo, 5. Okt. 26") or `%d/%m/%Y` |
 | `time_format` | all | string | e.g. `%H:%M` (default, "09:35"), `%-H:%M` ("9:35"), `%I:%M %p` ("01:35 PM") or `%-I:%M %p` ("1:35 PM"); with `%p` the display shows AM/PM small above the minutes |
-| `home_after` | all | number | seconds without a touch (on the screen or a button) after which another page goes back to the start page (the swipe row's first, home unless the row begins with another one); not a media page while its player plays (paused, it counts from then), a [video](#video) with `keep_on` or a clip while it plays, nor a keypad with `stay`; default 60, 0: never; at most 3600 |
+| `home_after` | all | number | seconds without a touch (on the screen or a button) after which another page goes back to the start page (the swipe row's first, home unless the row begins with another one); not a media or Spotify page while its player plays (paused, it counts from then), a [video](#video) with `keep_on` or a clip while it plays, nor a keypad with `stay`; default 60, 0: never; at most 3600 |
 | `page_fade` | NSPanel | number | a swipe to another page fades the screen out and in again, that many ms each way (in 4 steps), hiding how the display draws the new page; default 0 (not), at most 1000 |
 | `background_picture` | NSPanel Pro | string | a picture of your own in place of the background's, by its id |
 | `background_dim` | NSPanel Pro | number | that picture darkened by so many %, 0 to 90 (default 0) |
@@ -1597,6 +1599,89 @@ says why (Diagnostics).
 ```
 
 With `display.open_page` a rule opens the page as the doorbell rings.
+
+### `spotify`
+
+*Panels: NSPanel Pro*
+
+| Pro Gen2 | Pro 1st gen (120) |
+|:---:|:---:|
+| <img src="images/screens/pro-gen2/spotify.jpg" alt="The player on the NSPanel Pro Gen2" height="200"> | <img src="images/screens/pro-120/spotify.jpg" alt="The player on the NSPanel Pro 120" height="200"> |
+| <img src="images/screens/pro-gen2/spotify-lists.jpg" alt="The playlists on the NSPanel Pro Gen2" height="200"> | <img src="images/screens/pro-120/spotify-lists.jpg" alt="The playlists on the NSPanel Pro 120" height="200"> |
+| <img src="images/screens/pro-gen2/spotify-titles.jpg" alt="A playlist's titles on the NSPanel Pro Gen2" height="200"> | <img src="images/screens/pro-120/spotify-titles.jpg" alt="A playlist's titles on the NSPanel Pro 120" height="200"> |
+| <img src="images/screens/pro-gen2/spotify-search.jpg" alt="The search on the NSPanel Pro Gen2" height="200"> | <img src="images/screens/pro-120/spotify-search.jpg" alt="The search on the NSPanel Pro 120" height="200"> |
+
+The smallest one (the account is still to be chosen):
+
+```json
+{"id": "music", "type": "spotify", "title": "Spotify"}
+```
+
+With its account and the speaker it begins with:
+
+```json
+{"id": "music", "type": "spotify", "title": "Spotify", "icon": "spotify", "account": "<the account's ID>", "speaker": "Living room"}
+```
+
+A player of its own for Spotify, with the playlists and albums of an account. It plays on Sonos speakers and Spotify Connect
+devices without openHAB; the [media](#media) pages stay with openHAB.
+
+| Key | Value | |
+|---|---|---|
+| `account` | text | the account the page shows, by its ID (the editor offers the accounts by name). Without it the page shows no music, only that an account has to be set |
+| `speaker` | text | what the page plays on until a speaker is chosen on it: a Sonos room or a Spotify Connect device, by name (the editor lists them). Left out, or not there: chosen on the page (the only one there is by itself) |
+| `icon` | icon | for the page list and shortcuts |
+
+**Before the first music** the panel needs a Spotify app of your own and a login, once: [Set up Spotify](install-nspanel-pro.md#spotify).
+The accounts belong to the panel, not to this configuration. Each page has one: make a page for each of the family.
+
+**The page**
+
+- **The player:** cover, title and artist, previous, play/pause and next, the volume. The speaker's name at the top opens the list
+  of speakers. The key at the bottom left opens what comes next; a touch on a title there goes on with it.
+- **"Choose music"** leads to three tabs:
+  - *Recent*: the playlists and albums played in the last seven days (none: in the seven days up to the last one played).
+  - *Playlists*: the liked songs, the account's own playlists and those made by Spotify. Playlists of others that it follows are left
+    out; any can be added by its link.
+  - *Albums*: the saved ones.
+- **A touch on a playlist or album** opens its titles. It plays from the first, shuffled, or from the title touched.
+- **The magnifier** searches all of Spotify with a keyboard on the screen. A song found plays, and its album goes on after it; an
+  album or a playlist opens.
+- **What plays** stays as a bar under the playlists and albums: pause it there, or touch it to return to the player.
+- **The cross** closes what is open on top (the list of speakers, the volume, a list's titles, the search), then the page.
+- The page opens with the player where something plays, else with the lists. While its speaker plays it stays open (no
+  `home_after`).
+
+**What it plays on**
+
+| | Sonos speakers | Spotify Connect devices |
+|---|---|---|
+| Which | those in the panel's network, found by themselves; one in another network by its address | those logged in to Spotify with the page's account just then: a computer, a phone, a television, a speaker |
+| Plays with | the Spotify account set up in the Sonos app, whichever account chose the music | the page's account, which needs Premium and plays on one device at a time |
+| Several together | + in the list of speakers takes a room along, - lets it go; the volume is then the group's, the differences between the rooms kept | – |
+| Liked songs | the first 500 | the first 100 |
+| Volume | always | where the device lets it be set (many a phone does not) |
+
+Choosing another speaker changes which one the page shows and controls; the music stays where it plays. If something plays on the one
+left, the page asks whether to pause it. Each page remembers its speaker.
+
+**Good to know**
+
+- Starting something on a Sonos speaker replaces its queue.
+- Spotify does not list the playlists it makes itself (Discover Weekly, Made for you) to other apps. Each is on the page a few minutes after it was
+  played, or at once when added by its link. Of some, Spotify does not tell the titles either: those start as a whole.
+- Another account's private playlists and the liked songs go to Sonos title by title, the first ones before it sounds, the rest
+  while it plays.
+- *Recent* does not know what the account of the Sonos app played there, apart from what was started on the panel.
+- What comes next is all of a Sonos queue, what was played above it; of a Connect device, and of a Sonos speaker that Spotify's app plays on, about 20 titles.
+- Podcasts are not shown.
+- Spotify ends every login after 180 days. From two weeks before, the page shows a QR code that opens the settings on a phone.
+
+It opens from a tile, a shortcut or a hardware button and cannot be in the swipe row.
+
+**On the NSPanel (ESP32)** the page may stay in the configuration, so that both kinds of panel can share one: it is taken and kept, but not
+shown, and what opens it does nothing. Firmware up to 0.29.1 does not know the type and refuses a configuration
+with it.
 
 ### `system`
 

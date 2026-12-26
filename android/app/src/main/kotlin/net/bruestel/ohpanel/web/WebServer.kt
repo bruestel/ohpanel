@@ -473,7 +473,27 @@ class WebServer(
                     call.respond(withContext(Dispatchers.IO) { spotify.view() })
                 }
                 post("/api/v1/spotify") {
-                    spotifyCall(call) { b -> spotify.setClient(b("client_id")); null }
+                    spotifyCall(call) { b ->
+                        spotify.setClient(b("client_id"))
+                        if (spotify.accounts.isEmpty()) net.bruestel.ohpanel.spotify.SpotifyHistory.clear(context, null)
+                        null
+                    }
+                }
+                /* the speakers the Spotify page plays on: {"address": one of them, set by hand, "rooms": those found} */
+                get("/api/v1/spotify/speakers") {
+                    val account = call.request.queryParameters["account"].orEmpty()
+                    call.respond(withContext(Dispatchers.IO) {
+                        val sonos = net.bruestel.ohpanel.spotify.SpotifySpeakers.of(context).view()
+                        // ({"devices"}: the Spotify Connect devices of the account asked for)
+                        if (spotify.accounts.none { it.id == account }) sonos else {
+                            val devices = runCatching { net.bruestel.ohpanel.screen.SpotifyShelves.connect(context).devices(account) }
+                                .onFailure { Log.w(TAG, "spotify devices: ${it.message}") }.getOrDefault(emptyList())
+                            JsonObject(sonos + ("devices" to buildJsonArray { devices.map { it.name }.distinct().forEach { add(JsonPrimitive(it)) } }))
+                        }
+                    })
+                }
+                post("/api/v1/spotify/speakers") {
+                    spotifyCall(call) { b -> net.bruestel.ohpanel.spotify.SpotifySpeakers.of(context).setAddress(b("address")); null }
                 }
                 post("/api/v1/spotify/login") {
                     spotifyCall(call) { b -> "url" to spotify.begin(b("origin")) }
@@ -482,7 +502,28 @@ class WebServer(
                     spotifyCall(call) { b -> "name" to spotify.finish(b("state"), b("code"), b("error")).name }
                 }
                 post("/api/v1/spotify/remove") {
-                    spotifyCall(call) { b -> if (!spotify.remove(b("id"))) throw SpotifyAccounts.Refused("no such account"); null }
+                    spotifyCall(call) { b ->
+                        if (!spotify.remove(b("id"))) throw SpotifyAccounts.Refused("no such account")
+                        net.bruestel.ohpanel.spotify.SpotifyHistory.clear(context, b("id"))
+                        null
+                    }
+                }
+                /* the playlists the accounts have on the panel beside their own (SpotifyKept.kt): Spotify's own once played, others by
+                   their link: {"account", "link"}, taken away: {"account", "uri"} */
+                get("/api/v1/spotify/playlists") {
+                    call.respond(withContext(Dispatchers.IO) { buildJsonObject {
+                        spotify.accounts.forEach { a -> put(a.id, buildJsonArray {
+                            net.bruestel.ohpanel.screen.SpotifyShelves.kept(context, a.id).forEach { e ->
+                                add(buildJsonObject { put("uri", e.uri); put("name", e.name); put("by", e.by); put("cover", e.cover) })
+                            }
+                        }) }
+                    } })
+                }
+                post("/api/v1/spotify/playlists") {
+                    spotifyCall(call) { b -> "name" to net.bruestel.ohpanel.screen.SpotifyShelves.keep(context, spotify, b("account"), b("link")).name }
+                }
+                post("/api/v1/spotify/playlists/remove") {
+                    spotifyCall(call) { b -> net.bruestel.ohpanel.screen.SpotifyShelves.drop(context, b("account"), b("uri")); null }
                 }
                 /* {"url"}: whether openHAB answers over https at its host, and with which certificate */
                 post("/api/v1/openhab/discover") {

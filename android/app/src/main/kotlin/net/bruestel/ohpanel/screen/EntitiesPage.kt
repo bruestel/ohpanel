@@ -315,19 +315,19 @@ private fun feedRows(c: Ctx, page: JsonObject, feed: JsonObject): Pair<List<Json
 }
 
 /** Dots for a page's sheets (a page opened over the swipe row): the one shown larger, gliding to the next as the row's
- *  dots do (RowDotsOver). */
+ *  dots do (RowDotsOver). [cy]: their height on the page, at its foot otherwise. */
 @Composable
-fun BoxScope.SheetDots(at: Int, n: Int, pager: androidx.compose.foundation.pager.PagerState? = null) {
+fun BoxScope.SheetDots(at: Int, n: Int, pager: androidx.compose.foundation.pager.PagerState? = null, cy: Float? = null) {
     val g = LocalGeo.current
     val step = g.px(24f)
-    val cy = g.h - g.px(17f)
+    val y = cy ?: (g.h - g.px(17f))
     val pos by androidx.compose.animation.core.animateFloatAsState(at.toFloat(), androidx.compose.animation.core.tween(220), label = "sheet")
     val dot = Color(0xFFC8CCC8)
     androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
         val x0 = size.width / 2f - step * (n - 1) / 2
-        for (k in 0 until n) drawCircle(dot, g.px(3f), androidx.compose.ui.geometry.Offset(x0 + k * step, cy))
+        for (k in 0 until n) drawCircle(dot, g.px(3f), androidx.compose.ui.geometry.Offset(x0 + k * step, y))
         // with its pager: as the finger moves it (read as it is drawn), else gliding to the sheet told
         val p = pager?.let { sheetPosition(it).coerceIn(0f, n - 1f) } ?: pos
-        drawCircle(dot, g.px(5f), androidx.compose.ui.geometry.Offset(x0 + p * step, cy))
+        drawCircle(dot, g.px(5f), androidx.compose.ui.geometry.Offset(x0 + p * step, y))
     }
 }

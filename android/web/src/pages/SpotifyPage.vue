@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getApi, postJson } from '@/api'
 import { REPO } from '@/docs'
@@ -27,6 +27,7 @@ async function load() {
   try {
     data.value = await getApi<Answer>('/api/v1/spotify')
     clientId.value = data.value.client_id
+    await loadLists()
   } catch (e) { msg.value = failed(e) }
 }
 
@@ -48,6 +49,8 @@ async function login() {
   try {
     const r = await postJson<{ url: string }>('/api/v1/spotify/login', { origin: location.origin })
     location.href = r.url
+    // (the browser may never leave: loading stopped, or the address opened elsewhere)
+    setTimeout(() => (busy.value = false), 5000)
   } catch (e) { msg.value = failed(e); busy.value = false }
 }
 
@@ -81,6 +84,37 @@ async function copy() {
   catch { getSelection()?.selectAllChildren(document.getElementById('spRedirect')!) }
 }
 
+/* The playlists the panel shows beside an account's own: Spotify's, there once they were played, and any by its link. */
+interface Playlist { uri: string; name: string; by: string; cover: string }
+const lists = ref<Record<string, Playlist[]>>({})
+const listFor = ref('')
+const link = ref('')
+const adding = ref(false)
+const listMsg = ref({ text: '', cls: '' })
+async function loadLists() {
+  const accounts = data.value?.accounts ?? []
+  if (!accounts.some((a) => a.id === listFor.value)) listFor.value = accounts[0]?.id ?? ''
+  try { lists.value = await getApi<Record<string, Playlist[]>>('/api/v1/spotify/playlists') } catch (e) { listMsg.value = failed(e) }
+}
+async function addList() {
+  adding.value = true
+  listMsg.value = { text: 'Adding…', cls: '' }
+  try {
+    const r = await postJson<{ name: string }>('/api/v1/spotify/playlists', { account: listFor.value, link: link.value.trim() })
+    link.value = ''
+    listMsg.value = { text: `${r.name} is added.`, cls: 'ok' }
+    await loadLists()
+  } catch (e) { listMsg.value = failed(e) }
+  adding.value = false
+}
+async function removeList(p: Playlist) {
+  try {
+    await postJson('/api/v1/spotify/playlists/remove', { account: listFor.value, uri: p.uri })
+    listMsg.value = { text: `${p.name || 'The playlist'} is removed.`, cls: 'ok' }
+    await loadLists()
+  } catch (e) { listMsg.value = failed(e) }
+}
+
 const DAY = 86400000
 function until(a: Account): { state: 'ok' | 'warn' | 'err'; text: string } {
   if (a.login_needed) return { state: 'err', text: 'The login has ended' }
@@ -88,9 +122,39 @@ function until(a: Account): { state: 'ok' | 'warn' | 'err'; text: string } {
   const date = new Date(a.expires).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
   return { state: days <= 14 ? 'warn' : 'ok', text: `Logged in until ${date}` + (days <= 14 ? ` (${days === 1 ? '1 day' : days + ' days'} left)` : '') }
 }
+/* The speakers the page plays on: found by themselves in the panel's network, else by the address of one. */
+const speakers = ref<{ address: string; rooms: string[] } | null>(null)
+const address = ref('')
+const spMsg = ref({ text: '', cls: '' })
+const looking = ref(false)
+async function loadSpeakers() {
+  looking.value = true
+  try {
+    speakers.value = await getApi<{ address: string; rooms: string[] }>('/api/v1/spotify/speakers')
+    address.value = speakers.value.address
+  } catch (e) { spMsg.value = failed(e) }
+  looking.value = false
+}
+async function saveSpeaker() {
+  spMsg.value = { text: '', cls: '' }
+  try {
+    await postJson('/api/v1/spotify/speakers', { address: address.value.trim() })
+    await loadSpeakers()
+    if (!spMsg.value.text) spMsg.value = speakers.value?.rooms.length ? { text: 'Saved.', cls: 'ok' } : { text: 'Saved, but no speaker answers.', cls: 'err' }
+  } catch (e) { spMsg.value = failed(e) }
+}
+
 const ready = computed(() => !!data.value?.client_id)
 
-onMounted(async () => { await finish(); await load() })
+/* Back with the browser's button instead of a login: it shows the page as it was left, the buttons still off. */
+function shown(e: PageTransitionEvent) {
+  if (!e.persisted) return
+  busy.value = false
+  void load()
+}
+
+onMounted(async () => { addEventListener('pageshow', shown); void loadSpeakers(); await finish(); await load() })
+onBeforeUnmount(() => removeEventListener('pageshow', shown))
 </script>
 
 <template>
@@ -136,6 +200,44 @@ onMounted(async () => { await finish(); await load() })
         from this panel; the permission itself is withdrawn in
         <a href="https://www.spotify.com/account/apps/" target="_blank" rel="noopener">your Spotify account</a>.</p>
     </div>
+
+    <div v-if="data?.accounts.length" class="card">
+      <h2>More playlists</h2>
+      <p class="sub">An account's own playlists are on the panel by themselves. Those Spotify makes (Discover Weekly, Made for you) it
+        does not list to other apps: each is added here a few minutes after it was played, or at once by its link. Anyone else's
+        playlist can be added by its link too.</p>
+      <label v-if="data.accounts.length > 1">Account<select v-model="listFor">
+        <option v-for="a in data.accounts" :key="a.id" :value="a.id">{{ a.name }}</option></select></label>
+      <div v-for="p in lists[listFor]" :key="p.uri" class="acc list">
+        <img v-if="p.cover" :src="p.cover" alt="" referrerpolicy="no-referrer" loading="lazy"><span v-else class="face" aria-hidden="true">♪</span>
+        <div><b>{{ p.name || 'Spotify playlist' }}</b><small>{{ p.by }}</small></div>
+        <button class="b sec" type="button" :aria-label="`Remove ${p.name || 'Spotify playlist'}`" @click="removeList(p)">Remove</button>
+      </div>
+      <p v-if="lists[listFor] && !lists[listFor]!.length" class="dim">None yet.</p>
+      <form class="add" @submit.prevent="addList">
+        <label>Link to a playlist<input v-model="link" type="text" autocomplete="off" spellcheck="false" autocapitalize="off"
+          placeholder="https://open.spotify.com/playlist/…"></label>
+        <p class="sub note">In Spotify: Share → Copy link to playlist. One that is removed stays away, also when it is played again, until
+          it is added by its link.</p>
+        <div class="actions"><button class="b" type="submit" :disabled="adding || !link.trim()">Add</button><span class="msg" :class="listMsg.cls" role="status">{{ listMsg.text }}</span></div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Sonos speakers</h2>
+      <p class="sub">The Spotify page plays on the Sonos speakers of your home, listed here, with the Spotify account set up in the
+        Sonos app, whichever account chose the music. It also offers the Spotify Connect devices each account is logged in
+        on at the moment (a computer, a phone, a television).</p>
+      <p class="rooms"><DotText v-if="speakers && !looking" :state="speakers.rooms.length ? 'ok' : 'warn'"
+        :text="speakers.rooms.length ? speakers.rooms.join(', ') : 'No speaker found'" /><template v-else-if="looking">Looking for speakers…</template></p>
+      <form @submit.prevent="saveSpeaker">
+        <label>Address of a speaker (only if none is found)<input v-model="address" type="text" autocomplete="off" spellcheck="false"
+          autocapitalize="off" placeholder="found automatically"></label>
+        <p class="sub note">For speakers in another network than the panel: the IP address of any one of them, it names all others. In the
+          Sonos app it is under About my system.</p>
+        <div class="actions"><button class="b" type="submit" :disabled="looking">Save</button><span class="msg" :class="spMsg.cls" role="status">{{ spMsg.text }}</span></div>
+      </form>
+    </div>
   </section>
 </template>
 
@@ -150,6 +252,11 @@ ol { margin: 0 0 1rem; padding-left: 1.3rem; display: grid; gap: .45rem; font-si
 .acc img, .face { width: 2.4rem; height: 2.4rem; border-radius: 50%; object-fit: cover; flex: none }
 .face { display: grid; place-items: center; background: var(--line); font-weight: 600 }
 .acc :deep(.dot) { display: inline-block; margin-right: .4rem; vertical-align: .05em }
+.list img, .list .face { border-radius: 4px }
+form.add { margin-top: 1rem }
 .card > .actions { margin-top: 1rem }
 p.note { margin: 1rem 0 0 }
+.rooms { margin: 0 0 1rem; font-size: 14px }
+.rooms :deep(.dot) { display: inline-block; margin-right: .4rem; vertical-align: .05em }
+form p.note { margin: .4rem 0 0 }
 </style>

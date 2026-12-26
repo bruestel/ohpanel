@@ -240,6 +240,13 @@
   {"name": "video: address of another kind", "config": {"version": 1, "pages": [{"id": "cam", "type": "video", "url": "file:///sdcard/a.mp4"}]}, "issue": "pages[0].url"},
   {"name": "video: fit", "config": {"version": 1, "pages": [{"id": "cam", "type": "video", "url": "/static/a.mp4", "fit": "wide"}]}, "issue": "pages[0].fit"},
   {"name": "video: sound no boolean", "config": {"version": 1, "pages": [{"id": "cam", "type": "video", "url": "/static/a.mp4", "sound": "on"}]}, "issue": "pages[0].sound"},
+  {"name": "spotify: a page (NSPanel Pro)", "config": {"version": 1, "pages": [{"id": "music", "type": "spotify", "title": "Spotify", "icon": "spotify"}]}, "valid": true},
+  {"name": "spotify: an account of its own", "config": {"version": 1, "pages": [{"id": "music", "type": "spotify", "title": "Anna", "account": "abc123"}]}, "valid": true},
+  {"name": "spotify: account no text", "config": {"version": 1, "pages": [{"id": "music", "type": "spotify", "title": "Anna", "account": 5}]}, "issue": "pages[0].account"},
+  {"name": "spotify: a speaker", "config": {"version": 1, "pages": [{"id": "music", "type": "spotify", "title": "Anna", "speaker": "Living room"}]}, "valid": true},
+  {"name": "spotify: speaker no text", "config": {"version": 1, "pages": [{"id": "music", "type": "spotify", "title": "Anna", "speaker": 5}]}, "issue": "pages[0].speaker"},
+  {"name": "spotify: not in the swipe row", "config": {"version": 1, "swipe": ["home", "music"], "pages": [{"id": "music", "type": "spotify", "title": "Spotify"}]}, "issue": "swipe[1]"},
+  {"name": "spotify: another page's field", "config": {"version": 1, "pages": [{"id": "music", "type": "spotify", "title": "Spotify", "item": "A"}]}, "issue": "pages[0].item"},
   {"name": "image: no rtsp", "config": {"version": 1, "pages": [{"id": "cam", "type": "image", "url": "rtsp://cam/x"}]}, "issue": "pages[0].url"},
   {"name": "qr: three caption lines", "config": {"version": 1, "pages": [{"id": "q", "type": "qr", "title": "x", "text": "x", "caption": ["a", "b", "c"]}]}, "issue": "pages[0].caption"},
   {"name": "qr: no text", "config": {"version": 1, "pages": [{"id": "q", "type": "qr", "title": "x"}]}, "issue": "pages[0]"}

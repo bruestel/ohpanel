@@ -213,6 +213,7 @@ private fun BoxScope.Pages(c: Ctx, config: JsonObject, display: JsonObject?) {
             // until home_after has passed since the last touch (a touch meanwhile: on from there)
             val left = lastTouch[0] + homeAfter * 1000L - System.currentTimeMillis()
             if (left > 0) { delay(left); continue }
+            val touchedAt = lastTouch[0]
             lastTouch[0] = System.currentTimeMillis()
             // a keypad with "stay" stays (the alarm waiting for its code)
             val shownId = stack.lastOrNull() ?: row[Math.floorMod(pager.currentPage, row.size)]
@@ -220,6 +221,12 @@ private fun BoxScope.Pages(c: Ctx, config: JsonObject, display: JsonObject?) {
             if (stays(shownPage)) continue
             // a player that plays stays: what plays is what one looks at (paused, it counts from then)
             if (shownPage != null && str(shownPage, "type") == "media" && cNow.stateOf(obj(shownPage, "control"))?.state == "PLAY") continue
+            if (shownPage != null && str(shownPage, "type") == "spotify") {
+                val on = SpotifyPlayer.of(str(shownPage, "id"))
+                if (on.now?.playing == true) continue
+                // (from when it was last heard, not from this look on)
+                if (on.heardAt > touchedAt && System.currentTimeMillis() - on.heardAt < homeAfter * 1000L) { lastTouch[0] = on.heardAt; continue }
+            }
             if (VideoPlayback.watched.value) continue   // a clip to its end, a stream with "keep_on"
             if (stack.isNotEmpty() || Math.floorMod(pager.currentPage, row.size) != startAt) slideToStart()
         }
@@ -504,6 +511,8 @@ private fun PageBody(c: Ctx, id: String, start: Boolean, dots: Pair<Int, Int>?, 
         // a page may name itself otherwise (a feed's own title), and have sheets of its own (their dots then)
         var title by remember(id) { mutableStateOf(str(page, "title")) }
         var sheets by remember(id) { mutableStateOf<Pair<Int, Int>?>(null) }
+        // what the cross closes first: a card or a list open within the page (whether there was one); no state, asked at the touch
+        val inside = remember(id) { arrayOf<() -> Boolean>({ false }) }
         // its sheets' pager, told by the page (TellPager): the dots follow the finger; the row's dots find it by id
         val sheetPager = remember(id) { mutableStateOf<androidx.compose.foundation.pager.PagerState?>(null) }
         if (dots != null && LocalRowDotsOver.current && LocalRowPageCurrent.current) androidx.compose.runtime.DisposableEffect(id, sheetPager) {
@@ -526,6 +535,7 @@ private fun PageBody(c: Ctx, id: String, start: Boolean, dots: Pair<Int, Int>?, 
             "keypad" -> KeypadPage(c, page, { title = it }, { sheets = it }, open)
             "media" -> MediaPage(c, page, { title = it }, { sheets = it }, open)
             "media_favorites" -> FavoritesPage(c, page, { title = it }, { sheets = it }, open)
+            "spotify" -> SpotifyPage(c, page, { title = it }, { sheets = it }) { inside[0] = it }
             "settings" -> SettingsPage(c, page) { title = it }
             else -> TextMid("“${str(page, "type")}” pages come later on the NSPanel Pro", g.w / 2f, g.h / 2f, Fonts.TEXT[1],
                 c.theme.dim.color(), Align.CENTER, maxWidth = g.w - g.px(40f))
@@ -537,7 +547,8 @@ private fun PageBody(c: Ctx, id: String, start: Boolean, dots: Pair<Int, Int>?, 
         // in the swipe row: the row's dots, a page's sheets among them (Engine::draw_dots); opened over it: its sheets
         if (dots != null) { if (LocalRowDotsOver.current) TellSheets(id, s, LocalRowPageCurrent.current) else RowDots(id, s, dots) }
         else if (s != null) SheetDots(s.first, s.second, sheetPager.value)
-        if (!start) CloseCross(c, close)
+        // (the Spotify page has keys right under it: they are not to close the page)
+        if (!start) CloseCross(c, if (str(page, "type") == "spotify") 37f else 48f) { if (!inside[0]()) close() }
     }
 }
 
@@ -644,9 +655,9 @@ private fun BoxScope.Dots(at: Int, n: Int) {
     }
 }
 
-/** The close cross at the top right: a dark disc with a light cross (layout CLOSE_ICON), to the start page. */
+/** The close cross at the top right: a dark disc with a light cross (layout CLOSE_ICON), to the start page; [reach]: how far down a touch counts. */
 @Composable
-private fun BoxScope.CloseCross(c: Ctx, close: () -> Unit) {
+private fun BoxScope.CloseCross(c: Ctx, reach: Float, close: () -> Unit) {
     val g = LocalGeo.current
     val d = g.px(30f)
     val x = g.w - g.px(12f) - d
@@ -656,7 +667,7 @@ private fun BoxScope.CloseCross(c: Ctx, close: () -> Unit) {
         .background(Color(0x99303030), CircleShape)) {
         IconAt(c.design.glyph("close"), d / 2, d / 2, Fonts.ICON24, Color(0xFFE0E0E0))
     }
-    Hotspot(g.w - g.px(110f), 0f, g.px(110f), g.px(48f)) { ScreenItems.touched(); close() }
+    Hotspot(g.w - g.px(110f), 0f, g.px(110f), g.px(reach)) { ScreenItems.touched(); close() }
 }
 
 

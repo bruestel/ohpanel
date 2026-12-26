@@ -98,7 +98,7 @@ class Backup(
             // the voice assistant: its provider and its settings
             put("voice", VoiceAssistant.configJson(context))
             // the Spotify app's ID, not the accounts: their logins hold on one panel only (SpotifyAccounts)
-            putJsonObject("spotify") { put("client_id", spotify.clientId) }
+            putJsonObject("spotify") { put("client_id", spotify.clientId); put("speaker", net.bruestel.ohpanel.spotify.SpotifySpeakers.of(context).address) }
             // the picture of one's own behind the pages, which the panel configuration names
             if (withPanel) ownBackground()?.let { put("background_picture", Base64.encodeToString(it.readBytes(), Base64.NO_WRAP)) }
         }
@@ -205,6 +205,7 @@ class Backup(
             ?.let { skipped += "the voice assistant ($it)" }
 
         // (one set: the accounts logged in on this panel with the same ID stay)
+        str(obj(pro?.get("spotify"))?.get("speaker"))?.let { runCatching { net.bruestel.ohpanel.spotify.SpotifySpeakers.of(context).setAddress(it) } }
         str(obj(pro?.get("spotify"))?.get("client_id"))?.takeIf { it.isNotEmpty() }?.let { id ->
             runCatching { spotify.setClient(id) }.onFailure { skipped += "Spotify (${it.message})" }
         }
@@ -241,6 +242,8 @@ class Backup(
         ok = PreviewStore.clear(context) && ok
         ok = VoiceAssistant.reset(context) && ok
         ok = spotify.reset() && ok
+        net.bruestel.ohpanel.spotify.SpotifySpeakers.of(context).reset()
+        net.bruestel.ohpanel.spotify.SpotifyHistory.clear(context, null)
         runCatching { tls.clearServer() }.onFailure { ok = false }
         if (!ok) problems += "not all of OHpanel's settings could be erased"
         if (android) {

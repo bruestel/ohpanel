@@ -623,7 +623,7 @@ private fun ipv6(): List<String> = runCatching {
         .distinct()
 }.getOrElse { emptyList() }
 
-private fun ipv4(): String? = runCatching {
+internal fun ipv4(): String? = runCatching {
     NetworkInterface.getNetworkInterfaces().toList()
         .filter { it.isUp && !it.isLoopback }
         .flatMap { it.inetAddresses.toList() }

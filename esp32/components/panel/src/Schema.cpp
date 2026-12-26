@@ -16,6 +16,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <tuple>
 #include <map>
 #include <set>
@@ -47,9 +48,9 @@ const char *const kColors[] = {"white", "black", "red",  "green",      "blue",
                                "yellow", "brown", "grey", "light-grey", "dark-grey"};
 // the theme's colours, wherever a colour goes -- not in the theme itself
 const char *const kThemeColors[] = {"theme-accent", "theme-text", "theme-dim"};
-const char *const kPageTypes[] = {"buttons", "entities", "cover", "light", "media", "weather", "qr", "system",
+const std::initializer_list<const char *> kPageTypes = {"buttons", "entities", "cover", "light", "media", "weather", "qr", "system",
                                   "media_favorites", "thermostat", "keypad", "image",
-                                  "video"};   // the NSPanel Pro's own: taken, left out here
+                                  "video", "spotify"};   // the NSPanel Pro's own: taken, left out here
 /* The settings page is built in: always there, never configured; a page
    refers to it by this id like to any other. */
 const char *const kSettingsId = "settings";
@@ -1114,10 +1115,7 @@ class Validator {
     const cJSON *id = cJSON_GetObjectItem(pg, "id");
     if (!cJSON_IsString(id) || !valid_slug(id->valuestring))
       fail(member(p, "id"), "must be 1-24 characters a-z 0-9 - (not starting or ending with -)");
-    one_of(pg, "type", p,
-           {kPageTypes[0], kPageTypes[1], kPageTypes[2], kPageTypes[3], kPageTypes[4], kPageTypes[5], kPageTypes[6],
-            kPageTypes[7], kPageTypes[8], kPageTypes[9], kPageTypes[10], kPageTypes[11], kPageTypes[12]},
-           true);
+    one_of(pg, "type", p, kPageTypes, true);
     const cJSON *type = cJSON_GetObjectItem(pg, "type");
     const std::string t = cJSON_IsString(type) ? type->valuestring : "";
     // the info page has a title of its own in the display language
@@ -1429,6 +1427,11 @@ class Validator {
           fail(member(p, "play"), "is required with \"favorites\": the item a favourite's stream goes to");
       }
       item_ref(pg, "play", p);
+    } else if (t == "spotify") {
+      allowed(pg, p, {"id", "type", "title", "icon", "account", "speaker"});
+      string(pg, "account", p, false, 128);
+      string(pg, "speaker", p, false, 64);
+      icon(pg, p);
     } else if (t == "media_favorites") {
       // a station catalogue: an item whose options are "stream URI=key" (its "ohpanel" metadata gives
       // names, icons and logos); the player it plays on when not opened from one
