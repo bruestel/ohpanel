@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -54,6 +55,12 @@ data class TileGrid(val margin: Float, val gap: Float, val tw: Float, val th: Fl
  * there is room to spare.
  */
 fun tileGrid(g: Geo): TileGrid = grid(g, 3)
+
+/**
+ * The scale inside a tile: the design's tile is 96 px; one larger (a wide screen's, few stations on a square one) has
+ * its icon, its texts and their margins grow with it, as on the ESP32. A smaller one keeps the screen's scale.
+ */
+fun Geo.inTile(tw: Float, th: Float): Geo = part(scale = maxOf(s, minOf(tw, th) / 96f))
 
 private fun grid(g: Geo, uprightCols: Int): TileGrid {
     val margin = g.px(12f)
@@ -178,7 +185,7 @@ fun ButtonsPage(c: Ctx, page: JsonObject, act: (Ask?, String?) -> Unit, sheetDot
                 if (!c.visible(b)) continue
                 val x = margin + (i % grid.cols) * (tw + gap)
                 val y = top + (i / grid.cols) * (th + rowGap)
-                Tile(c, page, b, x, y, tw, th, act)
+                CompositionLocalProvider(LocalGeo provides g.inTile(tw, th)) { Tile(c, page, b, x, y, tw, th, act) }
             }
         }
     }

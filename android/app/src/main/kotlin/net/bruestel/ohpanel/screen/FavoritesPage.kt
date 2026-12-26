@@ -16,6 +16,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -97,7 +98,9 @@ fun FavoritesPage(c: Ctx, page: JsonObject, titleOf: (String) -> Unit, sheetDots
         Box(Modifier.fillMaxSize()) {
             for (i in 0 until per) {
                 val s = list.getOrNull(sheet * per + i) ?: continue
-                StationTile(c, s, margin + (i % grid.cols) * (tw + gap), top + (i / grid.cols) * (th + rowGap), tw, th) { play(s) }
+                CompositionLocalProvider(LocalGeo provides g.inTile(tw, th)) {
+                    StationTile(c, s, margin + (i % grid.cols) * (tw + gap), top + (i / grid.cols) * (th + rowGap), tw, th) { play(s) }
+                }
             }
         }
     }
