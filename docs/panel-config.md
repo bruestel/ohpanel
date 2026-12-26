@@ -1396,12 +1396,15 @@ cell. Look yours up by name, e.g.
 `"gridcells": {"forecast": {"x": 689, "y": 351}}` and the place's `"timezone"`. The new API gives the condition
 as a number (`icon_code`), which the rule turns into the words of the `bom` code set, and no text and no
 temperature now. BOM gives each day as its local midnight in UTC (`2026-12-10T14:00:00Z` is 11 December in
-Brisbane): the date is read in the place's zone, else every day shows a day early.
+Brisbane): the date is read in the place's zone, else every day shows a day early. BOM blocks requests with the
+name openHAB's HTTP client sends by itself (a page "Your access is blocked"), so the rule sends a `User-Agent` of
+its own.
 
 ```javascript
 const x = 689, y = 351;                    // your place's forecast grid cell (see above)
 const zone = 'Australia/Brisbane';         // its time zone
 const target = 'Weather_Days';             // the item the panel reads
+const headers = {'User-Agent': 'OHpanel', 'Accept': 'application/json'};   // without them BOM blocks the request
 
 // BOM's icon_code -> the bom code set (BOM's ADFD user guide, table 27 "Weather icons")
 const ICONS = {1: 'sunny', 2: 'clear', 3: 'partly_cloudy', 4: 'cloudy', 6: 'hazy', 8: 'light_rain', 9: 'windy',
@@ -1413,7 +1416,7 @@ rules.JSRule({
   triggers: [triggers.GenericCronTrigger('0 5 */2 * * ?'), triggers.SystemStartlevelTrigger(100)],
   execute: () => {
     const text = actions.HTTP.sendHttpGetRequest('https://api.bom.gov.au/apikey/v1/forecasts/daily/' + x + '/' + y
-                                                 + '?timezone=' + zone, 30000);
+                                                 + '?timezone=' + zone, headers, 30000);
     let bom;
     try {
       bom = JSON.parse(text);
