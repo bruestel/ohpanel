@@ -18,13 +18,16 @@ const msg = ref({ text: '', cls: '' })
 const fail = (e: unknown) => { msg.value = { text: e instanceof Error ? e.message : String(e), cls: 'err' } }
 /* why the last one broke off (the microphone, say) */
 const broke = ref<string | null>(null)
+/* the panel's, as the texts it leads with */
+const language = ref('')
 let timer = 0
 let gone = false
 async function load() {
   clearTimeout(timer)
   try {
-    const a = await getApi<{ view: View | null; error: string | null; sessions: Session[] }>(API)
+    const a = await getApi<{ language: string; view: View | null; error: string | null; sessions: Session[] }>(API)
     broke.value = a.error
+    language.value = a.language
     if (view.value && !a.view) msg.value = a.error ? { text: `Broken off: ${a.error}`, cls: 'err' } : { text: 'Ended: what was recorded is below.', cls: 'ok' }
     view.value = a.view; sessions.value = a.sessions
   } catch { /* next time */ }
@@ -41,12 +44,20 @@ const typed = ref(false)
 watch(() => [props.models, props.chosen], () => {
   if (!word.value) word.value = (props.models.find((m) => !m.built_in) ?? props.models.find((m) => props.chosen.includes(m.id)))?.wake_word ?? ''
 }, { immediate: true })
+/* in the panel's language: "Hey you", a name to call, a greeting */
+const CALLS: Record<string, { you: string; name: string; hello: string }> = {
+  en: { you: 'you', name: 'Jenny', hello: 'Hello' }, de: { you: 'du', name: 'Leni', hello: 'Hallo' },
+  fr: { you: 'toi', name: 'Eugénie', hello: 'Bonjour' }, es: { you: 'tú', name: 'Eugenia', hello: 'Hola' },
+  it: { you: 'tu', name: 'Eugenia', hello: 'Ciao' }, nl: { you: 'jij', name: 'Jenny', hello: 'Hallo' },
+  pt: { you: 'tu', name: 'Eugénia', hello: 'Olá' }, pl: { you: 'ty', name: 'Gienia', hello: 'Cześć' },
+}
 /* phrases with half of the word in them wake it wrongly the easiest; better ones that sound alike are the user's to find */
-watch(word, (w) => {
-  if (typed.value) return
+watch([word, language], ([w, l]) => {
+  if (typed.value || !l) return
+  const call = CALLS[l] ?? CALLS.en!
   const p = w.trim().split(/\s+/)
   const last = p[p.length - 1]
-  const like = p.length > 1 ? [last, `Okay ${last}`, `${p[0]} Leni`, `${p[0]} Google`, `${p[0]} du`] : w.trim() ? ['Hey', 'Okay', 'Hallo'] : []
+  const like = p.length > 1 ? [last, `Okay ${last}`, `${p[0]} ${call.name}`, `${p[0]} Google`, `${p[0]} ${call.you}`] : w.trim() ? ['Hey', 'Okay', call.hello] : []
   // "Okay Nabu": not the word itself among them
   similar.value = [...new Set(like)].filter((x) => x.toLowerCase() !== p.join(' ').toLowerCase()).join(', ')
 }, { immediate: true })

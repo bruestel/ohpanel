@@ -593,8 +593,6 @@ const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: '
         </div>
       </div>
 
-      <WakeTraining :models="wakeModels" :chosen="words" />
-
       <div v-if="draft.provider === OWN" class="card">
         <h2>Timers</h2>
         <p class="sub">“Set a timer for 10 minutes”: the panel counts down at the top and rings when it is due. Stop it
@@ -674,6 +672,8 @@ const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: '
         <p class="msg card-msg" :class="status.screen?.text ? status.screen.cls : glowMsg.cls">{{ status.screen?.text || glowMsg.text }}</p>
         </div>
       </div>
+
+      <WakeTraining :models="wakeModels" :chosen="words" />
       </template>
 
     </form>

@@ -69,6 +69,7 @@ import net.bruestel.ohpanel.diag.Diagnostics
 import net.bruestel.ohpanel.voice.VoiceAssistant
 import net.bruestel.ohpanel.voice.VoiceToken
 import net.bruestel.ohpanel.voice.wake.Take
+import net.bruestel.ohpanel.voice.wake.TrainingTexts
 import net.bruestel.ohpanel.voice.wake.WakeTraining
 import net.bruestel.ohpanel.voice.wake.WakeWord
 import net.bruestel.ohpanel.auth.WebAuth
@@ -985,7 +986,7 @@ class WebServer(
                     call.respond(WakeWord.stateJson())
                 }
                 /* Recordings to train a wake word with (WakeTraining): {"view": what the panel shows now, null: nothing is
-                   recorded, "error": why the last one broke off, "sessions": those kept, the newest first} */
+                   recorded, "error": why the last one broke off, "sessions": those kept, the newest first, "language": the texts'} */
                 get("/api/v1/voice/wake/training") {
                     val v = WakeTraining.view.value
                     val kept = withContext(Dispatchers.IO) { WakeTraining.sessions(context) }
@@ -996,6 +997,7 @@ class WebServer(
                             v.take?.let { put("take", it.slug); put("text", it.text) }
                         })
                         put("error", WakeTraining.error)
+                        put("language", TrainingTexts.language())
                         put("sessions", json.encodeToJsonElement(ListSerializer(WakeTraining.Session.serializer()), kept))
                     })
                 }
