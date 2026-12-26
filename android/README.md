@@ -6,6 +6,7 @@ takes the same panel configuration, draws the same pages and has a web interface
 firmware's.
 
 - **To install it:** [Installation: NSPanel Pro](../docs/install-nspanel-pro.md)
+- **The Spotify page:** [what it does](../docs/panel-config.md#spotify), [setting it up](../docs/install-nspanel-pro.md#spotify)
 - **What it does otherwise than the ESP32:** [Panel configuration, NSPanel Pro](../docs/panel-config.md#nspanel-pro)
 - **The panel itself:** [Inside the NSPanel Pro](../docs/nspanel-pro-gen2.md)
 
@@ -22,7 +23,8 @@ The web interface:
   time server, on the 120 lying or upright
 - **Settings → Security**: password protection (HTTP basic auth, as the ESP32's), https with the
   panel's own CA or yours, an own server certificate, "Always use https", more names
-- **Settings → Spotify**: the household's own Spotify app (its client ID) and the accounts logged in with it; the login
+- **Settings → Spotify**: the household's own Spotify app (its client ID), the accounts logged in with it and the playlists
+  shown beside their own (Spotify's once played, any by its link); the login
   comes back over `site/spotify`, the tokens stay on the panel (encrypted as openHAB's, not in a backup)
 - **Settings → Android**: how OHpanel runs (below), ADB over the network (off unless switched on, port
   settable), the eWeLink app's Home App, its start screen, the one back button, the rules of the Gen2's relays, the apps
@@ -60,7 +62,7 @@ switched off again.
 | `app/src/main/kotlin/.../settings/` | name, timezone, time server |
 | `app/src/main/kotlin/.../system/` | what `/api/v1/info` reports; ADB, apps, root |
 | `app/src/main/kotlin/.../device/` | what differs by the device, chosen by the hardware found (`Device.kt`); `nspanelpro/`: the relays' driver, all about the eWeLink app, the models |
-| `app/src/main/kotlin/.../spotify/` | the Spotify accounts: login, tokens |
+| `app/src/main/kotlin/.../spotify/` | Spotify: the accounts and their tokens, the library and search (Web API), Sonos and Connect as speakers |
 | `app/src/main/kotlin/.../relay/` | the relays for the screen and the web interface, whatever device drives them (`RelayDriver`) |
 | `web/` | the web interface: Vue 3, Vite, TypeScript; built into the APK's `assets/www/` |
 | `panel-editor/` | the ESP32 page's panel editor, copied (its `sync.sh` shows what changed there since) |

@@ -10,7 +10,7 @@ For the NSPanel without "Pro" (EU and US, with an ESP32) see [Installation: NSPa
 
 **Contents:** [Which panel](#which-panel) · [What you need](#what-you-need) ·
 [1. Install OHpanel](#1-install-ohpanel) · [2. Choose how it runs](#2-choose-how-it-runs) ·
-[3. Open the web interface](#3-open-the-web-interface) · [4. Connect openHAB](#4-connect-openhab) ·
+[3. Open the web interface](#3-open-the-web-interface) · [4. Connect openHAB](#4-connect-openhab) · [Spotify](#spotify) ·
 Your model: [Gen2](#nspanel-pro-gen2), [120](#nspanel-pro-120), [86](#nspanel-pro-86-first-generation) ·
 [Updates](#updates) · [Install from a computer (ADB)](#install-from-a-computer-adb) ·
 [Back to the eWeLink app](#back-to-the-ewelink-app) · [Restore Sonoff's firmware](#restore-sonoffs-firmware) ·
@@ -111,6 +111,31 @@ Then build your pages under **Panel**, see [Your first pages](install-nspanel.md
 The configuration is the
 same as the NSPanel's, and one panel's backup can be restored on the other. What the NSPanel Pro does more or
 otherwise, a camera's stream for example: [Panel configuration, NSPanel Pro](panel-config.md#nspanel-pro).
+
+## Spotify
+
+Optional: the [Spotify page](panel-config.md#spotify) plays an account's music on Sonos speakers and Spotify Connect devices, without
+openHAB.
+
+<img src="images/screens/pro-120/spotify-lists.jpg" alt="The Spotify page on the NSPanel Pro 120" width="480">
+
+Spotify lets a panel in only with an app of your own. It is made once, for all your panels, and is free; its owner needs Spotify Premium.
+
+1. Open [Spotify's developer dashboard](https://developer.spotify.com/dashboard) and create an app, with **Web API** ticked. Name and
+   description are up to you.
+2. As its **Redirect URI** enter the address shown under **Settings → Spotify** in the panel's web interface.
+3. Under **User Management** add everyone else who should log in, with their Spotify name and e-mail.
+4. Copy the app's **client ID** to **Settings → Spotify** and save. The client secret is not needed: leave it at Spotify.
+5. **Add an account:** log in at Spotify. It sends you back to the panel over a page of OHpanel, as it accepts no address in a home
+   network; that page stores nothing. Repeat this for each account.
+6. Under **Panel** add a page of the type **Spotify**, choose its account and, if you like, the speaker it begins with. Open it with a
+   tile or a shortcut.
+
+Sonos speakers in the panel's network are found by themselves; one in another network is entered under **Settings → Spotify**. They
+play with the Spotify account set up in the Sonos app. **More playlists** there adds any playlist by its link.
+
+The logins stay on the panel, encrypted, and are not in a backup: after a restore on another panel log in there again. Spotify ends each login after 180
+days; the page says so two weeks before.
 
 ## NSPanel Pro Gen2
 

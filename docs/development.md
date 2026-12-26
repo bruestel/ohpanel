@@ -73,7 +73,7 @@ of languages; edit the JSON, then run it. `esp32/tools/gen_texts.py --check` (in
       test/                  the configurations both check their schema with
     docs/                    the documentation of both, the configuration's schema
     logo/                    the logo, written by make.py
-    site/                    the landing page and the browser flasher
+    site/                    the landing page, the browser flasher and the page a Spotify login comes back over
     tools/                   what belongs to neither alone: the documentation, the website, scripts for users
 
 One board so far: the Sonoff NSPanel (`esp32/boards/nspanel`), in its three variants.
@@ -91,9 +91,10 @@ The web interface runs without a panel: `esp32/demo/mock.js` answers every `/api
     tools/make_hero.py                  # docs/images/hero.png: the README's title picture
 
 `screenshots.mjs` needs Chromium and Node 22, nothing else. After a change to the display design or the web
-interface, run `build_demo.py`, `screenshots.mjs` and `make_hero.py` again: the pictures follow.
+interface, run `build_demo.py`, `screenshots.mjs` and `make_hero.py` again: the pictures follow. Not made by a script are those of the
+Spotify page (`docs/images/screens/pro-*/spotify*.jpg`): an app built for them drew invented music, so that no one's account and no real cover is in them.
 
-The GitHub workflow `pages.yml` publishes the landing page and the browser flasher (`site/`, `site/flash/`) and the demo on GitHub Pages,
+The GitHub workflow `pages.yml` publishes the landing page, the browser flasher and the page a Spotify login comes back over (`site/`, `site/flash/`, `site/spotify/`) and the demo on GitHub Pages,
 and with `tools/pages_updates.py` the files of the latest release and of the latest test build when it is newer
 (`update/stable/`, `update/test/`: per panel the factory image, the firmware and the display design, and
 `update.json` with their versions and SHA-256): what the flasher installs and the web interface's update fetches,

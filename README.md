@@ -60,7 +60,8 @@ NSPanel (ESP32), in place of Sonoff's, and an **Android app** for the NSPanel Pr
 - **HTTPS** with a certificate authority of the panel's own, or one shared by all your panels
 - **Backups** of everything, to move a configuration to another panel, also between NSPanel and NSPanel Pro
 
-Only on the **NSPanel Pro**: a camera's stream or a video as a page, moving weather icons, a background picture of your
+Only on the **NSPanel Pro**: a [Spotify player](docs/panel-config.md#spotify) for Sonos speakers and Spotify Connect devices
+(playlists, albums, search; each of the family with an account of their own), a camera's stream or a video as a page, moving weather icons, a background picture of your
 own, starting other apps, brightness by the light sensor and waking as someone comes close
 ([all differences](docs/panel-config.md#nspanel-pro)).
 
@@ -114,7 +115,16 @@ The pages, on the NSPanel EU; the other panels show the same ones at their own s
 <tr><td align="center">Notifications from openHAB:<br>a warning</td><td align="center">an alert</td><td align="center">a notice; a touch closes it</td></tr>
 </table>
 
-All of them, and the web interface, are in the [demo](https://bruestel.github.io/ohpanel/demo/): the real
+Only on the NSPanel Pro, the [Spotify page](docs/panel-config.md#spotify) with its player, playlists and search (here with invented
+music):
+
+<p>
+<img src="docs/images/screens/pro-120/spotify.jpg" alt="The Spotify player on the NSPanel Pro 120" height="200">
+<img src="docs/images/screens/pro-gen2/spotify-lists.jpg" alt="Playlists on the NSPanel Pro Gen2" height="200">
+<img src="docs/images/screens/pro-gen2/spotify-search.jpg" alt="The search on the NSPanel Pro Gen2" height="200">
+</p>
+
+The NSPanel's pages and its web interface are in the [demo](https://bruestel.github.io/ohpanel/demo/): the real
 web interface with invented data, the preview working.
 
 ## Installation
