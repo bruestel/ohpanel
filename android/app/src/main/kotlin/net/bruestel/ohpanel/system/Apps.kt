@@ -30,11 +30,24 @@ class Apps(private val context: Context) {
         val foreground: Boolean,
         /** why it cannot be stopped here, null if it can */
         @SerialName("no_stop") val noStop: String? = null,
+        /** installed besides, so it can be uninstalled from here ([uninstall]) */
+        val removable: Boolean = false,
         /** what stopping it ends, asked before */
         @SerialName("stop_warning") val stopWarning: String? = null,
     )
 
     companion object {
+        const val EWELINK = "com.eWeLinkControlPanel"
+        fun isSystem(info: ApplicationInfo?) = (info?.flags ?: 0) and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+
+        /** An icon as a PNG, 96 px. */
+        internal fun png(d: android.graphics.drawable.Drawable): ByteArray {
+            val bmp = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+            d.setBounds(0, 0, 96, 96)
+            d.draw(Canvas(bmp))
+            return ByteArrayOutputStream().use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 100, out); out.toByteArray() }
+        }
+
         /**
          * Not stopped from here. A force-stopped app is marked stopped and gets no broadcast until
          * it is started by hand -- not even BOOT_COMPLETED after a restart.
@@ -45,7 +58,7 @@ class Apps(private val context: Context) {
             "com.termux.boot" to "starts SSH and the MQTT broker at boot: stopped, it would not after the next restart",
         )
         private val STOP_WARNING = mapOf(
-            "com.eWeLinkControlPanel" to "Stop the eWeLink app? Zigbee, Matter and the relay rules stop with it. It is " +
+            EWELINK to "Stop the eWeLink app? Zigbee, Matter and the relay rules stop with it. It is " +
                 "Android's home app, so Android starts it again soon.",
             "com.termux" to "Stop Termux? SSH and the MQTT broker stop with it, until the next restart.",
         )
@@ -69,7 +82,8 @@ class Apps(private val context: Context) {
                 label = r.loadLabel(pm).toString(),
                 component = "${a.packageName}/${a.name}",
                 version = runCatching { pm.getPackageInfo(a.packageName, 0).versionName }.getOrNull(),
-                system = info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0,
+                system = isSystem(info),
+                removable = !isSystem(info) && a.packageName != context.packageName,
                 running = a.packageName in processes,
                 foreground = a.packageName == front,
                 noStop = NO_STOP[a.packageName],
@@ -91,6 +105,20 @@ class Apps(private val context: Context) {
         return if (r.ok) null else r.output.ifEmpty { "am force-stop: exit ${r.code}" }
     }
 
+    /** Uninstalls `pkg`, its data with it; null when done, else why not. Only an app installed besides. */
+    fun uninstall(pkg: String, homeApp: String?): String? {
+        val info = runCatching { context.packageManager.getApplicationInfo(pkg, 0) }.getOrNull() ?: return "no such app: $pkg"
+        if (pkg == context.packageName) return "OHpanel cannot uninstall itself"
+        if (isSystem(info)) return "it came with the panel"
+        if (pkg == homeApp) return "it is the panel's Home app: choose another one first"
+        val r = Root.run("pm uninstall ${Root.quote(pkg)}")
+        changed(pkg)
+        return if ("Success" in r.output) null else r.output.trim().ifEmpty { "pm uninstall: exit ${r.code}" }
+    }
+
+    /** `pkg` was installed, updated or removed. */
+    fun changed(pkg: String) { icons.remove(pkg) }
+
     fun canLaunch(pkg: String) = launchers().any { it.activityInfo.packageName == pkg }
 
     /** Starts `pkg` as its launcher entry does; null when done, else why not. */
@@ -105,13 +133,6 @@ class Apps(private val context: Context) {
     fun icon(pkg: String): ByteArray? = icons[pkg] ?: run {
         if (launchers().none { it.activityInfo.packageName == pkg }) return null
         val d = runCatching { context.packageManager.getApplicationIcon(pkg) }.getOrNull() ?: return null
-        val size = 96
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        d.setBounds(0, 0, size, size)
-        d.draw(Canvas(bmp))
-        ByteArrayOutputStream().use { out ->
-            bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
-            out.toByteArray()
-        }.also { icons[pkg] = it }
+        png(d).also { icons[pkg] = it }
     }
 }

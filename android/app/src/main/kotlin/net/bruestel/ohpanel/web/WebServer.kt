@@ -53,7 +53,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import net.bruestel.ohpanel.settings.DeviceSettings
 import net.bruestel.ohpanel.system.AdbControl
+import net.bruestel.ohpanel.system.AppInstall
 import net.bruestel.ohpanel.system.Apps
+import net.bruestel.ohpanel.system.InstallLock
 import net.bruestel.ohpanel.tls.Tls
 import io.ktor.server.request.receiveStream
 import net.bruestel.ohpanel.update.Updater
@@ -133,9 +135,6 @@ class WebServer(
             device, auth, openhabConfig, tls, panel, setup.mode, adb, setup, spotify)
     }
 
-    /** an update being received or installed (POST /api/v1/ota): one at a time */
-    private val otaBusy = java.util.concurrent.atomic.AtomicBoolean(false)
-
     companion object {
         private const val TAG = "OHpanel.Web"
         const val HTTPS_PORT = 8443
@@ -148,6 +147,8 @@ class WebServer(
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val logcat = LogcatBuffer(background)
     private val updater = Updater(context)
+    /** Settings → Android: other apps installed from an APK */
+    private val appInstall = AppInstall(context, apps)
     private val previews = net.bruestel.ohpanel.screen.PreviewStore(context).also { it.warm(background, PanelConfig.current) }
     private var server: EmbeddedServer<NettyApplicationEngine, NettyApplicationEngine.Configuration>? = null
     private var wanted = false   // started, not stopped: checkTls starts it again where it is not there
@@ -705,6 +706,62 @@ class WebServer(
                     if (problem != null) call.respond(HttpStatusCode.BadRequest, fail(problem))
                     else call.respond(buildJsonObject { put("ok", true) })
                 }
+                /* {"package"}: uninstalls an app installed besides, its data with it */
+                post("/api/v1/android/uninstall") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val pkg = (body(call)?.get("package") as? JsonPrimitive)?.contentOrNull
+                        ?: return@post call.respond(HttpStatusCode.BadRequest, fail("package required"))
+                    val problem = withContext(Dispatchers.IO) { apps.uninstall(pkg, EwelinkHome.get()) }
+                    if (problem != null) call.respond(HttpStatusCode.BadRequest, fail(problem))
+                    else call.respond(buildJsonObject { put("ok", true) })
+                }
+                /* Another app's APK (the body): received and looked at, answered with what it is ("offer", with its
+                   "problem" where it cannot be installed here); installed by /apk/install, or let go by /apk/discard */
+                post("/api/v1/android/apk") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    appInstall.begin()?.let { return@post call.respond(HttpStatusCode.Conflict, fail(it)) }
+                    var answered = false
+                    try {
+                        withContext(Dispatchers.IO) { appInstall.clear() }
+                        val room = android.os.StatFs(context.cacheDir.path).availableBytes - AppInstall.ROOM
+                        val most = minOf(AppInstall.MAX_BYTES, room.coerceAtLeast(0))
+                        val told = call.request.header(HttpHeaders.ContentLength)?.toLongOrNull() ?: 0
+                        val large = "larger than the panel has room for (${most / 1048576} MB)"
+                        if (told > most) return@post call.respond(HttpStatusCode.PayloadTooLarge, fail(large))
+                        if (receive(call, appInstall.incoming, most) > most) return@post call.respond(HttpStatusCode.PayloadTooLarge, fail(large))
+                        val offer = withContext(Dispatchers.IO) { appInstall.offer() }
+                            .getOrElse { return@post call.respond(HttpStatusCode.BadRequest, fail(it.message ?: "not an APK")) }
+                        background.launch { delay(AppInstall.OFFER_MS); appInstall.discard(offer.id) }
+                        // free before the answer: the install may be asked for at once
+                        appInstall.received(true); answered = true
+                        call.respond(buildJsonObject { put("ok", true); put("offer", json.encodeToJsonElement(AppInstall.Offer.serializer(), offer)) })
+                    } finally {
+                        if (!answered) appInstall.received(false)
+                    }
+                }
+                /* the install running, or the last one's outcome; null: none since OHpanel started */
+                get("/api/v1/android/apk") {
+                    call.respond(buildJsonObject { put("job", appInstall.job()?.let { json.encodeToJsonElement(AppInstall.Job.serializer(), it) } ?: JsonNull) })
+                }
+                get("/api/v1/android/apk/icon/{id}") {
+                    val png = appInstall.icon(call.parameters["id"].orEmpty()) ?: return@get call.respond(HttpStatusCode.NotFound)
+                    call.respondBytes(png, ContentType.Image.PNG)
+                }
+                /* {"id": the offer's, "optimise": compiled ahead of time after it} */
+                post("/api/v1/android/apk/install") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val body = body(call) ?: return@post call.respond(HttpStatusCode.BadRequest, fail("bad body"))
+                    appInstall.agree((body["id"] as? JsonPrimitive)?.contentOrNull.orEmpty())
+                        ?.let { return@post call.respond(HttpStatusCode.Conflict, fail(it)) }
+                    val optimise = (body["optimise"] as? JsonPrimitive)?.booleanOrNull == true
+                    background.launch { appInstall.run(optimise) }
+                    call.respond(buildJsonObject { put("ok", true) })
+                }
+                post("/api/v1/android/apk/discard") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    appInstall.discard((body(call)?.get("id") as? JsonPrimitive)?.contentOrNull.orEmpty())
+                    call.respond(buildJsonObject { put("ok", true) })
+                }
                 get("/api/v1/android/icon/{package}") {
                     val pkg = call.parameters["package"].orEmpty().removeSuffix(".png")
                     val png = apps.icon(pkg) ?: return@get call.respond(HttpStatusCode.NotFound)
@@ -1055,34 +1112,14 @@ class WebServer(
                 post("/api/v1/ota") {
                     if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
                     // one at a time: they share the file the APK is received into
-                    if (!otaBusy.compareAndSet(false, true))
-                        return@post call.respond(HttpStatusCode.Conflict, fail("an update is running already"))
+                    InstallLock.take(InstallLock.UPDATE)?.let { return@post call.respond(HttpStatusCode.Conflict, fail(it)) }
                     var installing = false
                     try {
                         val downgrade = call.request.queryParameters["downgrade"] == "1"
                         val apk = updater.incoming
                         Transfer.upload(call.request.header(HttpHeaders.ContentLength)?.toLongOrNull() ?: 0)
                         val size = try {
-                            withContext(Dispatchers.IO) {
-                                apk.parentFile?.mkdirs()
-                                var n = 0L
-                                call.receiveChannel().let { input ->
-                                    apk.outputStream().use { out ->
-                                        val buf = ByteArray(64 * 1024)
-                                        while (true) {
-                                            // nothing for a minute: whoever sends is gone (its WiFi lost)
-                                            val r = withTimeoutOrNull(OTA_SILENCE_MS) { input.readAvailable(buf, 0, buf.size) }
-                                                ?: throw java.io.IOException("nothing came for ${OTA_SILENCE_MS / 1000} s")
-                                            if (r < 0) break
-                                            n += r
-                                            Transfer.received(n)
-                                            if (n > Updater.MAX_BYTES) break
-                                            out.write(buf, 0, r)
-                                        }
-                                    }
-                                }
-                                n
-                            }
+                            receive(call, apk, Updater.MAX_BYTES) { Transfer.received(it) }
                         } catch (e: Exception) {
                             // broken off (the page closed, the network gone): not left "running" for every page
                             apk.delete(); Transfer.failed("the upload broke off")
@@ -1105,14 +1142,14 @@ class WebServer(
                                 delay(800)
                                 updater.install(apk, downgrade)?.let { Transfer.failed(it) }   // returns only when it failed
                             } finally {
-                                otaBusy.set(false)
+                                InstallLock.release()
                             }
                         }
                         call.respond(buildJsonObject {
                             put("ok", true); put("installing", updater.describe(apk) ?: "?"); put("bytes", size)
                         })
                     } finally {
-                        if (!installing) otaBusy.set(false)
+                        if (!installing) InstallLock.release()
                     }
                 }
                 get("/api/{rest...}") {
@@ -1195,6 +1232,27 @@ class WebServer(
             problem?.let { put("error", it) }
             put("setup", state)
         })
+    }
+
+    /** The request's body into [file], [progress] told as it comes; how much it was -- more than [most]: broken off there. */
+    private suspend fun receive(call: RoutingCall, file: java.io.File, most: Long, progress: (Long) -> Unit = {}): Long = withContext(Dispatchers.IO) {
+        file.parentFile?.mkdirs()
+        var n = 0L
+        val input = call.receiveChannel()
+        file.outputStream().use { out ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                // nothing for a minute: whoever sends is gone (its WiFi lost)
+                val r = withTimeoutOrNull(OTA_SILENCE_MS) { input.readAvailable(buf, 0, buf.size) }
+                    ?: throw java.io.IOException("nothing came for ${OTA_SILENCE_MS / 1000} s")
+                if (r < 0) break
+                n += r
+                progress(n)
+                if (n > most) break
+                out.write(buf, 0, r)
+            }
+        }
+        n
     }
 
     private fun fail(error: String) = buildJsonObject { put("ok", false); put("error", error) }

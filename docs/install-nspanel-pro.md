@@ -10,7 +10,7 @@ For the NSPanel without "Pro" (EU and US, with an ESP32) see [Installation: NSPa
 
 **Contents:** [Which panel](#which-panel) · [What you need](#what-you-need) ·
 [1. Install OHpanel](#1-install-ohpanel) · [2. Choose how it runs](#2-choose-how-it-runs) ·
-[3. Open the web interface](#3-open-the-web-interface) · [4. Connect openHAB](#4-connect-openhab) · [Spotify](#spotify) ·
+[3. Open the web interface](#3-open-the-web-interface) · [4. Connect openHAB](#4-connect-openhab) · [Spotify](#spotify) · [Other apps](#other-apps) ·
 Your model: [Gen2](#nspanel-pro-gen2), [120](#nspanel-pro-120), [86](#nspanel-pro-86-first-generation) ·
 [Updates](#updates) · [Install from a computer (ADB)](#install-from-a-computer-adb) ·
 [Back to the eWeLink app](#back-to-the-ewelink-app) · [Restore Sonoff's firmware](#restore-sonoffs-firmware) ·
@@ -136,6 +136,22 @@ play with the Spotify account set up in the Sonos app. **More playlists** there 
 
 The logins stay on the panel, encrypted, and are not in a backup: after a restore on another panel log in there again. Spotify ends each login after 180
 days; the page says so two weeks before.
+
+## Other apps
+
+**Settings → Android → Apps** lists the apps on the panel and starts and stops them. **Install an app** below the list puts another one on it, without
+ADB: choose its `.apk` or drop it there. The panel looks at it first and shows its name and version, whether it is new or an update, and
+why it cannot be installed here, if so (made for a newer Android, for another processor, signed with another key than the
+one on the panel, no room). It is installed once you agree.
+
+- **Optimise it afterwards** has Android translate the whole app ahead of time: it starts and runs faster. That takes up to a few minutes, in which the panel is
+  slower, and some more room.
+- **Android version:** the Gen2 has Android 11, the first generation 8.1. Many apps come in several APKs; a single one is needed, often called *universal*, for
+  `arm64-v8a` or `armeabi-v7a`. Bundles (`.apks`, `.xapk`) are not taken. The panel has no Google Play services.
+- **Uninstall** removes an app installed besides, its data with it. Those that came with the panel stay.
+- A tile or a shortcut starts an app: [`action: app`](panel-config.md#buttons-up-to-12-buttons).
+
+Without a password (**Settings → Security**) anyone in your network can do this too.
 
 ## NSPanel Pro Gen2
 

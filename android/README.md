@@ -28,7 +28,7 @@ The web interface:
   comes back over `site/spotify`, the tokens stay on the panel (encrypted as openHAB's, not in a backup)
 - **Settings → Android**: how OHpanel runs (below), ADB over the network (off unless switched on, port
   settable), the eWeLink app's Home App, its start screen, the one back button, the rules of the Gen2's relays, the apps
-  on the panel to start and stop
+  on the panel to start and stop, others installed from an APK (`system/AppInstall.kt`) and uninstalled
 - **Settings → Firmware** and **Maintenance**: updates (below), backup and restore, restart, reset
 - **Diagnostics**: the log, crashes
 

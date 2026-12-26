@@ -3,6 +3,7 @@ import DocLink from '@/components/DocLink.vue'
 import { computed, ref, watch } from 'vue'
 import { postJson, useAndroid, useInfo, withHost, type AdbState, type BackButton, type SetupState } from '@/api'
 import DotText from '@/components/DotText.vue'
+import InstallApp from '@/components/InstallApp.vue'
 import SetupDialog from '@/components/SetupDialog.vue'
 import RelayModesCard from '@/components/RelayModesCard.vue'
 
@@ -81,6 +82,20 @@ async function stop(pkg: string, label: string, warning: string | null) {
     await postJson('/api/v1/android/stop', { package: pkg })
     appMsg.value = { text: `${label} stopped.`, cls: 'ok' }
     window.setTimeout(reload, 1000)
+  } catch (e) {
+    appMsg.value = { text: e instanceof Error ? e.message : String(e), cls: 'err' }
+  } finally {
+    starting.value = null
+  }
+}
+
+async function uninstall(pkg: string, label: string) {
+  if (!confirm(`Uninstall ${label}? Its data on the panel is deleted with it.`)) return
+  starting.value = pkg
+  try {
+    await postJson('/api/v1/android/uninstall', { package: pkg })
+    appMsg.value = { text: `${label} uninstalled.`, cls: 'ok' }
+    reload()
   } catch (e) {
     appMsg.value = { text: e instanceof Error ? e.message : String(e), cls: 'err' }
   } finally {
@@ -243,19 +258,21 @@ const relays = computed(() => (panelInfo.value?.panel?.relays ?? 0) > 0)
     </div>
 
     <div class="card">
-      <h2>Apps</h2>
+      <h2>Apps<DocLink path="docs/install-nspanel-pro.md#other-apps" /></h2>
       <p class="sub">The apps on the panel that can be started. Start (or Open, while it runs) brings one to the front on the panel's screen, Stop ends
         it (it starts again only when started, not at boot either). Not offered for OHpanel itself, the panel's own
         tool (测试工具) and Termux:Boot, which starts SSH and the MQTT broker at boot.</p>
       <div class="stats apps">
         <div v-for="a in shownApps" :key="a.component" class="stat app">
           <span class="who">
-            <img :src="`/api/v1/android/icon/${a.package}.png`" alt="" loading="lazy">
+            <img :src="`/api/v1/android/icon/${a.package}.png?v=${a.version ?? ''}`" alt="" loading="lazy">
             <span>{{ a.label }}<em v-if="a.package === android?.home_app" class="tag">home app</em><small>{{ a.package }}{{ a.version ? ` · ${a.version}` : '' }}{{ a.system ? ' · system' : '' }}</small></span>
           </span>
           <b>
             <DotText :state="a.foreground ? 'ok' : a.running ? 'ok' : ''"
               :text="a.foreground ? 'in front' : a.running ? 'running' : 'not running'" />
+            <button v-if="a.removable" class="b sec" type="button" :disabled="starting !== null"
+              @click="uninstall(a.package, a.label)">Uninstall</button>
             <button v-if="!a.no_stop" class="b sec" type="button" :disabled="starting !== null || !a.running"
               @click="stop(a.package, a.label, a.stop_warning)">Stop</button>
             <button class="b sec" type="button" :disabled="starting !== null || a.foreground"
@@ -270,6 +287,7 @@ const relays = computed(() => (panelInfo.value?.panel?.relays ?? 0) > 0)
         {{ allApps ? 'Hide the system apps' : `${hiddenCount} more: the firmware's system apps` }}
       </button>
       <span class="msg" :class="appMsg.cls">{{ appMsg.text }}</span>
+      <InstallApp @installed="reload" />
     </div>
 
     <div class="card">

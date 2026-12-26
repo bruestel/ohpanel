@@ -2,15 +2,14 @@ package net.bruestel.ohpanel.update
 
 import android.content.Context
 import android.content.pm.PackageInfo
-import android.os.Build
-import android.content.pm.PackageManager
 import android.util.Log
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import net.bruestel.ohpanel.system.Root
 import net.bruestel.ohpanel.system.Installer
+import net.bruestel.ohpanel.system.Packages
+import net.bruestel.ohpanel.system.build
 import java.io.File
-import java.security.MessageDigest
 
 /**
  * Updates OHpanel from an APK sent to the web interface (POST /api/v1/ota, as the ESP32's firmware update):
@@ -105,18 +104,6 @@ class Updater(private val context: Context) {
     private fun info(pkg: String): PackageInfo? =
         runCatching { context.packageManager.getPackageInfo(pkg, SIGNERS_FLAG) }.getOrNull()
 
-    /** The signers' certificates asked for: Android 9's way, or the old one on Android 8.1 (the Pro's first generation). */
-    @Suppress("DEPRECATION")
-    private val SIGNERS_FLAG =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
-
-    @Suppress("DEPRECATION")
-    private val PackageInfo.build: Long
-        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) longVersionCode else versionCode.toLong()
-
-    @Suppress("DEPRECATION")
-    private fun signers(p: PackageInfo): List<String> =
-        (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) p.signingInfo?.apkContentsSigners else p.signatures).orEmpty().map { sig ->
-            MessageDigest.getInstance("SHA-256").digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
-        }
+    private val SIGNERS_FLAG = Packages.SIGNERS_FLAG
+    private fun signers(p: PackageInfo) = Packages.signers(p)
 }

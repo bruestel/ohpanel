@@ -51,6 +51,12 @@ object Installer {
         // once: asked again by this start, or by the next while the install still runs (its APK staged till its end; an older one was left behind),
         // it would install once more
         if (!issued.compareAndSet(false, true)) return
+        InstallLock.await(InstallLock.RESTART)   // an app being installed: not broken off
+        // still here some minutes later: it failed, others may go on
+        Thread {
+            for (i in 1..36) { Thread.sleep(5_000); if (Root.run("[ -e $staged ]").code != 0) break }
+            InstallLock.release()
+        }.apply { name = "reinstall"; isDaemon = true }.start()
         if (Root.run("[ -n \"\$(find $staged -mmin -15 2>/dev/null)\" ]").code == 0) { Log.i(TAG, "no installer recorded: installing anew already"); return }
         Log.i(TAG, "no installer recorded: installing anew with $PACKAGE_INSTALLER")
         Root.run("cp ${Root.quote(apk)} $staged && chmod 644 $staged && " +

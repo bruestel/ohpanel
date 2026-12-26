@@ -136,8 +136,20 @@ export interface AndroidApp {
   foreground: boolean
   /** why it cannot be stopped here, null if it can */
   no_stop: string | null
+  /** installed besides: it can be uninstalled here */
+  removable: boolean
   /** what stopping it ends, asked before */
   stop_warning: string | null
+}
+/** An APK sent to the panel (AppInstall.kt): what it is; problem: why it cannot be installed there */
+export interface ApkOffer {
+  id: string; package: string; label: string; version: string
+  installed: string | null; kind: 'new' | 'update' | 'same' | 'older'; size: number; problem: string | null
+}
+/** The install running, or the last one's outcome */
+export interface ApkJob {
+  phase: 'installing' | 'optimising' | 'done' | 'failed'
+  label: string; version: string; note: string | null; phase_ms: number
 }
 export interface AndroidAnswer {
   adb: AdbState

@@ -68,6 +68,19 @@ object SelfCompile {
     /** Not compiled in this process (it is installed anew, Installer): what waits for it may start. */
     fun skip() { checkedNow.value = true }
 
+    /** All of [pkg] compiled, some minutes for a large app; whether it is ([filter]: not a debuggable one, nor one without code). */
+    fun speed(pkg: String): Boolean {
+        // Android's compiler now and then falls over on the panel (dex2oat, SIGSEGV in its code generator) and does
+        // it right the next time: tried again, a few times
+        for (attempt in 1..ATTEMPTS) {
+            val r = runCatching { Root.run("cmd package compile -m speed -f ${Root.quote(pkg)}") }.getOrNull()
+            Log.i(TAG, "$pkg compiled: ${r?.output?.ifEmpty { "exit ${r.code}" } ?: "failed"}")
+            if (runCatching { filter(pkg) }.getOrNull() == "speed") return true
+            if (attempt < ATTEMPTS) { Log.w(TAG, "not compiled (try $attempt of $ATTEMPTS): again"); Thread.sleep(5_000) }
+        }
+        return false
+    }
+
     fun ensure(context: Context) {
         val pkg = context.packageName
         val now = runCatching {
@@ -83,17 +96,7 @@ object SelfCompile {
         checkedNow.value = true
         if (!needed) return
         Log.i(TAG, "compiled as \"$now\": compiling all of it")
-        // Android's compiler now and then falls over on the panel (dex2oat, SIGSEGV in its code generator) and does
-        // it right the next time: tried again, a few times
-        var done = false
-        for (attempt in 1..ATTEMPTS) {
-            val r = runCatching { Root.run("cmd package compile -m speed -f $pkg") }.getOrNull()
-            Log.i(TAG, "compiled: ${r?.output?.ifEmpty { "exit ${r.code}" } ?: "failed"}")
-            done = runCatching { filter(pkg) }.getOrNull() == "speed"
-            if (done) break
-            if (attempt < ATTEMPTS) { Log.w(TAG, "not compiled (try $attempt of $ATTEMPTS): again"); Thread.sleep(5_000) }
-        }
-        if (!done) { since.value = 0L; return }
+        if (!speed(pkg)) { since.value = 0L; return }
         // how long it took here: the start screen's estimate next time (each panel its own)
         val took = System.currentTimeMillis() - since.value
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(TOOK, took).commit()
@@ -103,6 +106,7 @@ object SelfCompile {
             val pm = context.getSystemService(PowerManager::class.java)
             while (pm.isInteractive && !startScreenShown) Thread.sleep(30_000)
         }
+        InstallLock.await(InstallLock.RESTART)   // an app being installed, an update: not broken off
         Log.i(TAG, "starting anew with the compiled code")
         // the screen brought back by the service as Android restarts it (relaunch): a command started from here
         // for that dies with this app on Android 11 (its whole process group is ended)
