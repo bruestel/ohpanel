@@ -4,6 +4,7 @@ The panel variant a firmware is built for, and the files that differ by it:
     eu            the NSPanel EU (landscape, its frame hiding the rightmost 30 px), PlatformIO environment nspanel
     us            the NSPanel US (portrait), environment nspanel-us
     us-landscape  the NSPanel US mounted on its side, its buttons on the right, environment nspanel-us-landscape
+    s3-4848s040   the ESP32-S3-4848S040 4.0" 480x480 panel, environment s3-4848s040
 
 A build hook takes it from its PlatformIO environment (custom_variant, platformio.ini), everything else from
 OHPANEL_VARIANT (eu when unset) -- as boards/nspanel/nextion/build.sh hands it to the design's scripts
@@ -19,9 +20,12 @@ import os
 import pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-VARIANTS = ("eu", "us", "us-landscape")
+VARIANTS = ("eu", "us", "us-landscape", "s3-4848s040")
 # the PlatformIO environment of each (platformio.ini)
-ENVIRONMENTS = {"eu": "nspanel", "us": "nspanel-us", "us-landscape": "nspanel-us-landscape"}
+ENVIRONMENTS = {"eu": "nspanel", "us": "nspanel-us", "us-landscape": "nspanel-us-landscape",
+                "s3-4848s040": "s3-4848s040"}
+# board implementation directory under boards/ (OHPANEL_BOARD in CMake)
+BOARD_KINDS = {"s3-4848s040": "s3"}
 
 
 def current(env=None) -> str:
@@ -35,12 +39,30 @@ def current(env=None) -> str:
     return name
 
 
+def board_kind(name: str) -> str:
+    """The hardware implementation directory under boards/."""
+    return BOARD_KINDS.get(name, "nspanel")
+
+
+def is_nextion(name: str) -> bool:
+    return board_kind(name) == "nspanel"
+
+
+def project(name: str) -> str:
+    """project_name in the app descriptor (strict OTA isolation)."""
+    return "ohpanel" if name == "eu" else f"ohpanel-{name}"
+
+
 def board(name: str) -> str:
     """The board in the release files' names."""
+    if board_kind(name) == "s3":
+        return name
     return f"nspanel-{name}"
 
 
 def manifest(name: str) -> pathlib.Path:
+    if board_kind(name) == "s3":
+        return ROOT / "boards" / "s3" / f"display-manifest-{name}.json"
     return ROOT / "boards" / "nspanel" / "nextion" / f"display-manifest-{name}.json"
 
 

@@ -1,0 +1,241 @@
+#include "appdisplay/S3Assets.h"
+
+#ifdef OHPANEL_HOST
+#include <zlib.h>
+#else
+#include <miniz.h>
+#endif
+
+#include <cstdlib>
+#include <cstring>
+
+namespace appdisplay::s3 {
+
+namespace {
+
+uint16_t u16(const uint8_t *p) { return static_cast<uint16_t>(p[0] | (p[1] << 8)); }
+uint32_t u32(const uint8_t *p) {
+  return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) |
+         (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24);
+}
+
+}  // namespace
+
+bool Package::inflate(const uint8_t *src, size_t src_size, size_t raw_size, std::vector<uint8_t> &out) {
+  out.resize(raw_size);
+#ifdef OHPANEL_HOST
+  uLongf got = static_cast<uLongf>(raw_size);
+  return uncompress(out.data(), &got, src, static_cast<uLong>(src_size)) == Z_OK && got == raw_size;
+#else
+  // *pOut_buf_size is the available output capacity on entry and the bytes
+  // written on return; 0 here made every font and picture fail to inflate.
+  size_t in_len = src_size, got = raw_size;
+  auto *inflator = static_cast<tinfl_decompressor *>(std::malloc(sizeof(tinfl_decompressor)));
+  if (!inflator)
+    return false;
+  tinfl_init(inflator);
+  const tinfl_status st =
+      tinfl_decompress(inflator, src, &in_len, out.data(), out.data(), &got,
+                       TINFL_FLAG_PARSE_ZLIB_HEADER | TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF);
+  std::free(inflator);
+  return st == TINFL_STATUS_DONE && got == raw_size;
+#endif
+}
+
+bool Package::parse_font(std::vector<uint8_t> data, Font &out) {
+  if (data.size() < 44 || data[0] != 0x04 || data[1] != 0xFF || data[2] != 0x00 || data[3] != 0x0A)
+    return false;
+  out = Font{};
+  out.height = data[7];
+  out.glyph_count = u32(&data[0x0C]);
+  out.table_offset = 44u + data[0x11];
+  if (out.table_offset + 10ull * out.glyph_count > data.size())
+    return false;
+  out.data = std::move(data);
+  return out.height > 0;
+}
+
+namespace {
+
+// Binary-search the sorted glyph table of a font. Returns false when absent or
+// the entry lies outside the font data.
+bool find_glyph_entry(const Font &font, uint16_t code, uint8_t &width, uint8_t &left, uint8_t &right,
+                      uint32_t &start, uint16_t &len) {
+  if (font.data.size() < font.table_offset + 10ull * font.glyph_count)
+    return false;
+  uint32_t lo = 0, hi = font.glyph_count;
+  while (lo < hi) {
+    const uint32_t mid = lo + (hi - lo) / 2;
+    const uint8_t *at = &font.data[font.table_offset + 10ull * mid];
+    const uint16_t c = u16(at);
+    if (c == code) {
+      width = at[2];
+      left = at[3];
+      right = at[4];
+      const uint32_t off = static_cast<uint32_t>(at[5]) | (static_cast<uint32_t>(at[6]) << 8) |
+                           (static_cast<uint32_t>(at[7]) << 16);
+      len = u16(at + 8);
+      const uint64_t s = static_cast<uint64_t>(font.table_offset) + off;
+      if (s + len > font.data.size() || len == 0)
+        return false;
+      start = static_cast<uint32_t>(s);
+      return true;
+    }
+    if (c < code)
+      lo = mid + 1;
+    else
+      hi = mid;
+  }
+  return false;
+}
+
+}  // namespace
+
+bool Font::has_glyph(uint16_t code) const {
+  uint8_t width = 0, left = 0, right = 0;
+  uint32_t start = 0;
+  uint16_t len = 0;
+  return find_glyph_entry(*this, code, width, left, right, start, len);
+}
+
+const Glyph *Font::ensure_glyph(uint16_t code) {
+  auto it = glyphs.find(code);
+  if (it != glyphs.end())
+    return &it->second;
+
+  uint8_t width = 0, left = 0, right = 0;
+  uint32_t start = 0;
+  uint16_t len = 0;
+  if (!find_glyph_entry(*this, code, width, left, right, start, len))
+    return nullptr;
+
+  Glyph g;
+  g.width = width;
+  g.left = left;
+  g.right = right;
+  const uint8_t *glyph = &data[start];
+  const bool alpha = glyph[0] == 3;
+  const int bw = g.left + g.width + g.right;
+  const size_t need = static_cast<size_t>(bw) * height;
+  g.pixels.reserve(need);
+  for (size_t k = 1; k < len; k++) {
+    const uint8_t b = glyph[k];
+    const uint8_t kind = b >> 5;
+    const uint8_t n = b & 31;
+    const auto add = [&](uint8_t v, int reps) {
+      for (int r = 0; r < reps && g.pixels.size() < need; r++)
+        g.pixels.push_back(v);
+    };
+    if (kind == 0)
+      add(0, n);
+    else if (kind == 1)
+      add(7, n);
+    else if (kind == 2 || kind == 3) {
+      add(0, n);
+      add(7, kind - 1);
+    } else if (alpha && (kind == 4 || kind == 5)) {
+      add(0, (b >> 3) & 7);
+      add(b & 7, 1);
+    } else if (alpha) {
+      add((b >> 3) & 7, 1);
+      add(b & 7, 1);
+    } else if (kind == 4 || kind == 5) {
+      add(0, n);
+      add(7, kind - 1);
+    } else {
+      add(0, (b >> 3) & 7);
+      add(7, b & 7);
+    }
+  }
+  g.pixels.resize(need, 0);
+
+  // Keep the cache bounded: a full icon font has thousands of glyphs, and the
+  // cache is per font (several fonts stay resident at once).
+  constexpr size_t kGlyphCacheBytes = 64 * 1024;
+  if (!glyphs.empty() && cache_bytes + g.pixels.size() > kGlyphCacheBytes) {
+    glyphs.clear();
+    cache_bytes = 0;
+  }
+  cache_bytes += g.pixels.size();
+  auto [ins, ok] = glyphs.emplace(code, std::move(g));
+  (void)ok;
+  return &ins->second;
+}
+
+bool Package::open(const uint8_t *data, size_t size) {
+  if (!data || size < 32 || std::memcmp(data, "OHS3A2\0\0", 8) != 0)
+    return false;
+  data_ = data;
+  size_ = size;
+  n_fonts_ = u32(data + 16);
+  n_records_ = u32(data + 20);
+  n_ids_ = u32(data + 24);
+  const uint64_t need = 32ull + 16ull * n_fonts_ + 20ull * n_records_ + 8ull * n_ids_;
+  return need <= size;
+}
+
+bool Package::font_data(int id, std::vector<uint8_t> &out) {
+  if (!data_)
+    return false;
+  for (uint32_t i = 0; i < n_fonts_; i++) {
+    const uint8_t *e = data_ + 32 + 16ull * i;
+    if (static_cast<int>(u16(e)) != id)
+      continue;
+    const uint32_t raw = u32(e + 4), comp = u32(e + 8), off = u32(e + 12);
+    if (static_cast<uint64_t>(off) + comp > size_)
+      return false;
+    return inflate(data_ + off, comp, raw, out);
+  }
+  return false;
+}
+
+bool Package::picture(int id, Picture &out) {
+  if (!data_)
+    return false;
+  uint32_t record = UINT32_MAX;
+  const uint8_t *map = data_ + 32 + 16ull * n_fonts_ + 20ull * n_records_;
+  for (uint32_t i = 0; i < n_ids_; i++) {
+    if (u32(map + 8ull * i) == static_cast<uint32_t>(id)) {
+      record = u32(map + 8ull * i + 4);
+      break;
+    }
+  }
+  if (record == UINT32_MAX || record >= n_records_)
+    return false;
+  const uint8_t *e = data_ + 32 + 16ull * n_fonts_ + 20ull * record;
+  const int w = u16(e), h = u16(e + 2), flags = u16(e + 4);
+  const uint32_t raw = u32(e + 8), comp = u32(e + 12), off = u32(e + 16);
+  if (static_cast<uint64_t>(off) + comp > size_)
+    return false;
+  std::vector<uint8_t> bytes;
+  if (!inflate(data_ + off, comp, raw, bytes))
+    return false;
+  const size_t n = static_cast<size_t>(w) * h;
+  if (bytes.size() < n * 2 + ((flags & 1) ? n : 0))
+    return false;
+  out = Picture{};
+  out.w = w;
+  out.h = h;
+  out.alpha = (flags & 1) != 0;
+  out.rgb.resize(n);
+  std::memcpy(out.rgb.data(), bytes.data(), n * 2);
+  if (out.alpha) {
+    out.a.resize(n);
+    std::memcpy(out.a.data(), bytes.data() + n * 2, n);
+  }
+  return true;
+}
+
+// Load the S3 asset package linked as a binary object.
+extern "C" {
+extern const uint8_t s3_assets_bin_start[] asm("_binary_s3_assets_bin_start");
+extern const uint8_t s3_assets_bin_end[] asm("_binary_s3_assets_bin_end");
+}
+
+bool Package::load() {
+  const uint8_t *data = s3_assets_bin_start;
+  size_t size = static_cast<size_t>(s3_assets_bin_end - s3_assets_bin_start);
+  return open(data, size);
+}
+
+}  // namespace appdisplay::s3

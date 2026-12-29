@@ -40,7 +40,7 @@ def generate(src=SRC, layout=None, out=OUT):
         if not pathlib.Path(f).is_file():
             raise SystemExit(f"gen_ui_asset: {f} not found")
     from strip_ui import strip_html  # noqa: E402
-    raw = strip_html(pathlib.Path(src).read_text()).encode()
+    raw = strip_html(pathlib.Path(src).read_text(encoding="utf-8")).encode()
     check_startup(raw)
     layout_bytes = pathlib.Path(layout).read_bytes()
     json.loads(layout_bytes)   # a broken file fails here, not as an empty preview
@@ -53,11 +53,11 @@ def generate(src=SRC, layout=None, out=OUT):
         + c_array("ui_layout_json_gz", gzip.compress(layout_bytes, compresslevel=9, mtime=0))
     )
     out = pathlib.Path(out)
-    if out.is_file() and out.read_text() == text:
+    if out.is_file() and out.read_text(encoding="utf-8") == text:
         print(f"gen_ui_asset: unchanged ({len(raw)} -> {len(packed)} bytes)")
         return
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(text)
+    out.write_text(text, encoding="utf-8")
     print(f"gen_ui_asset: index.html {len(raw)} -> {len(packed)} bytes gzip")
 
 
@@ -83,7 +83,7 @@ def check_startup(raw):
         page.write_bytes(raw)
         # the scripts parse (stripping went right), then the page starts
         script = page.with_suffix(".js")
-        script.write_text("\n".join(re.findall(r"<script[^>]*>(.*?)</script>", page.read_text(), re.S)))
+        script.write_text("\n".join(re.findall(r"<script[^>]*>(.*?)</script>", page.read_text(encoding="utf-8"), re.S)), encoding="utf-8")
         result = subprocess.run(["node", "--check", str(script)], capture_output=True, text=True)
         if result.returncode != 0:
             raise SystemExit("gen_ui_asset: the stripped interface does not parse:\n" + result.stderr.strip())

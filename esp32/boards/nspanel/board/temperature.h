@@ -25,4 +25,7 @@ double celsius();
 /* As measured, without the offset -- for working out the offset. */
 double raw_celsius();
 
+/* True if the sensor is available and has a valid reading. */
+bool available();
+
 }  // namespace temperature
