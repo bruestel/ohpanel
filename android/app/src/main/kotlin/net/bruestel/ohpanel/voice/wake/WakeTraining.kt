@@ -142,23 +142,34 @@ object WakeTraining {
         if (word.isBlank() || word.length > 40) return "word: the wake word, 40 characters at most"
         if (similar.size > Take.MAX_SIMILAR || similar.any { it.isBlank() || it.length > 40 }) return "similar: ${Take.MAX_SIMILAR} phrases at most, 40 characters each"
         if (similar.any { it.equals(word, true) }) return "similar: not the wake word itself"
+        val at = System.currentTimeMillis()
+        val plan = Take.plan(word, similar)
+        return lead(c, Session("${at.toString(36)}-${Take.slug(person)}", person, word, panel, model, TrainingTexts.language(), at, plan.size), plan)
+    }
+
+    /** One of those kept once more; the old one stays until the new one is good. Why not, or null. Nothing is deleted between its reading and [view]. */
+    @Synchronized fun again(c: Context, id: String, file: String): String? {
+        val s = session(c, id) ?: return "no such recordings"
+        val k = s.clips.firstOrNull { it.file == file } ?: return "no such recording"
+        val t = Take.of(k.kind, k.text, k.metres, k.side, k.style) ?: return "it cannot be recorded again"
+        return lead(c, s, listOf(t), file.substringBefore('-').toIntOrNull() ?: return "it cannot be recorded again")
+    }
+
+    /** [only]: the number of the one take to replace; null: all of them, from the first. */
+    private fun lead(c: Context, s: Session, plan: List<Take>, only: Int? = null): String? {
         if (c.filesDir.usableSpace < MIN_FREE) return "not enough room on the panel"
         if (!android.provider.Settings.canDrawOverlays(c)) return "OHpanel may not draw on the screen yet: try again in a minute"
         // its Stop would be under the training's screen
         if (VoiceTimers.isRinging()) return "a timer is ringing: stop it first"
         if (!MicRecorder.busy.compareAndSet(false, true)) return "the microphone is in use: try again in a moment"
-        val lang = TrainingTexts.language()
-        val plan = Take.plan(word, similar)
-        val at = System.currentTimeMillis()
-        val s = Session("${at.toString(36)}-${Take.slug(person)}", person, word, panel, model, lang, at, plan.size)
         cmd = null
         error = null
-        _view.value = View(s.id, person, word, null, 0, plan.size, Phase.START)
+        _view.value = View(s.id, s.person, s.word, null, 0, plan.size, Phase.START)
         thread(name = "OHpanel.Training") {
             try {
                 MicRecorder.grant(c)?.let { throw IllegalStateException(it) }
                 WakeWord.yieldMic()
-                Runner(c, s, plan).run()
+                Runner(c, s, plan, only).run()
             } catch (_: Stop) {
                 Log.i(TAG, "ended before its end")
             } catch (e: Throwable) {
@@ -183,13 +194,16 @@ object WakeTraining {
 
     private class Heard(val pcm: ShortArray, val ms: Int, val snr: Float, val problem: TakeCheck.Problem?)
 
-    private class Runner(val c: Context, var s: Session, val plan: List<Take>) {
+    private class Runner(val c: Context, var s: Session, val plan: List<Take>, val only: Int?) {
         val vad = SileroVad.load(c)
         val volume = VoiceAssistant.config(c).volume.coerceAtLeast(30)
         val texts = TrainingTexts.now()
         var i = 0
-        /** all recorded, the thanks shown: any key closes it */
+        /** all recorded, the thanks shown: any key but "Repeat" closes it */
         private var over = false
+        /** the spot they stand at; null: to be told again */
+        private var last: Take? = null
+        private var tries = 0
         private val said = HashMap<String, Pair<ShortArray, Int>>()
         private var mute = 0
 
@@ -228,7 +242,7 @@ object WakeTraining {
         fun obey() {
             val now = cmd ?: return
             cmd = null
-            if (over) throw Closed()
+            if (over && now != Cmd.BACK) throw Closed()
             when (now) {
                 Cmd.CANCEL -> throw Stop()
                 Cmd.BACK -> throw Back()
@@ -258,13 +272,30 @@ object WakeTraining {
 
         fun run() {
             while (true) try { await(Phase.START, WAIT_START_MS); break } catch (_: Back) { }
-            var last: Take? = null
-            var tries = 0
+            while (true) {
+                takes()
+                over = true
+                show(Phase.DONE)
+                try { say(texts.plain(texts.done.replace("{p}", s.person))); nap(10_000); return }
+                catch (_: Closed) { return }
+                catch (_: Back) { over = false; back() }
+            }
+        }
+
+        /** The last one once more. */
+        fun back() {
+            last = null; tries = 0
+            if (i > 0) i--
+        }
+
+        /** From this one to the last. */
+        fun takes() {
             while (i < plan.size) try {
                 val t = plan[i]
-                if (!t.sameSpot(last)) {
+                val before = last
+                if (!t.sameSpot(before)) {
                     // time to walk where it is further, to read what is new
-                    val sec = if (last == null) 5 else if (last.place != t.place) 9 else 6
+                    val sec = if (before == null) 5 else if (before.place != t.place) 9 else 6
                     val from = System.currentTimeMillis()
                     show(Phase.MOVE)
                     say(texts.prompt(t, moved = true))
@@ -279,11 +310,18 @@ object WakeTraining {
                 while (loudNow()) nap(300)
                 val h = record(t)
                 tries++
-                if (h == null || h.problem != null && tries < TRIES) {
+                val good = old(i).let { it != null && it.problem == null }
+                if (h == null || h.problem != null && (tries < TRIES || good)) {
                     val why = h?.problem ?: TakeCheck.Problem.NOTHING
                     Log.i(TAG, "${t.slug}: $why")
-                    // nobody there, it seems: not on and on
-                    if (h == null && tries >= TRIES) { tries = 0; last = null; pause(why); continue }
+                    // nobody there, it seems, or a good one would be lost to it: not on and on
+                    if (tries >= TRIES) {
+                        tries = 0; last = null
+                        // the good one from before stays, and it goes on with the next ("Repeat" means this one still);
+                        // all of them there: the last screen has its "Repeat"
+                        if (good && only == null && ++i == plan.size) continue
+                        pause(why); continue
+                    }
                     show(Phase.AGAIN, why = why); Player.play(AGAIN, volume); nap(500)
                     if (!say(texts.why(why) + ". " + texts.again + ".")) nap(1100)
                     continue
@@ -299,34 +337,30 @@ object WakeTraining {
             } catch (_: Redo) {
                 last = null
             } catch (_: Back) {
-                last = null; tries = 0
-                if (i > 0) i--
-                drop(i)
+                back()
             }
-            over = true
-            show(Phase.DONE)
-            try { say(texts.plain(texts.done.replace("{p}", s.person))); nap(10_000) } catch (_: Closed) { }
         }
+
+        /** the number in its file's name */
+        fun number(n: Int) = only ?: (n + 1)
 
         fun loudNow() = VoiceTimers.isRinging() || VoiceAssistant.state.value is VoiceAssistant.State.Speaking
 
         fun keep(t: Take, h: Heard) {
-            drop(i)
-            val file = "%02d-%s.wav".format(i + 1, t.slug)
-            File(root(c), s.id).mkdirs()
-            File(File(root(c), s.id), file).writeBytes(Wav.write(h.pcm, RATE))
-            s = s.copy(clips = s.clips + Clip(file, t.kind.name.lowercase(), t.text, t.place.metres, t.side.name.lowercase(),
-                t.style.name.lowercase(), h.ms, h.snr, h.problem?.name?.lowercase()))
+            val old = old(i)
+            val file = "%02d-%s.wav".format(number(i), t.slug)
+            val d = File(root(c), s.id).apply { mkdirs() }
+            // the one before it is there until this one is, whatever happens
+            val tmp = File(d, "clip.tmp")
+            tmp.writeBytes(Wav.write(h.pcm, RATE))
+            check(tmp.renameTo(File(d, file))) { "could not be stored" }
+            s = s.copy(clips = (s.clips.filter { it != old } + Clip(file, t.kind.name.lowercase(), t.text, t.place.metres, t.side.name.lowercase(),
+                t.style.name.lowercase(), h.ms, h.snr, h.problem?.name?.lowercase())).sortedBy { it.file })
             save(c, s)
         }
 
-        /** The one of this number, recorded before: gone. */
-        fun drop(n: Int) {
-            val old = s.clips.filter { it.file.startsWith("%02d-".format(n + 1)) }.ifEmpty { return }
-            old.forEach { File(File(root(c), s.id), it.file).delete() }
-            s = s.copy(clips = s.clips - old.toSet())
-            save(c, s)
-        }
+        /** the one of this number, recorded before */
+        fun old(n: Int) = s.clips.firstOrNull { it.file.startsWith("%02d-".format(number(n))) }
 
         /** A take, from its tone on; null: nothing was said. */
         @SuppressLint("MissingPermission")

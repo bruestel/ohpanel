@@ -93,7 +93,9 @@ private fun Words(v: WakeTraining.View, theme: Theme, modifier: Modifier) {
         when {
             v.phase == Phase.START -> {
                 Line(t.hello.replace("{p}", v.person), Fonts.TEXT[4], ink)
-                Line(t.intro.replace("{w}", v.word.replace(' ', '\u00A0')), Fonts.TEXT[2], soft, 4)
+                // one alone, recorded again: which
+                if (v.total == 1 && take != null) { Line(t.where(take), Fonts.TEXT[2], soft); Line(t.what(take), Fonts.TEXT[3], ink, 2) }
+                else Line(t.intro.replace("{w}", v.word.replace(' ', '\u00A0')), Fonts.TEXT[2], soft, 4)
             }
             v.phase == Phase.DONE || take == null -> Line(t.done.replace("{p}", v.person), Fonts.TEXT[4], GOOD, 3)
             else -> {
@@ -181,7 +183,7 @@ private fun Keys(v: WakeTraining.View, theme: Theme) {
     Row(Modifier.fillMaxWidth().padding(top = g.dp(6f)), horizontalArrangement = Arrangement.spacedBy(g.dp(10f))) {
         val m = Modifier.weight(1f)
         when (v.phase) {
-            Phase.DONE -> Key("OK", true, "go", m)
+            Phase.DONE -> { Key(t.back, false, "back", m); Key("OK", true, "go", m) }
             Phase.START -> { Key(t.end, false, "cancel", m); Key(t.go, true, "go", m) }
             else -> {
                 Key(t.end, false, "cancel", m)

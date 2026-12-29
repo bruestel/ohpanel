@@ -29,6 +29,8 @@ async function load() {
     broke.value = a.error
     language.value = a.language
     if (view.value && !a.view) msg.value = a.error ? { text: `Broken off: ${a.error}`, cls: 'err' } : { text: 'Ended: what was recorded is below.', cls: 'ok' }
+    // recorded again under the same name: what a model made of the old one is no longer true
+    if (view.value) delete scores.value[view.value.id]
     view.value = a.view; sessions.value = a.sessions
   } catch { /* next time */ }
   if (!gone) timer = window.setTimeout(load, view.value ? 1000 : 5000)
@@ -74,6 +76,20 @@ async function start() {
     // broken off before it was seen here
     if (!view.value && broke.value) fail(new Error(`Broken off: ${broke.value}`))
   } catch (e) { fail(e) } finally { starting.value = false }
+}
+/* one of those kept, replaced once the new one is good */
+const card = ref<HTMLElement | null>(null)
+async function again(s: Session, c: Clip) {
+  starting.value = true
+  msg.value = { text: '', cls: '' }
+  player?.pause(); playing.value = ''
+  try {
+    await postJson(`${API}/${s.id}/${c.file}/again`, {})
+    await load()
+    if (!view.value && broke.value) fail(new Error(`Broken off: ${broke.value}`))
+  } catch (e) { fail(e) } finally { starting.value = false }
+  // how it goes is said at the top
+  card.value?.scrollIntoView({ behavior: 'smooth' })
 }
 async function tell(what: string) { try { await postJson(API + '/do', { do: what }); await load() } catch (e) { fail(e) } }
 
@@ -145,7 +161,7 @@ const day = (t: number) => new Date(t).toLocaleString('en-GB', { day: 'numeric',
 </script>
 
 <template>
-  <div class="card">
+  <div ref="card" class="card">
     <h2>Wake word recordings</h2>
     <p class="sub">To train a wake word with the voices and rooms it is for. The panel leads one person through it, on its screen and spoken: from 1 and 3 metres,
       in front and from both sides, normally, quietly, loudly and quickly; then phrases that are not to wake it. About 5 minutes each.</p>
@@ -159,7 +175,7 @@ const day = (t: number) => new Date(t).toLocaleString('en-GB', { day: 'numeric',
       <div class="actions">
         <button v-if="view.phase === 'start' || view.phase === 'paused'" class="b" type="button" @click="tell('go')">{{ view.phase === 'start' ? 'Start' : 'Go on' }}</button>
         <button v-else-if="view.phase !== 'done'" class="b" type="button" @click="tell('pause')">Pause</button>
-        <button v-if="view.index > 0 && view.phase !== 'done'" class="b sec" type="button" @click="tell('back')">Repeat the last one</button>
+        <button v-if="view.index > 0" class="b sec" type="button" @click="tell('back')">Repeat the last one</button>
         <button class="b sec" type="button" @click="tell('cancel')">End</button>
       </div>
     </template>
@@ -199,6 +215,7 @@ const day = (t: number) => new Date(t).toLocaleString('en-GB', { day: 'numeric',
             <button class="play" type="button" :aria-label="playing === s.id + c.file ? 'Stop' : 'Play'" @click="play(s, c)">{{ playing === s.id + c.file ? '■' : '▶' }}</button>
             <span class="what">{{ name(c) }}<span class="hint"> · {{ (c.ms / 1000).toFixed(1) }} s{{ c.problem ? ` · ${PROBLEMS[c.problem] ?? c.problem}` : '' }}</span></span>
             <span v-if="result(s, c)" class="res" :class="result(s, c)!.good ? 'ok' : 'err'">{{ result(s, c)!.good ? '✓' : '✗' }} {{ result(s, c)!.text }} ({{ result(s, c)!.v.toFixed(2) }})</span>
+            <button class="link del" type="button" :disabled="view !== null || starting" @click="again(s, c)">Record again</button>
             <button class="link del" type="button" @click="remove(s.id, c.file)" @blur="deleting = ''">{{ deleting === s.id + c.file ? 'Really?' : 'Delete' }}</button>
           </div>
         </template>

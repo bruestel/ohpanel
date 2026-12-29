@@ -27,6 +27,13 @@ data class Take(val kind: Kind, val place: Place, val side: Side, val style: Sty
         fun slug(s: String): String = java.text.Normalizer.normalize(s.replace("ß", "ss"), java.text.Normalizer.Form.NFD)
             .lowercase().replace(Regex("\\p{M}+"), "").replace(Regex("[^a-z0-9]+"), "-").trim('-').take(40).ifEmpty { "x" }
 
+        /** A recording's take again, from what is stored of it; null: not one of this panel's. */
+        fun of(kind: String, text: String, metres: Int, side: String, style: String): Take? {
+            fun <E : Enum<E>> List<E>.named(n: String) = firstOrNull { it.name.equals(n, true) }
+            return Take(Kind.values().toList().named(kind) ?: return null, Place.values().firstOrNull { it.metres == metres } ?: return null,
+                Side.values().toList().named(side) ?: return null, Style.values().toList().named(style) ?: return null, text)
+        }
+
         /**
          * The word from each spot, near ones first (one walk), spoken three ways (quietly near, loudly far); twice with the back to the panel;
          * then what is not to wake it: phrases like it.

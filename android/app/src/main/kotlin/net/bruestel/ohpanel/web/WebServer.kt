@@ -1018,6 +1018,12 @@ class WebServer(
                     val problem = WakeTraining.command((body(call)?.get("do") as? JsonPrimitive)?.contentOrNull.orEmpty())
                     if (problem != null) call.respond(HttpStatusCode.Conflict, fail(problem)) else call.respond(buildJsonObject { put("ok", true) })
                 }
+                /* this one once more, led through by the panel as above; the old one stays until the new one is good */
+                post("/api/v1/voice/wake/training/{id}/{file}/again") {
+                    if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
+                    val problem = withContext(Dispatchers.IO) { WakeTraining.again(context, call.parameters["id"].orEmpty(), call.parameters["file"].orEmpty()) }
+                    if (problem != null) call.respond(HttpStatusCode.Conflict, fail(problem)) else call.respond(buildJsonObject { put("ok", true) })
+                }
                 /* all of them as a ZIP, or ?id= one person's */
                 get("/api/v1/voice/wake/training.zip") {
                     val id = call.request.queryParameters["id"]

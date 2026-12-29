@@ -23,6 +23,11 @@ class TrainingPlanTest {
         assertTrue(plan[1].sameSpot(plan[0])); assertTrue(!plan[3].sameSpot(plan[2])); assertTrue(!plan[0].sameSpot(null))
     }
 
+    @Test fun `each again from what is stored of it`() {
+        for (t in plan) assertEquals(t, Take.of(t.kind.name.lowercase(), t.text, t.place.metres, t.side.name.lowercase(), t.style.name.lowercase()))
+        assertNull(Take.of("word", "Hey Genie", 2, "front", "normal"))
+    }
+
     @Test fun `names for files`() {
         assertEquals("jorg-grosse", Take.slug("Jörg Große")); assertEquals("x", Take.slug("…")); assertEquals("a-b", Take.slug("../a/b"))
     }
