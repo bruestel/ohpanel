@@ -38,4 +38,8 @@ const router = createRouter({
   ],
 })
 
+/* A phone's keyboard composes each word, and v-model takes a text only once that is over: the field left, or a space. Not
+   told of it, it takes each letter -- the buttons that wait for a text are ready at once, a search finds while typing. */
+document.addEventListener('compositionstart', (e) => e.stopPropagation(), true)
+
 createApp(App).use(router).mount('#app')
