@@ -20,8 +20,9 @@ struct Response {
 };
 
 /* The certificate check of the settings (appcfg::Tls) on a client's config.
-   With Tls::Custom the config points into cfg.ca: cfg must outlive the client. */
-void apply_tls(esp_http_client_config_t &hc, const appcfg::OpenHab &cfg);
+   With Tls::Custom the config points into cfg.ca: cfg must outlive the client.
+   Only applies TLS config for HTTPS URLs; for HTTP the config is left zeroed. */
+void apply_tls(esp_http_client_config_t &hc, const appcfg::OpenHab &cfg, const std::string &url);
 
 /* A blocking GET with the configured credentials; the body is refused beyond
    `limit` bytes (err = ESP_ERR_INVALID_SIZE). `timeout_ms` 0: the usual. */

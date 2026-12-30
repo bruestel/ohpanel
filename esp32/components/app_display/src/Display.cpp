@@ -588,7 +588,7 @@ int link_baud() { return g_display.baud(); }
 
 const char *variant() { return display_variant; }
 
-bool display_info(nextion::DeviceInfo &out) {
+bool display_info(DeviceInfo &out) {
   std::lock_guard<std::mutex> lock(g_info_mx);
   out = g_info;
   return g_info_valid;

@@ -4,22 +4,32 @@
 set(ASSETS_C ${CMAKE_CURRENT_LIST_DIR}/src/display_assets.c)
 set(ICON_SET ${CMAKE_CURRENT_LIST_DIR}/src/icon_set.bin)
 if(NOT EXISTS ${ASSETS_C} OR NOT EXISTS ${ICON_SET})
-    execute_process(COMMAND python3 ${CMAKE_CURRENT_LIST_DIR}/../../tools/gen_display_assets.py
+    execute_process(COMMAND cmake -E env OHPANEL_VARIANT=${OHPANEL_VARIANT}
+                    python3 ${CMAKE_CURRENT_LIST_DIR}/../../tools/gen_display_assets.py
                     RESULT_VARIABLE gen_result)
     if(NOT gen_result EQUAL 0)
         message(FATAL_ERROR "Could not generate ${ASSETS_C}")
     endif()
 endif()
 
+set(COMMON_SRCS
+    "src/Format.cpp" "src/Icons.cpp" "src/Logo.cpp" "src/Cover.cpp" "src/CoverLoad.cpp" "src/Png.cpp"
+    "src/Engine.cpp"
+    "src/EngineHome.cpp" "src/EngineLists.cpp" "src/EngineFeed.cpp" "src/EngineLight.cpp" "src/EngineCover.cpp"
+    "src/EngineThermostat.cpp" "src/EngineKeypad.cpp" "src/EngineMedia.cpp" "src/EngineInfo.cpp" "src/EngineImage.cpp" "src/EngineConfirm.cpp" "src/OhIcons.cpp"
+    "src/display_assets.c"
+)
+set(DISPLAY_REQUIRES app_openhab nextion_protocol qrcodegen esp_rom heap sound)
+if(NOT OHPANEL_S3)
+    list(APPEND COMMON_SRCS "src/Display.cpp")
+    list(APPEND DISPLAY_REQUIRES nextion)
+endif()
+
 idf_component_register(
-    SRCS "src/Format.cpp" "src/Icons.cpp" "src/Logo.cpp" "src/Cover.cpp" "src/CoverLoad.cpp" "src/Png.cpp"
-         "src/Engine.cpp"
-         "src/EngineHome.cpp" "src/EngineLists.cpp" "src/EngineFeed.cpp" "src/EngineLight.cpp" "src/EngineCover.cpp"
-         "src/EngineThermostat.cpp" "src/EngineKeypad.cpp" "src/EngineMedia.cpp" "src/EngineInfo.cpp" "src/EngineImage.cpp" "src/EngineConfirm.cpp" "src/OhIcons.cpp"
-         "src/Display.cpp" "src/display_assets.c"
+    SRCS ${COMMON_SRCS}
     INCLUDE_DIRS "include"
     EMBED_FILES "src/icon_set.bin"
-    REQUIRES app_openhab nextion qrcodegen esp_rom heap sound
+    REQUIRES ${DISPLAY_REQUIRES}
 )
 
 target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_20)

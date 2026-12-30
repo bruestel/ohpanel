@@ -31,7 +31,7 @@ def main():
     failed = False
     for manifest in MANIFESTS:
         design = os.path.basename(manifest)
-        objects = json.load(open(manifest)).get("objects")
+        objects = json.load(open(manifest, encoding="utf-8")).get("objects")
         if not objects:
             sys.exit(f"names: {design} has no \"objects\" -- build the design (boards/nspanel/nextion/ohpanel_hmi.py)")
         names = {n for page in objects.values() for n in page}
@@ -49,7 +49,7 @@ def main():
 
 def names_in(path):
     """(name, put together with more, file:line) of each object name in the file."""
-    source = open(path).read()
+    source = open(path, encoding="utf-8").read()
     where = lambda at: f"{os.path.basename(path)}:{source.count(chr(10), 0, at) + 1}"
     found = []
     # a name as the first argument, a name in a list the loop after it shows or sets, "ref x" / "vis x" sent as is
