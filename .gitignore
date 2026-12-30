@@ -43,3 +43,8 @@ esp32/boards/nspanel/nextion/**/*.error.png
 # Sonoff's own display design (from the web archive) and test designs that behave like it, for local tests only:
 # Sonoff's firmware, not ours to publish
 esp32/boards/nspanel/nextion/stock/
+/components/app_display/src/display_assets.c
+/components/app_display/src/icon_set.bin
+/components/app_display/src/s3_assets.bin
+/components/app_display/src/s3_assets.bin.S
+/components/app_web/src/ui_asset.c
