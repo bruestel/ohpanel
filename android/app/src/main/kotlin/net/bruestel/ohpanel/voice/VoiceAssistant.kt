@@ -453,8 +453,9 @@ object VoiceAssistant {
                             if (heard.isNotBlank()) _state.compareAndSet(State.Thinking(), State.Thinking(heard))
                             detection?.outcome(if (heard.isBlank()) "not_understood" else "heard", heard.takeIf { it.isNotBlank() })
                             // understood (not nothing: that has its own sound): a short tone; and, as set, a soft tick
-                            // while the answer is still to come
-                            if (heard.isNotBlank() && !ringingAsked) {
+                            // while the answer is still to come. At volume 0 none: one unheard would still cut off
+                            // what else plays (a doorbell's melody)
+                            if (heard.isNotBlank() && !ringingAsked && toneVolume(context) > 0) {
                                 when (heardTone(context)) {
                                     "short" -> Player.play(HEARD_TONE, toneVolume(context))
                                     "genie" -> Player.playPcm(TimerSounds.genie, TimerSounds.RATE, toneVolume(context))
