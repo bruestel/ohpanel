@@ -150,6 +150,7 @@ object VoiceAssistant {
                 put("show_transcript", context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("show_transcript", false))
                 put("show_status", context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("show_status", false))
                 put("heard_tone", heardTone(context)); put("wait_tone", waitTone(context))
+                put("tone_volume", toneVolume(context))
                 put("say_item", context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("say_item", "").orEmpty())
             }) }
     }
@@ -191,7 +192,8 @@ object VoiceAssistant {
                   showText: Boolean? = null, glowThinkingColor: String? = null, glowSpeakingColor: String? = null,
                   showTranscript: Boolean? = null, sayItem: String? = null,
                   showStatus: Boolean? = null, heardTone: String? = null, waitTone: String? = null,
-                  timerRingMax: Int? = null, glowDarken: String? = null): String? {
+                  timerRingMax: Int? = null, glowDarken: String? = null, toneVolume: Int? = null): String? {
+        if (toneVolume != null && toneVolume !in 0..100) return "tone_volume: 0 to 100"
         if (timerRingMax != null && timerRingMax !in VoiceTimers.RING_MAX) return "timer_ring_max: ${VoiceTimers.RING_MAX.joinToString()} (minutes)"
         if (heardTone != null && heardTone !in HEARD_TONES) return "heard_tone: ${HEARD_TONES.joinToString()}"
         if (waitTone != null && waitTone !in WAIT_TONES) return "wait_tone: ${WAIT_TONES.joinToString()}"
@@ -241,6 +243,7 @@ object VoiceAssistant {
             showStatus?.let { putBoolean("show_status", it) }
             heardTone?.let { putString("heard_tone", it) }
             waitTone?.let { putString("wait_tone", it) }
+            toneVolume?.let { putInt("tone_volume", it) }
         }.commit()
         load(context)
         return null
@@ -453,8 +456,8 @@ object VoiceAssistant {
                             // while the answer is still to come
                             if (heard.isNotBlank() && !ringingAsked) {
                                 when (heardTone(context)) {
-                                    "short" -> Player.play(HEARD_TONE, cfg.volume)
-                                    "genie" -> Player.playPcm(TimerSounds.genie, TimerSounds.RATE, cfg.volume)
+                                    "short" -> Player.play(HEARD_TONE, toneVolume(context))
+                                    "genie" -> Player.playPcm(TimerSounds.genie, TimerSounds.RATE, toneVolume(context))
                                 }
                                 val wait = waitTone(context)
                                 if (wait != "off") thread(name = "OHpanel.VoiceWait", isDaemon = true) {
@@ -463,7 +466,7 @@ object VoiceAssistant {
                                     while (!answered.get()) {
                                         if (System.currentTimeMillis() >= next) {
                                             waitPlayed.set(true)
-                                            playWait(wait, round++, cfg.volume)
+                                            playWait(wait, round++, toneVolume(context))
                                             next += if (wait == "quiet") WAIT_EVERY_MS else TimerSounds.waitEvery(wait)
                                         }
                                         Thread.sleep(50)
@@ -554,10 +557,11 @@ object VoiceAssistant {
     /** the tone while the answer is awaited: "off" (the default) or "quiet" */
     fun waitTone(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("wait_tone", "off")
         .takeIf { it in WAIT_TONES } ?: "off"
+    /** how loud these two are, whatever the speech's volume; as loud as it while none was set */
+    fun toneVolume(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).let { it.getInt("tone_volume", it.getInt("volume", 80)) }
 
-    /** A tone played as it would be (the web page's ▶): "short", "genie", "tick". False: none such. */
-    fun previewTone(context: Context, name: String): Boolean {
-        val volume = config(context).volume
+    /** A tone played as it would be (the web page's ▶): "short", "genie", "tick"; [volume]: as set. False: none such. */
+    fun previewTone(context: Context, name: String, volume: Int = toneVolume(context)): Boolean {
         when (name) {
             "short" -> Player.play(HEARD_TONE, volume)
             "genie" -> Player.playPcm(TimerSounds.genie, TimerSounds.RATE, volume)

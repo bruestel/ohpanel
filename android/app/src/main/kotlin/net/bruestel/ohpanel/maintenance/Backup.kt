@@ -201,7 +201,9 @@ class Backup(
             (voice["show_transcript"] as? JsonPrimitive)?.booleanOrNull, str(voice["say_item"]),
             (voice["show_status"] as? JsonPrimitive)?.booleanOrNull,
             str(voice["heard_tone"]), str(voice["wait_tone"]),
-            (voice["timer_ring_max"] as? JsonPrimitive)?.intOrNull, glowDarken = str(voice["glow_darken"]))
+            (voice["timer_ring_max"] as? JsonPrimitive)?.intOrNull, glowDarken = str(voice["glow_darken"]),
+            // (a backup from before it was one of its own: as loud as the speech, as they were then)
+            toneVolume = (voice["tone_volume"] as? JsonPrimitive)?.intOrNull ?: voiceVolume)
             ?.let { skipped += "the voice assistant ($it)" }
 
         // (one set: the accounts logged in on this panel with the same ID stay)

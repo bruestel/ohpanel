@@ -11,7 +11,7 @@ import WakeTraining from '@/components/WakeTraining.vue'
    voice, character and room are the voice server's (its Settings → Panels). */
 interface Config { provider: string; server: string; room: string; volume: number; context: string; voice: string; speaker: string; voices: string; persona: string; server_ca: string; server_ca_sha256?: string; server_ca_subject?: string; tls_verify: string;
   wake_word: string; wake_word_effective?: string; wake_sensitivity: string; glow_effect: string; glow_color: string; glow_state_colors: boolean; glow_darken: string; glow_thinking_color: string; glow_speaking_color: string
-  timer_sound: string; timer_volume: number; timer_rising: boolean; show_text: boolean; show_transcript: boolean; say_item: string; show_status: boolean; heard_tone: string; wait_tone: string; timer_ring_max: number }
+  timer_sound: string; timer_volume: number; timer_rising: boolean; show_text: boolean; show_transcript: boolean; say_item: string; show_status: boolean; heard_tone: string; wait_tone: string; tone_volume: number; timer_ring_max: number }
 interface WakeModel { id: string; wake_word: string; cutoff: number; built_in: boolean }
 interface Detection { at: number; word: string; score: number; cutoff: number; outcome?: string; text?: string }
 interface WakeState { model: string; last_word?: string; listening: boolean; detections: number; last_detection: number; peak: number; error?: string; history?: Detection[] }
@@ -126,7 +126,7 @@ const ready = computed(() => !!saved.value?.provider && (saved.value.provider !=
 type Key = keyof Config
 const CONNECTION: Key[] = ['provider', 'server', 'tls_verify', 'server_ca']
 const CARD: Record<string, Key[]> = {
-  answers: ['volume', 'show_text', 'show_transcript', 'say_item', 'show_status', 'heard_tone', 'wait_tone'],
+  answers: ['volume', 'show_text', 'show_transcript', 'say_item', 'show_status', 'heard_tone', 'wait_tone', 'tone_volume'],
   wake: ['wake_word', 'wake_sensitivity'],
   timers: ['timer_sound', 'timer_volume', 'timer_rising', 'timer_ring_max'],
   screen: ['glow_effect', 'glow_color', 'glow_state_colors', 'glow_darken', 'glow_thinking_color', 'glow_speaking_color'],
@@ -266,7 +266,7 @@ const sampleText = ref((() => { try { return localStorage.getItem('ohpanel.voice
 watch(sampleText, (t) => { try { localStorage.setItem('ohpanel.voice.sample', t) } catch { /* not kept */ } })
 const previewMsg = ref({ text: '', cls: '' })
 async function playTone(tone: string) {
-  try { await postJson('/api/v1/voice/tone-preview', { tone }) } catch (e) {
+  try { await postJson('/api/v1/voice/tone-preview', { tone, volume: draft.value?.tone_volume }) } catch (e) {
     previewMsg.value = { text: e instanceof Error ? e.message : String(e), cls: 'err' }
   }
 }
@@ -481,7 +481,7 @@ const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: '
         <div class="fields">
         <p v-if="draft.provider === OWN" class="hint">Voice, character and room are set on the voice server: its web
           interface, <a :href="serverUi" target="_blank" rel="noopener">Settings → Panels</a>.</p>
-        <label>Volume<div class="slider"><input v-model.number="draft.volume" type="range" min="0" max="100"
+        <label>Volume of the voice<div class="slider"><input v-model.number="draft.volume" type="range" min="0" max="100"
           aria-label="Volume"><output>{{ draft.volume === 0 ? 'off' : draft.volume + ' %' }}</output></div></label>
         <div class="row">
           <label>Tone when understood<div class="tone"><select v-model="draft.heard_tone">
@@ -499,6 +499,8 @@ const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: '
           </select><button class="b sec" type="button" :disabled="draft.wait_tone === 'off'" title="Play it on the panel"
             @click="playTone(draft.wait_tone)">▶</button></div></label>
         </div>
+        <label>Volume of these tones<div class="slider"><input v-model.number="draft.tone_volume" type="range" min="0" max="100"
+          aria-label="Volume of the tones"><output>{{ draft.tone_volume === 0 ? 'off' : draft.tone_volume + ' %' }}</output></div></label>
         <p class="hint">Understood: two short rising notes as soon as the server has the words, before its answer.
           Waiting: from 1.5 s on, until the answer comes.</p>
         <div class="listen">

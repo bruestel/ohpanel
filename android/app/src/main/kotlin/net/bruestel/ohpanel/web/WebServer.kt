@@ -1084,7 +1084,8 @@ class WebServer(
                         body["show_transcript"]?.jsonPrimitive?.booleanOrNull, body["say_item"]?.jsonPrimitive?.contentOrNull,
                         body["show_status"]?.jsonPrimitive?.booleanOrNull,
                         body["heard_tone"]?.jsonPrimitive?.contentOrNull, body["wait_tone"]?.jsonPrimitive?.contentOrNull,
-                        body["timer_ring_max"]?.jsonPrimitive?.intOrNull, glowDarken = body["glow_darken"]?.jsonPrimitive?.contentOrNull)
+                        body["timer_ring_max"]?.jsonPrimitive?.intOrNull, glowDarken = body["glow_darken"]?.jsonPrimitive?.contentOrNull,
+                        toneVolume = body["tone_volume"]?.jsonPrimitive?.intOrNull)
                         ?.let { return@post call.respond(HttpStatusCode.BadRequest, fail(it)) }
                     call.respond(VoiceAssistant.configJson(context))
                 }
@@ -1162,11 +1163,14 @@ class WebServer(
                     r.fold({ used -> call.respond(buildJsonObject { put("ok", true); put("voice", used) }) },
                         { call.respond(HttpStatusCode.BadGateway, fail(it.message ?: "the voice server failed")) })
                 }
-                /* {"tone": "short" | "genie" | "quiet" | "breath" | "sparkle" | "musicbox"}: the feedback tone played on the panel at its volume */
+                /* {"tone": "short" | "genie" | "quiet" | "breath" | "sparkle" | "musicbox"}: the feedback tone played on the panel, at "volume" (0 to 100) or as set */
                 post("/api/v1/voice/tone-preview") {
                     if (!sameOrigin(call)) return@post call.respond(HttpStatusCode.Forbidden, fail("foreign origin"))
-                    val tone = body(call)?.get("tone")?.jsonPrimitive?.contentOrNull.orEmpty()
-                    if (!VoiceAssistant.previewTone(context, tone)) return@post call.respond(HttpStatusCode.BadRequest, fail("tone: short, genie, quiet, breath, sparkle or musicbox"))
+                    val b = body(call)
+                    val tone = b?.get("tone")?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val volume = b?.get("volume")?.jsonPrimitive?.intOrNull ?: VoiceAssistant.toneVolume(context)
+                    if (volume !in 0..100) return@post call.respond(HttpStatusCode.BadRequest, fail("volume: 0 to 100"))
+                    if (!VoiceAssistant.previewTone(context, tone, volume)) return@post call.respond(HttpStatusCode.BadRequest, fail("tone: short, genie, quiet, breath, sparkle or musicbox"))
                     call.respond(buildJsonObject { put("ok", true) })
                 }
                 /* what the voice assistant does now: {state: idle | listening | thinking | speaking | told, ...} */
