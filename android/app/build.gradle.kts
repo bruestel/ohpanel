@@ -23,7 +23,7 @@ fun git(vararg args: String): String? = runCatching {
 
 fun buildNumber(): Int {
     val base = "0c2695c603c9673250745332edbbdcb9afe294b3"
-    val baseNumber = 346
+    val baseNumber = 446
     if (git("--version") == null) {
         logger.warn("OHpanel: no git, the build number is 1")
         return 1
