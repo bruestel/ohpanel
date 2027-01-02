@@ -23,7 +23,7 @@ namespace {
 
 const char *const TAG = "appoh";
 
-constexpr int kTimeoutMs = 15000;
+constexpr int kTimeoutMs = 5000;
 /* A picture fetched (a cover, a camera's snapshot): a camera's bridge takes some seconds for a fresh one (3.5 s
    measured, more over WiFi), and nothing waits on it but the picture's own task. */
 constexpr int kFetchTimeoutMs = 15000;
@@ -202,6 +202,19 @@ Response http_get_resumed(const appcfg::OpenHab &cfg, const std::string &path, s
 
 namespace {
 
+/* The client of openHAB's own pictures over https, kept for the TLS session saved on it (not the connection): a full
+   handshake takes this chip over a second, each time a camera's picture is fetched again. With the mutex. */
+std::mutex g_picture_mx;
+esp_http_client_handle_t g_picture = nullptr;
+appcfg::OpenHab g_picture_cfg;   // what it was made with; holds the CA it points into
+int64_t g_picture_made_at = 0;
+
+void drop_picture_client() {
+  if (g_picture)
+    esp_http_client_cleanup(g_picture);
+  g_picture = nullptr;
+}
+
 /* fetch's work: what comes handed to `part` (the announced size with it, -1 unknown) as it comes; ESP_OK from it
    goes on, anything else stops with that error. */
 bool fetch_parts(const std::string &url, size_t limit,
@@ -213,23 +226,56 @@ bool fetch_parts(const std::string &url, size_t limit,
     if (error) *error = "not an http(s) address";
     return false;
   }
-  esp_http_client_config_t hc = {};
-  hc.url = full.c_str();
-  hc.timeout_ms = kFetchTimeoutMs;
-  hc.max_redirection_count = 3;
-  if (own)
-    apply_tls(hc, cfg, full);
-  else
-    hc.crt_bundle_attach = esp_crt_bundle_attach;   // somewhere on the internet: the usual certificates
-  esp_http_client_handle_t client = esp_http_client_init(&hc);
+  std::unique_lock<std::mutex> keeps(g_picture_mx, std::defer_lock);
+  if (own && full.rfind("https:", 0) == 0 && keeps.try_lock() &&   // two at once: the other one without
+      g_picture && (!same_settings(cfg, g_picture_cfg) || esp_timer_get_time() - g_picture_made_at > kResumeRenewUs))
+    drop_picture_client();
+  bool resumed = keeps && g_picture;
+  const auto make = [&] {
+    if (keeps)
+      g_picture_cfg = cfg;
+    esp_http_client_config_t hc = {};
+    hc.url = full.c_str();
+    hc.timeout_ms = kFetchTimeoutMs;
+    hc.max_redirection_count = 3;
+    hc.save_client_session = static_cast<bool>(keeps);
+    if (own)
+      apply_tls(hc, keeps ? g_picture_cfg : cfg);
+    else
+      hc.crt_bundle_attach = esp_crt_bundle_attach;   // somewhere on the internet: the usual certificates
+    esp_http_client_handle_t made = esp_http_client_init(&hc);
+    if (keeps) {
+      g_picture = made;
+      g_picture_made_at = esp_timer_get_time();
+    }
+    return made;
+  };
+  esp_http_client_handle_t client = resumed ? g_picture : make();
   if (!client) {
     if (error) *error = "no memory";
     return false;
   }
+  if (resumed)
+    esp_http_client_set_url(client, full.c_str());
   const std::string auth = "Bearer " + cfg.token;
-  if (own && !cfg.token.empty())
-    esp_http_client_set_header(client, "Authorization", auth.c_str());
-  esp_err_t err = esp_http_client_open(client, 0);
+  const auto open = [&] {
+    if (own && !cfg.token.empty())
+      esp_http_client_set_header(client, "Authorization", auth.c_str());
+    return esp_http_client_open(client, 0);
+  };
+  const int64_t began = esp_timer_get_time();
+  esp_err_t err = open();
+  // perhaps the server did not take the session: once more with a full handshake; not after a timeout (http_get_resumed)
+  if (err == ESP_ERR_HTTP_CONNECT && resumed && esp_timer_get_time() - began < kFetchTimeoutMs * 1000LL / 2) {
+    drop_picture_client();
+    if (!(client = make())) {
+      if (error) *error = "no memory";
+      return false;
+    }
+    err = open();
+  }
+  bool whole = false;       // all of the answer has been read
+  bool elsewhere = false;   // the client has been to another server since
   int status = 0;
   if (err == ESP_OK) {
     esp_http_client_fetch_headers(client);
@@ -238,6 +284,7 @@ bool fetch_parts(const std::string &url, size_t limit,
     while ((status == 301 || status == 302 || status == 303 || status == 307 || status == 308) &&
            esp_http_client_set_redirection(client) == ESP_OK) {
       esp_http_client_close(client);
+      elsewhere = true;
       if ((err = esp_http_client_open(client, 0)) != ESP_OK)
         break;
       esp_http_client_fetch_headers(client);
@@ -255,9 +302,17 @@ bool fetch_parts(const std::string &url, size_t limit,
       err = part(buf, n, announced);
       got += n;
     }
+    // it has all it wants (a picture's last row): the little left is read, so that the client can be kept
+    if (keeps && err == ESP_ERR_INVALID_STATE && announced >= 0 && announced - static_cast<int64_t>(got) < 16 * 1024)
+      while ((n = esp_http_client_read(client, buf, sizeof(buf))) > 0)
+        got += n;
+    whole = announced >= 0 && static_cast<int64_t>(got) == announced;
   }
   esp_http_client_close(client);
-  esp_http_client_cleanup(client);
+  if (!keeps)
+    esp_http_client_cleanup(client);
+  else if (elsewhere || status != 200 || (err != ESP_OK && !whole))   // what it has not handed out yet would begin the next answer
+    drop_picture_client();
   if (err == ESP_OK && status == 200)
     return true;
   if (error)

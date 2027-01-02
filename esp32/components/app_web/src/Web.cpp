@@ -481,6 +481,7 @@ esp_err_t get_info(httpd_req_t *req) {
      difference of two looks (FreeRTOS run-time stats, sdkconfig.defaults). */
   cJSON *cpu = cJSON_AddObjectToObject(root, "cpu");
   cJSON_AddNumberToObject(cpu, "mhz", esp_rom_get_cpu_ticks_per_us());
+  cJSON_AddNumberToObject(cpu, "setting", appcfg::cpu_mhz());   // 0: automatic
   cJSON_AddNumberToObject(cpu, "time_us", static_cast<double>(esp_timer_get_time()));
   cJSON *idle = cJSON_AddArrayToObject(cpu, "idle_us");
   for (int core = 0; core < portNUM_PROCESSORS; core++) {

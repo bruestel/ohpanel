@@ -21,7 +21,7 @@ struct AssetsHeader {
   uint32_t version;  // CRC-32 of everything after the header
   uint32_t length;   // of everything after the header
   uint32_t count;
-  uint32_t table_raw;
+  uint32_t table_raw;  // as icons_use() takes it
   uint32_t table_z;
   uint32_t size;  // of an icon picture, in pixels
 };
@@ -38,6 +38,9 @@ AssetsInfo assets_info();
 
 /* The embedded set (header and the rest, assets_info().size bytes), for the web interface. */
 const uint8_t *assets_data();
+
+/* The table as the icon set has it, inflated, into the one icons_use() takes: `len` bytes, all of them. */
+bool icons_unpack(const uint8_t *packed, size_t packed_len, size_t count, uint8_t *raw, size_t len);
 
 /* Uses an already inflated table ("name\0" + 3 bytes per icon, sorted) --
    for the host tests. The memory must outlive the lookups. */

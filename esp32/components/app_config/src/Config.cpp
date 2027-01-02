@@ -8,6 +8,7 @@
 
 #include <esp_log.h>
 #include <esp_mac.h>
+#include <esp_pm.h>
 #include <esp_random.h>
 #include <nvs.h>
 #include <nvs_flash.h>
@@ -413,6 +414,29 @@ int tx_power_dbm() {
   nvs_get_i8(h, "txpower", &v);
   nvs_close(h);
   return v;
+}
+
+int cpu_mhz() {
+  constexpr uint8_t kDefault = board::HAS_AUTO_CLOCK ? 0 : 160;
+  const int mhz = get_u8(kNsDev, "cpumhz", kDefault);
+  return mhz ? mhz : kDefault;   // a stored 0 where there is no automatic
+}
+
+void apply_cpu_mhz() {
+  const int mhz = cpu_mhz();
+  const esp_pm_config_t pm = {.max_freq_mhz = mhz ? mhz : 240, .min_freq_mhz = mhz ? mhz : 160,
+                              .light_sleep_enable = false};
+  if (const esp_err_t err = esp_pm_configure(&pm); err != ESP_OK)
+    ESP_LOGE(TAG, "CPU clock not set: %s", esp_err_to_name(err));
+}
+
+bool set_cpu_mhz(int mhz) {
+  const bool known = mhz == 160 || mhz == 240 || (board::HAS_AUTO_CLOCK && mhz == 0);
+  if (!known || !set_u8(kNsDev, "cpumhz", static_cast<uint8_t>(mhz)))
+    return false;
+  if constexpr (board::HAS_AUTO_CLOCK)
+    apply_cpu_mhz();
+  return true;
 }
 
 bool set_tx_power_dbm(int dbm) {

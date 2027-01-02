@@ -117,9 +117,9 @@ const adbOpen = computed(() => {
         <div class="stat"><b>{{ info ? fmtUptime(info.uptime_s) : dash }}</b><span>Uptime</span></div>
         <div class="stat"><b>{{ info ? fmtUptime(info.app_uptime_s) : dash }}</b><span>App running for</span></div>
         <LiveStat label="CPU" :text="cpu" spark="cpu" />
+        <div class="stat"><b>{{ !info ? dash : info.temperature_c != null ? info.temperature_c.toFixed(1) + ' °C' : 'no reading' }}</b><span>Temperature (SoC)</span></div>
         <LiveStat label="Free RAM" :text="ram" spark="ram" />
         <div class="stat"><b>{{ info ? fmtMb(info.memory.app_heap_used) + ' of ' + fmtMb(info.memory.app_heap_max) : dash }}</b><span>App memory</span></div>
-        <div class="stat"><b>{{ !info ? dash : info.temperature_c != null ? info.temperature_c.toFixed(1) + ' °C' : 'no reading' }}</b><span>Temperature (SoC)</span></div>
       </div>
     </div>
 

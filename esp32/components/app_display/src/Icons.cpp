@@ -27,6 +27,34 @@ std::vector<uint32_t> g_index;
 
 }  // namespace
 
+bool icons_unpack(const uint8_t *packed, size_t packed_len, size_t count, uint8_t *raw, size_t len) {
+  if (packed_len < 2 * count)
+    return false;
+  const uint8_t *in = packed, *const upper = packed + packed_len - 2 * count, *const lower = upper + count;
+  size_t at = 0, before = 0, letters = 0;   // the name before, and how long it is
+  for (size_t i = 0; i < count; i++) {
+    if (in == upper)
+      return false;
+    const size_t shared = *in++;
+    const uint8_t *const rest = in;
+    while (in != upper && *in >= '-')
+      in++;
+    const size_t more = in - rest;
+    if (shared > letters || at + shared + more + 4 > len)
+      return false;
+    std::memcpy(raw + at, raw + before, shared);
+    std::memcpy(raw + at + shared, rest, more);
+    before = at;
+    letters = shared + more;
+    at += letters;
+    raw[at++] = 0;
+    raw[at++] = 0xE0 | upper[i] >> 4;   // UTF-8
+    raw[at++] = 0x80 | (upper[i] & 15) << 2 | lower[i] >> 6;
+    raw[at++] = 0x80 | (lower[i] & 63);
+  }
+  return in == upper && at == len;
+}
+
 bool icons_use(const uint8_t *raw, size_t len) {
   g_index.clear();
   for (size_t pos = 0; pos < len;) {
@@ -43,7 +71,7 @@ bool icons_use(const uint8_t *raw, size_t len) {
 #ifdef ESP_PLATFORM
 namespace {
 
-constexpr char kMagic[8] = {'O', 'H', 'A', 'S', 'S', 'E', 'T', '2'};
+constexpr char kMagic[8] = {'O', 'H', 'A', 'S', 'S', 'E', 'T', '3'};
 
 /* The icon set, embedded in the firmware (EMBED_FILES). */
 extern "C" const uint8_t icon_set_start[] asm("_binary_icon_set_bin_start");
@@ -69,8 +97,13 @@ bool icons_begin() {
     ESP_LOGE("icons", "The embedded icon set is damaged");
     return false;
   }
-  auto *buf = static_cast<uint8_t *>(heap_caps_malloc_prefer(h.table_raw, 2, MALLOC_CAP_SPIRAM, MALLOC_CAP_DEFAULT));
-  if (!buf) {
+  const auto room = [&h] {
+    return static_cast<uint8_t *>(heap_caps_malloc_prefer(h.table_raw, 2, MALLOC_CAP_SPIRAM, MALLOC_CAP_DEFAULT));
+  };
+  uint8_t *const buf = room(), *const packed = room();   // packed it is smaller
+  if (!buf || !packed) {
+    heap_caps_free(buf);
+    heap_caps_free(packed);
     ESP_LOGE("icons", "No memory for the icon table (%u bytes)", static_cast<unsigned>(h.table_raw));
     return false;
   }
@@ -82,12 +115,15 @@ bool icons_begin() {
   tinfl_status status = TINFL_STATUS_FAILED;
   if (inflator) {
     tinfl_init(inflator);
-    status = tinfl_decompress(inflator, icon_set_start + sizeof(h), &in_len, buf, buf, &got,
+    status = tinfl_decompress(inflator, icon_set_start + sizeof(h), &in_len, packed, packed, &got,
                               TINFL_FLAG_PARSE_ZLIB_HEADER | TINFL_FLAG_COMPUTE_ADLER32 |
                                   TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF);
     heap_caps_free(inflator);
   }
-  if (status != TINFL_STATUS_DONE || got != h.table_raw || !icons_use(buf, h.table_raw)) {
+  const bool good = status == TINFL_STATUS_DONE && icons_unpack(packed, got, h.count, buf, h.table_raw) &&
+                    icons_use(buf, h.table_raw);
+  heap_caps_free(packed);
+  if (!good) {
     ESP_LOGE("icons", "Icon table corrupt");
     heap_caps_free(buf);
     return false;

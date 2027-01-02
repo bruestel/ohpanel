@@ -9,7 +9,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 #include <vector>
 
@@ -234,6 +236,15 @@ int main(int argc, char **argv) {
     ss << f.rdbuf();
     static std::string raw = ss.str();
     CHECK(icons_use(reinterpret_cast<const uint8_t *>(raw.data()), raw.size()));
+    std::ifstream pf(std::string(argv[1]).insert(std::strlen(argv[1]) - 4, "-packed"), std::ios::binary);
+    const std::string packed{std::istreambuf_iterator<char>(pf), {}};
+    std::string again(raw.size(), 0);
+    const auto unpack = [&](size_t in, size_t len) {
+      return icons_unpack(reinterpret_cast<const uint8_t *>(packed.data()), in, icon_count(),
+                          reinterpret_cast<uint8_t *>(again.data()), len);
+    };
+    CHECK(unpack(packed.size(), raw.size()) && again == raw);
+    CHECK(!unpack(packed.size() - 1, raw.size()) && !unpack(packed.size(), raw.size() - 1) && !unpack(0, raw.size()));
     CHECK(icon_count() == 7693);  // MDI 7.4.47, kept old names, OHpanel's own icons (a line badge's 42 pieces too)
     CHECK(icon_glyph("ohpanel-equalizer-1") == std::string("\xEF\xBD\x94"));  // U+FF54 (the badge's pieces, then the icons from "battery" to "dryer" sort first)
     CHECK(icon_glyph("ohpanel-badge-0") == std::string("\xEF\xBC\x80"));      // U+FF00: the first own icon

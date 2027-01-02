@@ -30,9 +30,25 @@ sys.path.insert(0, str(pathlib.Path(env.subst("$PROJECT_DIR")) / "tools"))  # no
 import variant  # noqa: E402
 
 
+def slot_size(env):
+    """The size of an OTA slot in the board's partition table: no larger may the firmware be."""
+    table = pathlib.Path(env.subst("$PROJECT_DIR")) / env.BoardConfig().get("build.partitions")
+    for line in table.read_text(encoding="utf-8").splitlines():
+        fields = [f.strip() for f in line.split(",")]
+        if fields[0] == "ota_0":
+            return int(fields[4], 0)
+    raise ValueError(f"{table}: no ota_0")
+
+
 def merge(target, source, env):
     build = pathlib.Path(env.subst("$BUILD_DIR"))
     app = pathlib.Path(str(target[0]))
+    free = slot_size(env) - app.stat().st_size
+    if free < 0:   # PlatformIO does not look: no panel would take it
+        print(f"merge_factory: the firmware is {-free} bytes too large for its slot")
+        app.unlink()
+        return 1
+    print(f"Firmware: {free} bytes free in its slot")
     parts = [(env.subst(str(off)), env.subst(str(path))) for off, path in env.get("FLASH_EXTRA_IMAGES", [])]
     parts.append((env.subst("$ESP32_APP_OFFSET") or "0x10000", str(app)))
     parts = [(hex(int(off, 0)), path) for off, path in parts]

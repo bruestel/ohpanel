@@ -152,6 +152,14 @@ bool set_relay(int index, bool on);
 int tx_power_dbm();
 bool set_tx_power_dbm(int dbm);
 
+/* The CPU's clock in MHz: 160, 240, or 0 for automatic (240 while a task runs, 160 while idle). Unset, it is the
+   board's default: 160 on the NSPanel, automatic on the ESP32-S3-4848S040, which draws its display itself.
+   The NSPanel has no automatic, and a new clock is in use from the next start: its ESP32 sets the PLL anew for
+   240 MHz, which the WiFi hangs on (the connection was gone for 40 s). The ESP32-S3 changes at once. */
+int cpu_mhz();
+bool set_cpu_mhz(int mhz);   // stored; in use at once on the ESP32-S3-4848S040, else from the next start
+void apply_cpu_mhz();        // the stored one, at the start
+
 /* "ohpanel-a1b2c3" from the WiFi MAC -- the default device name and the name of
    the setup hotspot. */
 std::string default_device_name();

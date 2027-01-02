@@ -10,15 +10,18 @@ NSPanel Pro's app has it for its Panel page (android/app/build.gradle.kts).
 
 The icon set, little endian:
 
-    0   magic "OHASSET2"
+    0   magic "OHASSET3"
     8   u32 version: CRC-32 of everything after the header
     12  u32 length of everything after the header
     16  u32 number of icons
-    20  u32 table size, inflated
+    20  u32 size of the table as the firmware keeps it: "name\\0" + 3 glyph bytes per icon
     24  u32 table size, compressed
     28  u32 picture size in pixels (24)
-    32  the table, zlib: "name\\0" + 3 glyph bytes per icon, sorted by name
-        (all the firmware reads), then for the web interface:
+    32  the table, zlib (all the firmware reads; a third smaller than the names with their glyphs would be):
+        the names, sorted, each a byte with how many letters it shares with the one before (less than 45, and no
+        letter is: it begins the next name) and the letters that follow,
+        then of every icon the upper byte of its glyph's code point, then of every icon the lower one;
+        then for the web interface:
         u32 number of glyphs, u32 pictures inflated, u32 pictures compressed,
         u32 meta inflated, u32 meta compressed
         the pictures, LZMA ("alone" format): per glyph (U+E000 + n) size*size
@@ -36,7 +39,7 @@ The pictures are drawn from the Material Design Icons font
 (U+E000 + n there is U+F0001 + n in the font), so the web interface shows what
 the panel shows, also for icons the font has renamed since.
 
-    python3 shared/design/icon_set.py [--raw table.bin] [--image icon_set.bin]
+    python3 shared/design/icon_set.py [--raw table.bin] [--packed table.bin] [--image icon_set.bin]
 """
 
 import hashlib
@@ -55,7 +58,7 @@ ICONS = DESIGN / "icons.json"
 META = DESIGN / "icon-meta.json"
 FONT = DESIGN / "fonts" / "materialdesignicons-webfont.ttf"
 CACHE = DESIGN.parent.parent / "build" / "assets-cache"
-MAGIC = b"OHASSET2"
+MAGIC = b"OHASSET3"
 HEADER = 32
 SIZE = 24
 
@@ -78,6 +81,18 @@ def icons():
 
 def raw_table():
     return b"".join(name.encode("ascii") + b"\0" + glyph for name, glyph in icons())
+
+
+def packed_table():
+    names, before = bytearray(), ""
+    for name, _ in icons():
+        shared = next((k for k, (a, b) in enumerate(zip(name, before)) if a != b), min(len(name), len(before)))
+        if shared >= ord("-") or min(name) < "-":
+            raise SystemExit(f"icon_set: {name}: its letters or what it shares do not fit the table")
+        names += bytes([shared]) + name[shared:].encode("ascii")
+        before = name
+    codes = [ord(glyph.decode("utf-8")) for _, glyph in icons()]
+    return bytes(names) + bytes(c >> 8 for c in codes) + bytes(c & 255 for c in codes)
 
 
 def glyph_count():
@@ -152,8 +167,7 @@ def image():
         cache.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(["python3", str(SCRIPT), "--image", str(cache)], check=True)
         return cache.read_bytes()
-    table = raw_table()
-    table_z = zlib.compress(table, 9)
+    table, table_z = raw_table(), zlib.compress(packed_table(), 9)
     pics, info = pictures(), meta()
     pics_z, info_z = lzma_alone(pics), lzma_alone(info)
     payload = table_z + struct.pack("<5I", glyph_count(), len(pics), len(pics_z), len(info), len(info_z)) \
@@ -166,6 +180,15 @@ def image():
     return blob
 
 
+def smaller(blob, deflate):
+    """The same set, its table compressed by `deflate`: the ESP32's build has a better one than zlib."""
+    head = list(struct.unpack_from("<6I", blob, 8))
+    table = deflate(zlib.decompress(blob[HEADER:HEADER + head[4]]))
+    payload = table + blob[HEADER + head[4]:]
+    head[0], head[1], head[4] = zlib.crc32(payload), len(payload), len(table)
+    return MAGIC + struct.pack("<6I", *head) + payload
+
+
 def main():
     args = sys.argv[1:]
     if not args or len(args) % 2:
@@ -173,6 +196,8 @@ def main():
     for flag, path in zip(args[::2], args[1::2]):
         if flag == "--raw":
             pathlib.Path(path).write_bytes(raw_table())
+        elif flag == "--packed":
+            pathlib.Path(path).write_bytes(packed_table())
         elif flag == "--image":
             pathlib.Path(path).write_bytes(image())
         else:

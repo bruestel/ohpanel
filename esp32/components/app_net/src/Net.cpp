@@ -2,6 +2,7 @@
    WiFi with an access-point fallback.
 */
 
+#include "abilities.h"
 #include "appnet/Net.h"
 #include "appcfg/Config.h"
 
@@ -205,6 +206,8 @@ void set_state(State s) {
 }
 
 
+constexpr wifi_ps_type_t kSleep = board::HAS_WIFI_SLEEP ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE;
+
 /* Someone on the setup network, and it has not been up too long (kHoldMaxUs). */
 bool someone_joined() {
   wifi_sta_list_t list = {};
@@ -221,7 +224,7 @@ void stop_ap() {
     esp_timer_stop(g_ap_retry_timer);
   ESP_LOGI(TAG, "Setup network closed; reachable at %s", ip().c_str());
   esp_wifi_set_mode(WIFI_MODE_STA);
-  esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
+  esp_wifi_set_ps(kSleep);
 }
 
 void start_ap() {
@@ -627,7 +630,7 @@ bool begin(StateCallback cb) {
     esp_wifi_set_max_tx_power(static_cast<int8_t>(want * 4));  // API takes quarter dBm
     ESP_LOGI(TAG, "Transmit power limited to %d dBm", want);
   }
-  esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
+  esp_wifi_set_ps(kSleep);
 
   ESP_ERROR_CHECK(esp_wifi_start());
 

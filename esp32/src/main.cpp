@@ -366,6 +366,8 @@ extern "C" void app_main() {
   if (!appcfg::begin())
     ESP_LOGE(TAG, "Config storage unavailable -- settings will not persist");
 
+  appcfg::apply_cpu_mhz();
+
   appstore::begin();
   if constexpr (board::HAS_FILES)
     appfiles::begin();   // before the display, which reads its background there

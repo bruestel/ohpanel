@@ -944,6 +944,7 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
         <div class="stat"><b id="sPanel">–</b><span>Panel</span></div>
         <div class="stat"><b id="sUptime">–</b><span>Uptime</span></div>
         <div class="stat"><b id="sCpu">–</b><span>CPU</span></div>
+        <div class="stat" id="sSocBox" title="The chip itself, not the room. It can be off by 10 °C and more: only changes tell something."><b id="sSoc">–</b><span>Temperature (SoC, not calibrated)</span></div>
         <div class="stat"><b id="sHeap">–</b><span>Free RAM (internal)</span></div>
         <div class="stat"><b id="sPsram">–</b><span>Free PSRAM (external RAM)</span></div>
         <div class="stat" id="sTempBox"><b id="sTemp">–</b><span>Temperature</span></div>
@@ -2364,7 +2365,11 @@ function sample(key, v) {
 let lastCpu = null;
 function showCpu(c) {
   if (!c) return;
-  const cores = c.idle_us.length, head = c.mhz + ' MHz · ' + cores + ' cores';
+  let mhz = c.mhz + ' MHz';
+/* only: s3-4848s040 */
+  if (c.setting === 0) mhz = '160–240 MHz (automatic)';   // the clock now is always 240: answering keeps it busy
+/* end: s3-4848s040 */
+  const cores = c.idle_us.length, head = mhz + ' · ' + cores + ' cores';
   const dt = lastCpu ? c.time_us - lastCpu.time_us : 0;
   if (dt > 0 && lastCpu.idle_us.length === cores) {
     const load = c.idle_us.map((v, i) => Math.min(100, Math.max(0, 100 - (v - lastCpu.idle_us[i]) * 100 / dt)));
@@ -2553,7 +2558,12 @@ async function refreshInfo() {
   if (info.display && document.activeElement !== $('dCmdLog')) $('dCmdLog').checked = !!info.display.log_commands;
   const tp = info.temperature || {};
   $('sTemp').textContent = tp.celsius !== undefined ? tp.celsius.toFixed(1) + ' °C' : 'no reading';
+  $('sSoc').textContent = info.cpu.celsius !== undefined ? info.cpu.celsius.toFixed(1) + ' °C' : 'no reading';
+/* only: s3-4848s040 */
+  $('sSocBox').title = 'The chip itself, not the room';   // calibrated in the factory
+  $('sSocBox').lastElementChild.textContent = 'Temperature (SoC)';
   const hp = info.humidity || {};
+  $('sHumidityBox').hidden = !hp.available;
   $('sHumidity').textContent = hp.percent !== undefined ? hp.percent.toFixed(1) + ' %' : 'no reading';
 /* end: s3-4848s040 */
 /* only: nspanel */
@@ -2639,6 +2649,7 @@ async function refreshInfo() {
     : 'Channel ' + n.channel;
 
   if (!$('dName').dataset.touched) $('dName').value = info.device;
+  if (!$('dCpu').dataset.touched) $('dCpu').value = info.cpu.setting;
   $('wApName').textContent = info.device;
   showWifi(n);
   showIp(n);
@@ -4633,11 +4644,11 @@ function unlzma(src, size) {
 
 async function loadIcons() {
   try {
-    const r = await fetch('/api/v1/assets');
+    const r = await fetch('/api/v1/assets', {cache: 'no-cache'});   // one kept from before an update may be in another format
     if (!r.ok) return;
     const buf = new Uint8Array(await r.arrayBuffer());
     const v = new DataView(buf.buffer);
-    if (new TextDecoder().decode(buf.subarray(0, 8)) !== 'OHASSET2') return;
+    if (new TextDecoder().decode(buf.subarray(0, 8)) !== 'OHASSET3') return;
     const tableZ = v.getUint32(24, true);
     ICONS.size = v.getUint32(28, true);
     const table = await inflate(buf.subarray(32, 32 + tableZ));
@@ -4647,13 +4658,12 @@ async function loadIcons() {
     ICONS.glyphs = glyphs;
     ICONS.pics = unlzma(buf.subarray(at, at + picsZ), picsRaw);
     ICONS.meta = JSON.parse(new TextDecoder().decode(unlzma(buf.subarray(at + picsZ, at + picsZ + metaZ), metaRaw)));
-    // name -> glyph number (U+E000 + n, from the 3 UTF-8 bytes after the name)
-    const index = new Map();
-    for (let pos = 0; pos < table.length;) {
-      const end = table.indexOf(0, pos);
-      const n = ((table[end + 1] & 15) << 12 | (table[end + 2] & 63) << 6 | (table[end + 3] & 63)) - 0xE000;
-      index.set(new TextDecoder().decode(table.subarray(pos, end)), n);
-      pos = end + 4;
+    // name -> glyph number (U+E000 + n): a byte below '-' begins a name, with how many letters of the last it has
+    const index = new Map(), count = v.getUint32(16, true), upper = table.length - 2 * count;
+    for (let i = 0, pos = 0, name = ''; i < count; i++) {
+      name = name.slice(0, table[pos++]);
+      while (pos < upper && table[pos] >= 45) name += String.fromCharCode(table[pos++]);
+      index.set(name, (table[upper + i] << 8 | table[upper + count + i]) - 0xE000);
     }
     ICONS.index = index;
     const cat = $('iconCat');
@@ -10220,11 +10230,11 @@ function qrCard(n, w, h) {
   return {m, pad, card: n * m + 2 * pad};
 }
 function qrCanvas(q, w, h) {
-  const n = q.m.size, pad = 6, radius = 6, m = Math.max(1, Math.floor((Math.min(w, h) - 2 * pad) / n));
+  const n = q.m.size, radius = 6, {m, pad, card} = qrCard(n, w, h);
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   c.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;image-rendering:pixelated';
-  const g = c.getContext('2d'), card = n * m + 2 * pad;
+  const g = c.getContext('2d');
   const cx = Math.floor((w - card) / 2), cy = Math.floor((h - card) / 2), x0 = cx + pad, y0 = cy + pad;
   g.fillStyle = '#ffffff';   // the card just around the code, its corners a little rounded
   g.beginPath(); g.roundRect(cx, cy, card, card, radius); g.fill();
@@ -12393,6 +12403,21 @@ $('iQuery').addEventListener('input', () => { clearTimeout(itemTimer); itemTimer
 $('iType').addEventListener('change', searchItems);
 
 /* ---- System ---- */
+// The clock: the ESP32-S3-4848S040, which also has the automatic one, changes it at once, an NSPanel at its next start.
+const cpuAtOnce = !!$('dCpu').querySelector('[value="0"]');
+if (cpuAtOnce) $('dCpuGo').textContent = 'Apply';
+$('dCpu').addEventListener('change', () => { $('dCpu').dataset.touched = '1'; });
+$('dCpuForm').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  try {
+    await postJson('/config/device', {cpu_mhz: +$('dCpu').value});
+    if (!cpuAtOnce) await api('/restart', {method: 'POST'});
+    delete $('dCpu').dataset.touched;
+    setMsg($('dCpuMsg'), cpuAtOnce ? 'Applied' : 'Rebooting…', 'ok');
+  } catch (e) {
+    setMsg($('dCpuMsg'), e.message, 'err');
+  }
+});
 $('dName').addEventListener('input', () => { $('dName').dataset.touched = '1'; });
 $('dForm').addEventListener('submit', async ev => {
   ev.preventDefault();

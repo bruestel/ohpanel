@@ -325,6 +325,7 @@ esp_err_t get_backup(httpd_req_t *req) {
     cJSON_AddBoolToObject(connector, "speaker", cn.speaker);
   }
   cJSON_AddNumberToObject(r, "tx_power_dbm", appcfg::tx_power_dbm());
+  cJSON_AddNumberToObject(r, "cpu_mhz", appcfg::cpu_mhz());
   // "Always use https" -- not the keys: every panel makes its own CA (Tls.cpp)
   cJSON_AddBoolToObject(cJSON_AddObjectToObject(r, "https"), "force", tls::force_https());
   if (with_panel && g_panel.load) {
@@ -455,6 +456,8 @@ esp_err_t post_backup(httpd_req_t *req) {
     stored(appcfg::set_connector(connector), "the relays and the speaker");
   if (const cJSON *tx = field(root, "tx_power_dbm"); cJSON_IsNumber(tx) && tx->valueint >= 0 && tx->valueint <= 21)
     stored(appcfg::set_tx_power_dbm(tx->valueint), "the transmit power");
+  if (const cJSON *mhz = field(root, "cpu_mhz"); cJSON_IsNumber(mhz))
+    stored(appcfg::set_cpu_mhz(mhz->valueint), "the CPU clock");
   if (const cJSON *f = field(field(root, "https"), "force"); cJSON_IsBool(f))   // (not while the hotspot serves)
     stored(tls::set_force_https(cJSON_IsTrue(f)), "\"Always use https\"");
   if (cJSON_IsObject(auth)) {

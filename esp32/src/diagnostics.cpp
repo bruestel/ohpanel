@@ -86,7 +86,7 @@ std::string summary_json() {
   if (!g_summary)
     return "null";
   const esp_core_dump_summary_t &s = *g_summary;
-  char running[CONFIG_APP_RETRIEVE_LEN_ELF_SHA] = {};
+  char running[CONFIG_APP_RETRIEVE_LEN_ELF_SHA + 1] = {};   // and its end: without room for it the last digit is lost
   esp_app_get_elf_sha256(running, sizeof(running));
   char task[sizeof(s.exc_task) + 1] = {};
   for (size_t i = 0; i < sizeof(s.exc_task) && s.exc_task[i]; i++)  // nothing that would need escaping
@@ -100,7 +100,7 @@ std::string summary_json() {
            task, static_cast<unsigned long>(s.exc_pc), static_cast<unsigned long>(s.ex_info.exc_cause),
            exception_text(s.ex_info.exc_cause), static_cast<unsigned long>(s.ex_info.exc_vaddr),
            static_cast<int>(sizeof(s.app_elf_sha256)), elf,
-           strncmp(elf, running, sizeof(running)) == 0 ? "true" : "false", s.exc_bt_info.corrupted ? "true" : "false");
+           strncmp(elf, running, CONFIG_APP_RETRIEVE_LEN_ELF_SHA) == 0 ? "true" : "false", s.exc_bt_info.corrupted ? "true" : "false");
   std::string o = buf;
   const uint32_t depth = std::min<uint32_t>(s.exc_bt_info.depth, sizeof(s.exc_bt_info.bt) / sizeof(s.exc_bt_info.bt[0]));
   for (uint32_t i = 0; i < depth; i++) {

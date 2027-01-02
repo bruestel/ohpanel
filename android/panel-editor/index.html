@@ -4511,11 +4511,11 @@ function unlzma(src, size) {
 
 async function loadIcons() {
   try {
-    const r = await fetch('/api/v1/assets');
+    const r = await fetch('/api/v1/assets', {cache: 'no-cache'});   // one kept from before an update may be in another format
     if (!r.ok) return;
     const buf = new Uint8Array(await r.arrayBuffer());
     const v = new DataView(buf.buffer);
-    if (new TextDecoder().decode(buf.subarray(0, 8)) !== 'OHASSET2') return;
+    if (new TextDecoder().decode(buf.subarray(0, 8)) !== 'OHASSET3') return;
     const tableZ = v.getUint32(24, true);
     ICONS.size = v.getUint32(28, true);
     const table = await inflate(buf.subarray(32, 32 + tableZ));
@@ -4525,13 +4525,12 @@ async function loadIcons() {
     ICONS.glyphs = glyphs;
     ICONS.pics = unlzma(buf.subarray(at, at + picsZ), picsRaw);
     ICONS.meta = JSON.parse(new TextDecoder().decode(unlzma(buf.subarray(at + picsZ, at + picsZ + metaZ), metaRaw)));
-    // name -> glyph number (U+E000 + n, from the 3 UTF-8 bytes after the name)
-    const index = new Map();
-    for (let pos = 0; pos < table.length;) {
-      const end = table.indexOf(0, pos);
-      const n = ((table[end + 1] & 15) << 12 | (table[end + 2] & 63) << 6 | (table[end + 3] & 63)) - 0xE000;
-      index.set(new TextDecoder().decode(table.subarray(pos, end)), n);
-      pos = end + 4;
+    // name -> glyph number (U+E000 + n): a byte below '-' begins a name, with how many letters of the last it has
+    const index = new Map(), count = v.getUint32(16, true), upper = table.length - 2 * count;
+    for (let i = 0, pos = 0, name = ''; i < count; i++) {
+      name = name.slice(0, table[pos++]);
+      while (pos < upper && table[pos] >= 45) name += String.fromCharCode(table[pos++]);
+      index.set(name, (table[upper + i] << 8 | table[upper + count + i]) - 0xE000);
     }
     ICONS.index = index;
     const cat = $('iconCat');

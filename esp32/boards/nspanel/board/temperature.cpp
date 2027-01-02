@@ -18,6 +18,8 @@
 #include <cstdio>
 #include <string>
 
+extern "C" uint8_t temprature_sens_read();   // in the WiFi's library (spelled so), in Fahrenheit; undocumented
+
 namespace temperature {
 namespace {
 
@@ -120,5 +122,12 @@ double raw_celsius() { return g_raw; }
 double celsius() { return std::isnan(g_raw) ? NAN : g_raw + appcfg::sensor().offset_tenths / 10.0; }
 
 bool available() { return g_adc && !std::isnan(g_raw); }
+
+double chip_celsius() {
+  static bool alive = false;   // some chips' sensor only ever says 128
+  const uint8_t f = temprature_sens_read();
+  alive = alive || f != 128;
+  return alive ? (f - 32) / 1.8 : NAN;
+}
 
 }  // namespace temperature

@@ -28,4 +28,7 @@ double raw_celsius();
 /* True if the sensor is available and has a valid reading. */
 bool available();
 
+/* The chip's own temperature, not the room's: roughly, the ESP32's sensor is not calibrated. */
+double chip_celsius();
+
 }  // namespace temperature

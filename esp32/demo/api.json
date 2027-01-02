@@ -8,6 +8,7 @@
   "heap_largest": 69632,
   "cpu": {
    "mhz": 160,
+   "setting": 160,
    "time_us": 11605643145,
    "idle_us": [
     10665001170,

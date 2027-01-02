@@ -75,6 +75,9 @@ CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
 # while the openHAB page looks for servers, its checks (https and http): 13 ran out while a browser loaded a page.
 # The https server adds its 3, its listener and its control socket.
 CONFIG_LWIP_MAX_SOCKETS=24
+# All sockets taken: the oldest connection closed at once, not by a message to the server itself -- sent twice before
+# it was read, the second one closed the new connection that had just got the place (a browser's request reset)
+CONFIG_HTTPD_QUEUE_WORK_BLOCKING=y
 # https: a browser resumes its TLS session with a ticket instead of a full ECDSA handshake on every new connection
 CONFIG_ESP_TLS_SERVER_SESSION_TICKETS=y
 # openHAB: the kept connection, closed after a pause, resumes its TLS session (by ticket or id) when it reconnects
@@ -150,6 +153,8 @@ CONFIG_MBEDTLS_X509_CRT_WRITE_C=y
 
 # Roaming where the network leads it: 802.11k (radio measurements) and 802.11v (BSS transition), app_net Net.cpp
 CONFIG_ESP_WIFI_11KV_SUPPORT=y
+# no setting for it (a user name, a certificate): 0.5 KB of the NSPanel's flash
+CONFIG_ESP_WIFI_ENTERPRISE_SUPPORT=n
 
 # --- left out: features nothing here uses -------------------------------------
 # The hotspot is open (app_net), so WPA3 on it never runs; SAE-PK is for public

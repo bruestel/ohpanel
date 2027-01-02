@@ -190,8 +190,6 @@ void fetch_item(void *arg) {
     else
       g_failed[*item] = esp_timer_get_time();
     g_fetching.erase(*item);
-    g_fetcher = false;
-    start_next_locked();   // the next one waiting -- one at a time: a TLS handshake each, the CPU's for seconds
     if (ok) {
       const auto it = g_cache.find(*item);
       regrouped = it == g_cache.end() ? !members.empty() : it->second.members != members;
@@ -217,13 +215,24 @@ void fetch_item(void *arg) {
 /* vTaskDelete() does not return: a destructor after it in the same function never runs. Each fetch left its
    locals behind -- the options, the metadata, the settings with the CA --, some 40 KB of PSRAM a refresh. */
 void fetch_task(void *arg) {
-  fetch_item(arg);
+  while (arg) {
+    fetch_item(arg);
+    std::lock_guard<std::mutex> lock(g_mx);
+    arg = nullptr;
+    if (g_waiting.empty()) {
+      g_fetcher = false;
+    } else {
+      arg = new std::string(g_waiting.front());
+      g_waiting.pop_front();
+    }
+  }
   vTaskDelete(nullptr);
 }
 
-/* The next item waiting fetched in a task of its own -- one at a time: each is a connection to openHAB (over https
+/* The items waiting fetched in a task of their own -- one at a time: each is a connection to openHAB (over https
    a handshake that keeps a core busy for a second or more), several at once starved the idle tasks into the task
-   watchdog. Called with g_mx held. */
+   watchdog. One task for all of them: only the idle task frees the stack of one that ended, and while a panel that
+   starts never idles, one each piled up to the last 4 KB of the internal RAM. Called with g_mx held. */
 void start_next_locked() {
   while (!g_fetcher && !g_waiting.empty()) {
     auto *arg = new std::string(g_waiting.front());

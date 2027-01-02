@@ -46,7 +46,7 @@
   {"name": "sound: play item", "config": {"version": 1, "display": {"sound": {"play": {}}}}, "issue": "display.sound.play"},
 
   {"name": "home: relays", "config": {"version": 1, "home": {"relays": [{"label": "Light", "item": "Light"}, null]}}, "valid": true},
-  {"name": "home: three relays", "config": {"version": 1, "home": {"relays": [{}, {}, {}]}}, "issue": "home.relays"},
+  {"name": "home: four relays", "config": {"version": 1, "home": {"relays": [{}, {}, {}, {}]}}, "issue": "home.relays"},
   {"name": "home: relay on its own item", "config": {"version": 1, "home": {"relays": [{"label": "Heating", "relay": {"item": "Heating_Contact"}}]}}, "valid": true},
   {"name": "home: relay opens a page and switches", "config": {"version": 1, "pages": [{"id": "bus", "type": "system"}], "home": {"relays": [{"label": "Bus", "open": "bus", "relay": true}]}}, "issue": "home.relays[0].relay"},
   {"name": "home: relay opens a page with an item", "config": {"version": 1, "pages": [{"id": "bus", "type": "system"}], "home": {"relays": [{"label": "Bus", "open": "bus", "item": "X"}]}}, "issue": "home.relays[0].item"},
@@ -162,7 +162,7 @@
   {"name": "buttons: relay", "config": {"version": 1, "pages": [{"id": "a", "type": "buttons", "title": "x", "buttons": [{"label": "Light", "icon": "lightbulb", "action": "relay", "relay": 2}]}]}, "valid": true},
   {"name": "buttons: app missing", "config": {"version": 1, "pages": [{"id": "a", "type": "buttons", "title": "x", "buttons": [{"label": "x", "icon": "home", "action": "app"}]}]}, "issue": "pages[0].buttons[0]"},
   {"name": "buttons: app not a package", "config": {"version": 1, "pages": [{"id": "a", "type": "buttons", "title": "x", "buttons": [{"label": "x", "action": "app", "app": "spotify"}]}]}, "issue": "pages[0].buttons[0]"},
-  {"name": "buttons: relay 3", "config": {"version": 1, "pages": [{"id": "a", "type": "buttons", "title": "x", "buttons": [{"label": "x", "icon": "home", "action": "relay", "relay": 3}]}]}, "issue": "pages[0].buttons[0]"},
+  {"name": "buttons: relay 4", "config": {"version": 1, "pages": [{"id": "a", "type": "buttons", "title": "x", "buttons": [{"label": "x", "icon": "home", "action": "relay", "relay": 4}]}]}, "issue": "pages[0].buttons[0]"},
   {"name": "buttons: no icon without app", "config": {"version": 1, "pages": [{"id": "a", "type": "buttons", "title": "x", "buttons": [{"label": "x", "action": "none"}]}]}, "issue": "pages[0].buttons[0]"},
   {"name": "buttons: app without its action, no icon", "config": {"version": 1, "pages": [{"id": "a", "type": "buttons", "title": "x", "buttons": [{"label": "x", "app": "com.spotify.music"}]}]}, "issue": "pages[0].buttons[0]"},
   {"name": "home: shortcut app", "config": {"version": 1, "home": {"shortcuts": [{"app": "com.spotify.music"}]}}, "valid": true},
