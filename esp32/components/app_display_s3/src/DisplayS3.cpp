@@ -19,6 +19,7 @@
 #include "sound/Sound.h"
 #include "nextion/Protocol.h"
 
+#include <appfiles/Files.h>
 #include <esp_log.h>
 #include <esp_heap_caps.h>
 #include <esp_timer.h>
@@ -63,7 +64,7 @@ static appdisplay::PanelStatus g_status;
 static appdisplay::Hooks g_hooks;
 static std::string g_design_version;
 
-enum class JobKind : uint8_t { Config, Status, State, Start, Button, Relay, Options, Message };
+enum class JobKind : uint8_t { Config, Status, State, Start, Button, Relay, Options, Message, Cover, Memory };
 struct Job {
     JobKind kind;
     std::string text;

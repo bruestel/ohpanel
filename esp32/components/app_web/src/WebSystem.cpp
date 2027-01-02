@@ -4,6 +4,9 @@
 
 #include "WebDetail.h"
 
+#include <appfiles/Files.h>
+#include "abilities.h"
+
 namespace appweb {
 namespace detail {
 
@@ -199,6 +202,8 @@ esp_err_t post_reset(httpd_req_t *req) {
   bool ok = appcfg::factory_reset() && tls::clear_server();   // no key of an own certificate left behind
   if (g_panel.reset)
     ok = g_panel.reset() && ok;
+  if constexpr (board::HAS_FILES)
+    ok = appfiles::clear() && ok;
   cJSON *r = cJSON_CreateObject();
   cJSON_AddBoolToObject(r, "ok", ok);
   if (!ok)

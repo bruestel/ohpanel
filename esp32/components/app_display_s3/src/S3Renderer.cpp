@@ -1,7 +1,9 @@
 #include "appdisplay/S3Renderer.h"
+#include "appdisplay/DisplayS3Hardware.h"
 
 #include "appdisplay/S3Assets.h"
 
+#include <appfiles/Files.h>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -653,20 +655,61 @@ Font *S3Renderer::font_asset(int id) {
   return ensure_font(id);
 }
 
-bool S3Renderer::picture_asset(int id, Picture &out) {
-  int16_t width = 0, height = 0;
-  const uint16_t *pixels = ensure_picture(id, width, height);
-  if (!pixels || width <= 0 || height <= 0)
+namespace {
+constexpr int kOwnPictures = 1 << 20;   // the numbers from here on: backgrounds of one's own
+}
+
+bool S3Renderer::set_own_background(const std::string &id, int dim) {
+  const std::string now = appfiles::exists(appfiles::Kind::Background, id) ? id : "";
+  dim = now.empty() ? 0 : std::clamp(dim, 0, 90);
+  if (now == own_id_ && dim == own_dim_)
     return false;
-  const auto it = picture_cache_.find(id);
-  if (it == picture_cache_.end())
-    return false;
-  out.w = width;
-  out.h = height;
-  out.alpha = it->second.alpha;
-  out.rgb = it->second.rgb;
-  out.a = it->second.a;
+  own_id_ = now;
+  own_dim_ = dim;
+  ++own_number_;
   return true;
+}
+
+int S3Renderer::shown_picture(int id) const {
+  if (own_id_.empty() || id < 0 || id >= kOwnPictures || id != bg_pic_)
+    return id;
+  return kOwnPictures + 2 * own_number_ + (own_light() ? 1 : 0);
+}
+
+// Whether the theme's text is dark.
+bool S3Renderer::own_light() const {
+  const auto text = theme_.find("th_text");
+  return text != theme_.end() && (text->second >> 5 & 63) < 32;
+}
+
+bool S3Renderer::picture_bytes(int id, int &w, int &h, bool &alpha, std::vector<uint8_t> &out) {
+  if (id >= kOwnPictures) {
+    auto got = appfiles::read(appfiles::Kind::Background, own_id_, out);
+    if (got == appfiles::Read::NoMemory) {   // the kept pages lie in its way, and are soon drawn anew
+      display_forget();
+      got = appfiles::read(appfiles::Kind::Background, own_id_, out);
+    }
+    if (got == appfiles::Read::NoMemory)
+      return false;   // none for now, tried again with the next page: another one is as large
+    if (got == appfiles::Read::Missing)
+      return bg_pic_ >= 0 && picture_bytes(bg_pic_, w, h, alpha, out);
+    w = h = appfiles::kBackgroundSide;
+    alpha = false;
+    if (own_dim_ > 0) {
+      // each colour by a table: a part of it, on a light theme the rest of the way to white
+      uint16_t five[32], six[64];
+      const int keep = 100 - own_dim_, add = id & 1 ? own_dim_ : 0;
+      for (int i = 0; i < 32; ++i)
+        five[i] = static_cast<uint16_t>((i * keep + 31 * add + 50) / 100);
+      for (int i = 0; i < 64; ++i)
+        six[i] = static_cast<uint16_t>((i * keep + 63 * add + 50) / 100);
+      auto *p = reinterpret_cast<uint16_t *>(out.data());
+      for (size_t i = 0; i < out.size() / 2; ++i)
+        p[i] = static_cast<uint16_t>(five[p[i] >> 11] << 11 | six[p[i] >> 5 & 63] << 5 | five[p[i] & 31]);
+    }
+    return true;
+  }
+  return assets_ && assets_->picture_bytes(id, w, h, alpha, out) && w > 0 && h > 0;
 }
 
 // ---------------------------------------------------------------------------

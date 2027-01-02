@@ -10,6 +10,8 @@
 #include "appweb/Web.h"
 #include "panel_config.h"
 
+#include <appfiles/Files.h>
+#include "abilities.h"
 #include <esp_log.h>
 #include <esp_system.h>
 #include <freertos/FreeRTOS.h>
@@ -51,6 +53,8 @@ void wipe_and_reboot() {
   ESP_LOGW(TAG, "Both buttons held %llds: factory reset", kHoldUs / 1000000);
   appcfg::factory_reset();
   appweb::forget_server_certificate();
+  if constexpr (board::HAS_FILES)
+    appfiles::clear();
   panel_config::reset();
 
   ESP_LOGW(TAG, "Rebooting into setup mode");

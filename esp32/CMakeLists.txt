@@ -65,9 +65,9 @@ project(${OHPANEL_PROJECT})
 # by section, which LTO's renaming would undo). Split into a file per page or route group, they lost the inlining
 # across functions a single file had; LTO brings it back. Fat objects: the archives keep ordinary code too, so a
 # link without LTO (and the archive index) still works.
-foreach(component app_config app_display app_display_s3 app_net app_openhab app_store app_web nextion panel qrcodegen sound board src main)
+foreach(component app_config app_display app_display_s3 app_net app_openhab app_store app_files app_web nextion nextion_protocol panel qrcodegen sound board src main)
     if(TARGET __idf_${component})
-        if(NOT component STREQUAL "app_display_s3" OR OHPANEL_S3)
+        if(OHPANEL_S3 OR NOT component MATCHES "^(app_display_s3|app_files)$")   # else without a source
             target_compile_options(__idf_${component} PRIVATE -flto=auto -ffat-lto-objects)
         endif()
     endif()

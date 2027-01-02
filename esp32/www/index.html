@@ -1196,6 +1196,20 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
 <!-- end: nspanel -->
       </div>
       <div class="themerow" id="vTheme"></div>
+<!-- only: s3-4848s040 -->
+      <div class="ownbg">
+        <span id="vOwnBgPic" role="img" aria-label="Your background picture" hidden></span>
+        <div>
+          <div class="actions"><button type="button" class="b sec" id="vOwnBgPick">Own background picture…</button>
+            <button type="button" class="b sec" id="vOwnBgOff" hidden>Back to the background's picture</button></div>
+          <label id="vOwnBgDimRow" hidden><span id="vOwnBgDimName"></span><div class="slider"><input type="range" id="vOwnBgDim"
+            min="0" max="90" step="5" aria-labelledby="vOwnBgDimName"><output id="vOwnBgDimOut"></output></div></label>
+          <p class="sub" id="vOwnBgText"></p>
+          <p class="msg" id="vOwnBgMsg" role="status"></p>
+        </div>
+        <input type="file" id="vOwnBgFile" accept="image/*" hidden>
+      </div>
+<!-- end: s3-4848s040 -->
     </div>
     <div class="tiles">
       <div class="card pgcard">
@@ -3304,6 +3318,10 @@ async function savePanel(text, overwrite = false) {
     panelBase = parsed;
     updateSaveBar();
     loadPanel();
+    /* only: s3-4848s040 */
+    // a picture sent from elsewhere meanwhile takes the place of one not saved: said under the setting
+    if (OWNBG.files) ownBgLoad().then(() => ownBgShow(parsed)).catch(() => {});
+    /* end: s3-4848s040 */
   } catch (e) {
     if (e.status === 412) {   // saved elsewhere since this page loaded it: merged with that where they do not clash
       let newest = null, version = null;
@@ -5265,6 +5283,10 @@ function drawPage(box, cfg, id) {
   const chosen = layout.background && LAYOUT.backgrounds.find(b => b.id === bgId);
   if (chosen) bgPic = chosen.pic;
   box.style.background = LAYOUT.pictures[bgPic] ? 'url(' + LAYOUT.pictures[bgPic] + ')' : '#000';
+/* only: s3-4848s040 */
+  if (chosen) ownBgBehind(box, cfg, box.style.background);
+  else delete box.dataset.own;
+/* end: s3-4848s040 */
   // the edit outlines' colour: the theme's text on its background, white on a page's own picture or on black
   box.style.setProperty('--ed', layout.background && LAYOUT.pictures[bgPic] ? themeOf(cfg).text : '#fff');
   for (const o0 of layout.objects) {
@@ -6310,7 +6332,170 @@ function syncBackgroundSelect(cfg) {
   const bg = (cfg.display && cfg.display.background) || '';
   // the default named (or one the design has not, as the panel shows it): the default's entry
   sel.value = bg && bg !== LAYOUT.default_background && LAYOUT.backgrounds.some(b => b.id === bg) ? bg : '';
+/* only: s3-4848s040 */
+  ownBgShow(cfg);
+/* end: s3-4848s040 */
 }
+/* only: s3-4848s040 */
+/* The background pictures of one's own (display.background_picture, "background_dim"): made to the display's size and
+   colours here (RGB565), kept on the panel by the checksum of their bytes (GET, POST /api/v1/files), a new one in place of the one before. */
+const OWNBG = {side: 480, bytes: 480 * 480 * 2, files: null, ready: true, pics: new Map(), busy: false};
+const ownBgAuth = res => { if (res.status === 401) needAuth(); return res; };
+/* A stored picture as a URL to draw it with: the small one, or all of it; null: not there. Asked for once. */
+function ownBgUrl(id, whole) {
+  const key = id + (whole ? '' : ':small');
+  if (!OWNBG.pics.has(key)) OWNBG.pics.set(key, (async () => {
+    const res = ownBgAuth(await fetch('/api/v1/files?id=' + encodeURIComponent(id) + (whole ? '' : '&step=4')));
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return ownBgCanvas(new DataView(await res.arrayBuffer()), whole ? 480 : 120).toDataURL('image/png');
+  })().catch(() => { OWNBG.pics.delete(key); return null; }));
+  return OWNBG.pics.get(key);
+}
+function ownBgCanvas(view, side) {
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = c.height = side;
+  const d = g.createImageData(side, side);
+  for (let i = 0; i < side * side && i * 2 + 1 < view.byteLength; i++) {
+    const v = view.getUint16(i * 2, true);
+    d.data[i * 4] = (v >> 11) * 255 / 31; d.data[i * 4 + 1] = (v >> 5 & 63) * 255 / 63; d.data[i * 4 + 2] = (v & 31) * 255 / 31;
+    d.data[i * 4 + 3] = 255;
+  }
+  g.putImageData(d, 0, 0);
+  return c;
+}
+/* Any picture this browser can show, its middle cut to the screen, in the display's colours: what they lose is spread
+   to the pixels beside (Floyd and Steinberg), or a sky has steps. */
+async function ownBgPixels(blob) {
+  const url = URL.createObjectURL(blob), n = OWNBG.side;
+  try {
+    const img = new Image();
+    img.src = url;
+    try { await img.decode(); } catch (e) { throw new Error('this browser cannot read that file as a picture'); }
+    const w = img.naturalWidth || n, h = img.naturalHeight || n;
+    // halved until near: a photo made this small at once gets rough edges
+    let from = img, side = Math.min(w, h), x = (w - side) / 2, y = (h - side) / 2;
+    const draw = to => {
+      const c = document.createElement('canvas'), g = c.getContext('2d');
+      c.width = c.height = to;
+      g.fillStyle = '#000'; g.fillRect(0, 0, to, to);
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(from, x, y, side, side, 0, 0, to, to);
+      from = c; side = to; x = y = 0;
+      return g;
+    };
+    if (side > 2 * n) draw(Math.min(2048, Math.round(side / 2)));
+    while (side > 2 * n) draw(Math.round(side / 2));
+    const p = Float32Array.from(draw(n).getImageData(0, 0, n, n).data), out = new DataView(new ArrayBuffer(OWNBG.bytes));
+    for (let py = 0; py < n; py++) for (let px = 0; px < n; px++) {
+      const at = (py * n + px) * 4;
+      let v = 0;
+      for (let c = 0; c < 3; c++) {
+        const most = c === 1 ? 63 : 31, want = Math.max(0, Math.min(255, p[at + c])), q = Math.round(want * most / 255);
+        const left = want - q * 255 / most;
+        v = v << (c === 1 ? 6 : 5) | q;
+        if (px + 1 < n) p[at + 4 + c] += left * 7 / 16;
+        if (py + 1 < n) {
+          if (px) p[at + n * 4 - 4 + c] += left * 3 / 16;
+          p[at + n * 4 + c] += left * 5 / 16;
+          if (px + 1 < n) p[at + n * 4 + 4 + c] += left / 16;
+        }
+      }
+      out.setUint16((py * n + px) * 2, v, true);
+    }
+    return out.buffer;
+  } finally { URL.revokeObjectURL(url); }
+}
+async function ownBgLoad() {
+  const r = await api('/files');
+  OWNBG.files = r.files.filter(f => f.kind === 'background').map(f => f.id);
+  OWNBG.ready = r.ready;
+}
+/* Sends a picture's pixels: its id. */
+async function ownBgSend(pixels) {
+  const r = await api('/files', {method: 'POST', headers: {'Content-Type': 'application/octet-stream'}, body: pixels});
+  await ownBgLoad().catch(() => {});   // it is stored all the same
+  return r.id;
+}
+let ownBgDrawn = '';
+function ownBgShow(cfg) {
+  const d = cfg.display || {}, own = d.background_picture || '', dim = d.background_dim || 0;
+  // the weather icons moving (display.weather_animation): % of Meteocons' own pace, 15 by default
+  const pace = Number.isInteger(d.weather_animation) ? d.weather_animation : 15;
+  if (document.activeElement !== $('vWxAnim')) $('vWxAnim').value = pace;
+  $('vWxAnimOut').textContent = pace ? pace + ' %' : 'still';
+  if (!OWNBG.files) {
+    if (!OWNBG.asked) {
+      OWNBG.asked = true;
+      ownBgLoad().then(() => ownBgShow(PV.cfg || cfg)).catch(() => { OWNBG.asked = false; });
+    }
+    return;
+  }
+  const there = OWNBG.files.includes(own);
+  $('vOwnBgPic').hidden = $('vOwnBgOff').hidden = !own;
+  $('vOwnBgPick').textContent = OWNBG.busy ? 'Sending…' : own ? 'Another picture…' : 'Own background picture…';
+  $('vOwnBgPick').disabled = OWNBG.busy || !OWNBG.ready;
+  $('vOwnBgText').textContent = !OWNBG.ready
+    ? 'This panel has no storage for pictures yet: flash the firmware over USB once (its flash is divided anew).'
+    : (own && !there ? 'The chosen picture is not on this panel: the background\'s own shows. '
+      : own ? 'Shown with every background; the background sets the colours. '
+        : 'Shown in place of the background\'s picture, also when the background is changed. ')
+      + 'Best at 480 × 480 pixels, this panel\'s screen; a larger one is made smaller, of another shape its middle shows.';
+  $('vOwnBgDimRow').hidden = !own;
+  $('vOwnBgDimName').textContent = themeOf(cfg).light ? 'Lighten the picture' : 'Darken the picture';
+  if (document.activeElement !== $('vOwnBgDim')) $('vOwnBgDim').value = dim;
+  $('vOwnBgDimOut').textContent = dim + ' %';
+  const now = JSON.stringify([OWNBG.files, own]), pic = $('vOwnBgPic');
+  if (now === ownBgDrawn) return;   // the preview is drawn often
+  ownBgDrawn = now;
+  pic.style.backgroundImage = '';
+  pic.dataset.id = own;
+  if (there) ownBgUrl(own).then(url => {
+    if (url && pic.dataset.id === own) pic.style.backgroundImage = 'url(' + url + ')';
+  });
+}
+function ownBgUse(id) {
+  setMsg($('vOwnBgMsg'), '');
+  if (!id) editDisplay('background_dim', 0, 0);
+  editDisplay('background_picture', id, '');
+}
+$('vOwnBgPick').addEventListener('click', () => $('vOwnBgFile').click());
+$('vOwnBgOff').addEventListener('click', () => ownBgUse(''));
+$('vOwnBgFile').addEventListener('change', async () => {
+  const file = $('vOwnBgFile').files[0];
+  $('vOwnBgFile').value = '';   // the same file can be chosen again
+  if (!file || OWNBG.busy) return;
+  OWNBG.busy = true;
+  ownBgShow(PV.cfg);
+  setMsg($('vOwnBgMsg'), 'Sending the picture. The panel\'s screen is dark for a few seconds while it stores it.');
+  try {
+    const id = await ownBgSend(await ownBgPixels(file));
+    ownBgUse(id);
+    const saved = panelBase && panelBase.display && panelBase.display.background_picture;
+    setMsg($('vOwnBgMsg'), id === saved ? 'Stored, the panel shows it.' : 'Stored. Save the panel to show it.', 'ok');
+  } catch (e) {
+    setMsg($('vOwnBgMsg'), 'Not taken: ' + e.message, 'err');
+    await ownBgLoad().catch(() => {});   // one sent before and not saved can be gone
+  }
+  OWNBG.busy = false;
+  ownBgShow(PV.cfg);
+});
+$('vOwnBgDim').addEventListener('input', () => { $('vOwnBgDimOut').textContent = $('vOwnBgDim').value + ' %'; });
+$('vWxAnim').addEventListener('input', () => { const v = +$('vWxAnim').value; $('vWxAnimOut').textContent = v ? v + ' %' : 'still'; });
+$('vWxAnim').addEventListener('change', () => editDisplay('weather_animation', +$('vWxAnim').value, 15));
+$('vOwnBgDim').addEventListener('change', () => editDisplay('background_dim', +$('vOwnBgDim').value, 0));
+/* What is behind a page in the preview: the picture of one's own, darker or lighter as set, else `css`. */
+function ownBgBehind(box, cfg, css) {
+  const d = (cfg && cfg.display) || {}, id = d.background_picture || '';
+  box.style.background = css;
+  box.dataset.own = id;
+  if (!id || (OWNBG.files && !OWNBG.files.includes(id))) return;
+  ownBgUrl(id, true).then(url => {
+    if (!url || box.dataset.own !== id) return;
+    const veil = 'rgba(' + (themeOf(cfg).light ? '255,255,255,' : '0,0,0,') + (d.background_dim || 0) / 100 + ')';
+    box.style.background = 'linear-gradient(' + veil + ',' + veil + '),url(' + url + ')';
+  });
+}
+/* end: s3-4848s040 */
 
 /* The display settings edit display.* in the JSON, like the background. */
 function fillSelect(sel, values, current, render) {
@@ -12670,10 +12855,58 @@ $('resetCancel').addEventListener('click', () => $('resetDlg').close());
 /* ---- backup: everything the panel is set up with, out and in (GET/POST /api/v1/backup) ---- */
 $('bSecrets').addEventListener('change', () => { $('bSecretsNote').hidden = !$('bSecrets').checked; });
 $('bDownload').addEventListener('click', () => {
+/* only: s3-4848s040 */
+  if ($('bPanel').checked) { ownBgBackup('/api/v1/backup?panel=1&secrets=' + ($('bSecrets').checked ? 1 : 0), $('bMsg')); return; }
+/* end: s3-4848s040 */
   const a = document.createElement('a');
   a.href = '/api/v1/backup?panel=' + ($('bPanel').checked ? 1 : 0) + '&secrets=' + ($('bSecrets').checked ? 1 : 0);
   a.click();
 });
+/* only: s3-4848s040 */
+/* A backup with the background picture in use, which the panel does not put in itself: "files" by id, base64. */
+async function ownBgBackup(url, msg) {
+  setMsg(msg, 'Fetching the backup…');
+  try {
+    const res = ownBgAuth(await fetch(url));
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const name = /filename="?([^";]+)/.exec(res.headers.get('Content-Disposition') || ''), b = JSON.parse(await res.text());
+    const id = b.panel && b.panel.display && b.panel.display.background_picture;
+    if (id) {
+      const pic = ownBgAuth(await fetch('/api/v1/files?id=' + encodeURIComponent(id)));
+      if (pic.ok) {
+        const bytes = new Uint8Array(await pic.arrayBuffer());
+        let text = '';
+        for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
+        b.files = {[id]: btoa(text)};
+      } else if (pic.status !== 404) throw new Error('the background picture: HTTP ' + pic.status);
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(b, null, 2)], {type: 'application/json'}));
+    a.download = name ? name[1] : 'ohpanel-backup.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    setMsg(msg, 'Download started.', 'ok');
+  } catch (e) { setMsg(msg, 'No backup: ' + e.message, 'err'); }
+}
+/* The background picture of a backup to the panel, before the rest: its own, or an NSPanel Pro's made to fit. Not
+   there or no room: why. */
+async function ownBgRestore(b) {
+  const d = b.panel && b.panel.display, id = d && d.background_picture, pro = b.nspanel_pro && b.nspanel_pro.background_picture;
+  const own = b.files && b.files[id];
+  if (!id) return '';
+  try {
+    if (!own && !pro) {
+      await ownBgLoad();
+      if (OWNBG.files.includes(id)) return '';
+      delete d.background_picture;
+      return 'the background picture (the backup does not hold it)';
+    }
+    const bytes = Uint8Array.from(atob(own || pro), c => c.charCodeAt(0));
+    d.background_picture = await ownBgSend(own ? bytes : await ownBgPixels(new Blob([bytes])));
+    return '';
+  } catch (e) { delete d.background_picture; return 'the background picture (' + e.message + ')'; }
+}
+/* end: s3-4848s040 */
 let backupFile = null;
 /* What a backup holds, before it is imported. */
 $('bFile').addEventListener('change', async () => {
@@ -12715,22 +12948,38 @@ $('bImport').addEventListener('click', async () => {
   if (!confirm('Import this backup? The settings it holds replace the current ones and the panel reboots.')) return;
   $('bImport').disabled = true;
   setMsg($('bMsg'), 'Importing…');
-  // an NSPanel Pro's own background picture: larger than the panel takes, and it has no use for it
+/* only: s3-4848s040 */
+  const asRead = backupFile;   // for another try
+  backupFile = JSON.parse(JSON.stringify(asRead));
+  const noPicture = await ownBgRestore(backupFile);
+/* end: s3-4848s040 */
+  // a background picture of one's own (an NSPanel Pro's, an S3's): larger than the panel takes
   if (backupFile.nspanel_pro) delete backupFile.nspanel_pro.background_picture;
+  delete backupFile.files;
   try {
     const r = await api('/backup', {method: 'POST', headers: {'Content-Type': 'application/json'},
                                     body: JSON.stringify(backupFile)});
     const skipped = (r.skipped || []).filter(x => !x.startsWith('the panel configuration'));
+/* only: s3-4848s040 */
+    if (noPicture) skipped.push(noPicture);
+/* end: s3-4848s040 */
     setMsg($('bMsg'), 'Imported, the panel reboots' + (skipped.length ? '. Not taken: ' + skipped.join('; ') : '') + '.',
            skipped.length ? 'err' : 'ok');
     panelSaved = null;   // the configuration may be another one now
   } catch (e) {
+/* only: s3-4848s040 */
+    backupFile = asRead;
+/* end: s3-4848s040 */
     setMsg($('bMsg'), e.message, 'err');
     $('bImport').disabled = false;
   }
 });
 // the full backup (Maintenance -> Backup), passwords included
 $('resetBackup').addEventListener('click', () => {
+/* only: s3-4848s040 */
+  ownBgBackup('/api/v1/backup?panel=1&secrets=1', $('resetBackupMsg'));
+  return;
+/* end: s3-4848s040 */
   const a = document.createElement('a');
   a.href = '/api/v1/backup?panel=1&secrets=1';
   a.click();

@@ -113,8 +113,9 @@ extern DiagnosticsApi g_diag;
 extern DisplayApi g_display;
 extern Transfer g_tx;
 
-// the handlers and helpers, by file: Web.cpp, WebSystem.cpp, WebSettings.cpp, WebOpenhab.cpp, WebDisplay.cpp
-void indicator_hook(bool active);
+// the handlers and helpers, by file: Web.cpp, WebSystem.cpp, WebSettings.cpp, WebOpenhab.cpp, WebDisplay.cpp,
+// WebFiles.cpp
+void indicator_hook(int percent);
 bool auth_required();
 void hash_header(const std::string &header, uint8_t out[32]);
 void forget_auth_cache();
@@ -185,6 +186,8 @@ esp_err_t post_openhab_discover(httpd_req_t *req);
 void add_discovery(cJSON *r, const std::string &host, const appoh::Discovery &d);
 esp_err_t get_openhab_scan(httpd_req_t *req);
 esp_err_t post_openhab_test(httpd_req_t *req);
+esp_err_t get_files(httpd_req_t *req);
+esp_err_t post_files(httpd_req_t *req);
 esp_err_t post_restart(httpd_req_t *req);
 void restart_soon(uint32_t ms);
 bool upload_task_gone();

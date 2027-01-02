@@ -5,6 +5,7 @@
    settings, the panel configuration, the openHAB connection and the display.
 */
 
+#include "abilities.h"
 #include "board.h"
 #include "buzzer.h"
 #include "diagnostics.h"
@@ -19,6 +20,7 @@
 #include "appcfg/Config.h"
 #include "appcfg/Memory.h"
 #include "appdisplay/Display.h"
+#include "appfiles/Files.h"
 #include "appdisplay/Icons.h"
 #include "sound/Sound.h"
 #include "appnet/Net.h"
@@ -330,6 +332,10 @@ extern "C" void app_main() {
     ESP_LOGE(TAG, "Config storage unavailable -- settings will not persist");
 
   appstore::begin();
+  if constexpr (board::HAS_FILES)
+    appfiles::begin();   // before the display, which reads its background there
+
+  begin_connector();
 
   /* The relays as they were before the restart (board::init switched them
      off for the few milliseconds until the settings could be read). */

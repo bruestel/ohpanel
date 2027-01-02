@@ -825,6 +825,8 @@ esp_err_t post_tls_server(httpd_req_t *req) {
   return send_raw_json(req, "{\"ok\":true}");
 }
 
+constexpr int kMaxRoutes = board::HAS_FILES ? 51 : 48;
+
 /* Every route, on the http server and on the https one alike. */
 void add_routes(httpd_handle_t server) {
   /* Designated initialisers on purpose: httpd_uri_t has grown fields across
@@ -876,6 +878,14 @@ void add_routes(httpd_handle_t server) {
   };
   for (const auto &r : routes)
     httpd_register_uri_handler(server, &r);
+  if constexpr (board::HAS_FILES) {
+    const httpd_uri_t files[] = {
+        {.uri = "/api/v1/files", .method = HTTP_GET, .handler = get_files},
+        {.uri = "/api/v1/files", .method = HTTP_POST, .handler = in_own_task<post_files>},
+    };
+    for (const auto &r : files)
+      httpd_register_uri_handler(server, &r);
+  }
 
   httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, not_found);
 }
@@ -931,7 +941,7 @@ void start_tls() {
     return std::strlen(tpl) == len && std::strncmp(tpl, uri, len) == 0;
   };
   cfg.httpd.max_open_sockets = 3;   // a TLS session is heavy; the http server has its seven
-  cfg.httpd.max_uri_handlers = 48;
+  cfg.httpd.max_uri_handlers = kMaxRoutes;
   cfg.httpd.lru_purge_enable = true;
   cfg.session_tickets = true;   // a browser coming back resumes its session: no full handshake each time
   cfg.httpd.stack_size = 12288;     // a handshake, and the handlers the http server runs
@@ -984,7 +994,7 @@ bool begin(PanelApi panel, DiagnosticsApi diagnostics, DisplayApi display, OtaHo
     return std::strlen(tpl) == len && std::strncmp(tpl, uri, len) == 0;
   };
   cfg.max_open_sockets = kMaxSockets;
-  cfg.max_uri_handlers = 48;
+  cfg.max_uri_handlers = kMaxRoutes;
   cfg.lru_purge_enable = true;
   /* The openHAB connection test runs an HTTP(S) client inside a handler, and a
      TLS handshake needs several kilobytes of stack on its own. */

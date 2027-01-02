@@ -36,12 +36,17 @@ if(NOT EXISTS ${UI_C})
     endif()
 endif()
 
+set(FILES_SRCS)
+if(OHPANEL_S3)   # files of one's own: a partition the NSPanel does not have
+    list(APPEND FILES_SRCS "src/WebFiles.cpp")
+endif()
+
 idf_component_register(
     SRCS "src/Web.cpp" "src/WebSystem.cpp" "src/WebSettings.cpp" "src/WebOpenhab.cpp" "src/WebDisplay.cpp"
-         "src/Tls.cpp" "src/ui_asset.c"
+         "src/Tls.cpp" "src/ui_asset.c" ${FILES_SRCS}
     INCLUDE_DIRS "include"
     REQUIRES app_config app_net app_openhab qrcodegen esp_http_server esp_https_server mbedtls nvs_flash esp_timer
-             app_update esp_app_format
+             app_update esp_app_format app_files app_store
 )
 
 target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_20)

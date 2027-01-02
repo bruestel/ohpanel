@@ -389,6 +389,13 @@ class S3Renderer {
   std::unordered_map<std::string, LayoutObject> visible_objects_;
   // Current page name.
   std::string current_page_;
+  // The theme's colours as the engine last set them (th_accent, th_text, ...).
+  std::unordered_map<std::string, int> theme_;
+  int bg_pic_ = -1, bg_close_ = -1;
+  std::string own_id_;     // the background of one's own
+  int own_dim_ = 0;
+  int own_number_ = 0;     // counted up with each one: the pictures kept of the one before are not taken for it
+  bool no_close_ = false;
   // Queued messages drained after Engine::send().
   std::vector<std::string> queued_messages_;
   // Decoded asset provider (S3Assets) for font/picture lookup.
