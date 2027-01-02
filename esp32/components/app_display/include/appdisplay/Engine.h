@@ -92,7 +92,7 @@ struct Callbacks {
   std::function<void(const std::string &item, const std::string &command)> request;
   /* Sets an item's state in openHAB (no command to its devices): display.open_page's NULL. */
   std::function<void(const std::string &item, const std::string &state)> update;
-  /* Switches a relay (index 0/1) the panel controls directly. */
+  /* Switches a relay (from 0) the panel controls directly. */
   std::function<void(int index, bool on)> relay;
   /* Plays a tone of Sound.h on the buzzer, at a volume of 1 to 100. */
   std::function<void(const std::string &tone, int volume)> sound;
@@ -150,6 +150,8 @@ class Engine {
 
   /* State of the relays the panel switches directly (no item configured). */
   void set_relay(int index, bool on);
+  /* How many relays are connected, where that is a setting (board::HAS_CONNECTOR): the others neither switch nor follow. */
+  void set_relay_count(int count) { relay_count_ = count; }
   void draw_wifi();
 
   /* Home's buttons as a display that shows them as buttons to touch draws them (home.relay_style, as the NSPanel
@@ -306,9 +308,16 @@ class Engine {
   cJSON *weather_ = nullptr;
   DisplaySettings settings_;
   PanelStatus status_;
-  bool relays_[2] = {false, false};
-  bool relay_pending_[2] = {false, false};  // pressed while openHAB was away (see hardware_button)
-  bool relay_told_[2] = {false, false};     // openHAB told the relay's state while its item was NULL (follow_relays)
+  bool relays_[board::MAX_RELAYS] = {};
+  int relay_count_ = board::MAX_RELAYS;
+  int relay_count() const {
+    if constexpr (board::HAS_CONNECTOR)
+      return relay_count_;
+    else
+      return board::MAX_RELAYS;
+  }
+  bool relay_pending_[board::MAX_RELAYS] = {};  // pressed while openHAB was away (see hardware_button)
+  bool relay_told_[board::MAX_RELAYS] = {};     // openHAB told the relay's state while its item was NULL (follow_relays)
 
   std::map<std::string, PageInfo> pages_;   // physical page name -> info
   std::map<std::string, int> backgrounds_;  // background id -> picture id
@@ -985,7 +994,7 @@ class Engine {
   std::optional<Confirm> confirm_;
   bool ask_confirm(const cJSON *page, const cJSON *button, const std::string &item, const std::string &command,
                    int relay = -1);
-  static int relay_of(const cJSON *e);   // a tile's or a shortcut's "relay": 1 or 2 as 0 or 1, else -1
+  int relay_of(const cJSON *e) const;   // a tile's or a shortcut's "relay": from 1, as from 0; -1: none, or not connected
   int relay_to_switch(const cJSON *e) const;   // ... -1 too for one its button leaves alone ("relay": false)
   void relay_tiles();                    // a relay switched: the button page's tiles that show it drawn anew
   void draw_confirm();

@@ -510,7 +510,7 @@ void Engine::draw_wifi() {
 }
 
 void Engine::set_relay(int index, bool on) {
-  if (index < 0 || index > 1)
+  if (index < 0 || index >= relay_count())
     return;
   relays_[index] = on;
   if (home_shown())
@@ -2213,7 +2213,7 @@ void Engine::act_shortcut(int index) {
     return;
   if (member(s, "open"))
     open(str(s, "open"));
-  else if (const int r = relay_to_switch(s); r >= 0)   // "relay": 1 or 2, switched as its front button's press does
+  else if (const int r = relay_to_switch(s); r >= 0)   // "relay": its number, switched as its front button's press does
     button_relay(r);
 }
 
@@ -2226,9 +2226,9 @@ int Engine::relay_to_switch(const cJSON *e) const {
   return cJSON_IsFalse(member(slot(member(config_, "home"), "relays", r), "relay")) ? -1 : r;
 }
 
-int Engine::relay_of(const cJSON *e) {
+int Engine::relay_of(const cJSON *e) const {
   const cJSON *v = member(e, "relay");
-  return cJSON_IsNumber(v) && (v->valueint == 1 || v->valueint == 2) ? v->valueint - 1 : -1;
+  return cJSON_IsNumber(v) && v->valueint >= 1 && v->valueint <= relay_count() ? v->valueint - 1 : -1;
 }
 
 /* A relay switched (by its button, a tile, a shortcut, openHAB): the tiles of the button page shown that switch one
@@ -2725,7 +2725,7 @@ void Engine::close_note(bool dismissed) {
    restarting, before its persistence restores it) switches nothing: the relay
    stays as it is, and openHAB, once connected, is told its state -- once. */
 void Engine::follow_relays(const std::string *item) {
-  for (int i = 0; i < 2; i++) {
+  for (int i = 0; i < relay_count(); i++) {
     const cJSON *r = relay_ref(slot(member(config_, "home"), "relays", i));
     if (!r || (item && str(r, "item") != *item) || !has_state(r))
       continue;

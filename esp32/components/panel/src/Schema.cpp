@@ -38,7 +38,7 @@ constexpr int kMaxStatusIcons = 10;
 constexpr int kMaxValueRows = 2;
 constexpr int kMaxShortcuts = 12;   // three rows of four
 constexpr int kMaxInfoLines = 2;
-constexpr int kMaxRelays = 2;
+constexpr int kMaxRelays = 3;   // the third: the ESP32-S3-4848S040's, a panel without it leaves it out
 constexpr int kMaxExtras = 6;   // the weather page's cards
 constexpr int kMaxDays = 7;
 constexpr int kMaxRows = 64;
@@ -569,7 +569,7 @@ class Validator {
   /* `animated`: a list of 2 to 8 icons shown in turn is allowed too, with an
      "interval" (ms). */
   /* "app": an Android package to start (the NSPanel Pro's; the ESP32 leaves it alone), e.g. "com.spotify.music";
-     "relay": 1 or 2, the relay switched (the ESP32's, the NSPanel Pro Gen2's). Where one is given an "icon" may be left out (the app's
+     "relay": 1 to 3, the relay switched (the ESP32's, the NSPanel Pro Gen2's). Where one is given an "icon" may be left out (the app's
      own). */
   void app_or_relay(const cJSON *obj, const std::string &path) {
     if (const cJSON *v = cJSON_GetObjectItem(obj, "app")) {
@@ -586,8 +586,8 @@ class Validator {
       if (!ok || !dots)
         fail(member(path, "app"), "must be an Android package such as \"com.spotify.music\"");
     }
-    if (const cJSON *v = cJSON_GetObjectItem(obj, "relay"); v && !(cJSON_IsNumber(v) && (v->valueint == 1 || v->valueint == 2) && v->valuedouble == v->valueint))
-      fail(member(path, "relay"), "must be 1 or 2 (the relay)");
+    if (const cJSON *v = cJSON_GetObjectItem(obj, "relay"); v && !(cJSON_IsNumber(v) && v->valueint >= 1 && v->valueint <= kMaxRelays && v->valuedouble == v->valueint))
+      fail(member(path, "relay"), "must be 1 to 3 (the relay)");
   }
 
   void icon(const cJSON *obj, const std::string &path, bool required = false, bool animated = false) {

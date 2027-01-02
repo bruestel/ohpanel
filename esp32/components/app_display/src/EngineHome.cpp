@@ -210,7 +210,10 @@ void Engine::draw_relays() {
       continue;
     }
     // the relay where the button switches it (at once) or has no item, else the button's item
-    const bool is_on = member(r, "item") && relay_ref(r) != r ? on(r) : relays_[i];
+    const cJSON *ref = relay_ref(r);
+    const bool is_on = member(r, "item") && ref != r ? on(r)
+                       : i < relay_count()              ? relays_[i]
+                                                        : has_state(ref) && on(ref);   // none connected: its item
     // its label: an item's state ("text", forum #181) while it has one (not NULL, UNDEF, empty), else the fixed one
     const cJSON *text = member(r, "text");
     std::string label = has_state(text) && !state_of(text).undefined() ? value_of(text) : "";

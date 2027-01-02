@@ -343,7 +343,10 @@ Sensor sensor() {
     nvs_close(h);
   }
   s.item = get_str(kNsDev, "titem");
-  s.humidity_item = get_str(kNsDev, "hitem");
+  if constexpr (board::HAS_HUMIDITY) {
+    s.humidity_item = get_str(kNsDev, "hitem");
+    s.bme280 = get_u8(kNsDev, "bme280", 0) != 0;
+  }
   return s;
 }
 
@@ -364,9 +367,27 @@ bool set_sensor(const Sensor &s) {
   return err == ESP_OK && set_str(kNsDev, "titem", s.item);
 }
 
-bool relay(int index) { return get_u8(kNsDev, index == 0 ? "relay0" : "relay1", 0) != 0; }
+Connector connector() {
+  if constexpr (!board::HAS_CONNECTOR)
+    return {.relays = board::MAX_RELAYS};
+  const int n = get_u8(kNsDev, "relays", 0);
+  const bool speaker = get_u8(kNsDev, "speaker", 0) != 0;
+  return {.relays = n <= board::MAX_RELAYS && !speaker ? n : 0, .active_low = get_u8(kNsDev, "relaylow", 0) != 0, .speaker = speaker};
+}
 
-bool set_relay(int index, bool on) { return set_u8(kNsDev, index == 0 ? "relay0" : "relay1", on ? 1 : 0); }
+bool set_connector(const Connector &c) {
+  return c.relays >= 0 && c.relays <= board::MAX_RELAYS && !(c.speaker && c.relays) &&
+         set_u8(kNsDev, "speaker", c.speaker ? 1 : 0) && set_u8(kNsDev, "relaylow", c.active_low ? 1 : 0) &&
+         set_u8(kNsDev, "relays", static_cast<uint8_t>(c.relays));
+}
+
+static const char *relay_key(int index) {
+  return index == 0 ? "relay0" : board::MAX_RELAYS > 2 && index == 2 ? "relay2" : "relay1";
+}
+
+bool relay(int index) { return get_u8(kNsDev, relay_key(index), 0) != 0; }
+
+bool set_relay(int index, bool on) { return set_u8(kNsDev, relay_key(index), on ? 1 : 0); }
 
 bool set_openhab(const OpenHab &o) {
   return set_str(kNsOpenHab, "url", o.url) && set_str(kNsOpenHab, "token", o.token) &&

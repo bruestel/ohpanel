@@ -191,6 +191,23 @@ bool valid_device_name(const std::string &n) {
   return true;
 }
 
+/* What is wired to the connector: {"relays": 0 to 3, "active_low", "speaker"}, each optional. */
+bool connector_from_json(const cJSON *o, appcfg::Connector &c, std::string &error) {
+  if (const cJSON *n = cJSON_GetObjectItem(o, "relays"); n) {
+    if (!cJSON_IsNumber(n) || n->valueint < 0 || n->valueint > board::MAX_RELAYS)
+      error = "connector relays: 0 to " + std::to_string(board::MAX_RELAYS);
+    else
+      c.relays = n->valueint;
+  }
+  if (const cJSON *low = cJSON_GetObjectItem(o, "active_low"); cJSON_IsBool(low))
+    c.active_low = cJSON_IsTrue(low);
+  if (const cJSON *speaker = cJSON_GetObjectItem(o, "speaker"); cJSON_IsBool(speaker))
+    c.speaker = cJSON_IsTrue(speaker);
+  if (c.speaker && c.relays)
+    error = "connector: relays or a speaker, not both";
+  return error.empty();
+}
+
 esp_err_t post_device(httpd_req_t *req) {
   if (!check_auth(req))
     return deny(req);
@@ -203,6 +220,20 @@ esp_err_t post_device(httpd_req_t *req) {
   }
 
   cJSON *root = cJSON_Parse(body.c_str());
+  if (const cJSON *mhz = root ? cJSON_GetObjectItem(root, "cpu_mhz") : nullptr; cJSON_IsNumber(mhz)) {
+    const bool ok = appcfg::set_cpu_mhz(mhz->valueint);
+    cJSON_Delete(root);
+    return reply(req, ok, "cpu_mhz: unknown clock");
+  }
+  if constexpr (board::HAS_CONNECTOR) {
+    if (const cJSON *o = root ? cJSON_GetObjectItem(root, "connector") : nullptr; cJSON_IsObject(o)) {
+      appcfg::Connector c = appcfg::connector();
+      std::string error;
+      const bool ok = connector_from_json(o, c, error);
+      cJSON_Delete(root);
+      return ok ? reply(req, appcfg::set_connector(c), "store failed") : reply(req, false, error);
+    }
+  }
   cJSON *name = root ? cJSON_GetObjectItem(root, "name") : nullptr;
   if (!cJSON_IsString(name)) {
     cJSON_Delete(root);
@@ -363,7 +394,7 @@ bool valid_tz(const std::string &v) {
 
 /* The temperature and humidity sensor: {"offset_tenths", "item", "humidity_offset_tenths", "humidity_item"},
    each optional. An empty item stops reporting to openHAB. */
-/* {"offset_tenths", "item", "humidity_offset_tenths", "humidity_item"}, each optional, onto `s`;
+/* {"offset_tenths", "item", "humidity_offset_tenths", "humidity_item", "bme280"}, each optional, onto `s`;
    false with `error` if one makes no sense. Shared with a backup's restore. */
 bool sensor_from_json(const cJSON *o, appcfg::Sensor &s, std::string &error) {
   if (const cJSON *off = cJSON_GetObjectItem(o, "offset_tenths"); cJSON_IsNumber(off)) {

@@ -312,8 +312,18 @@ esp_err_t get_backup(httpd_req_t *req) {
   cJSON *sensor = cJSON_AddObjectToObject(r, "sensor");
   cJSON_AddNumberToObject(sensor, "offset_tenths", sn.offset_tenths);
   cJSON_AddStringToObject(sensor, "item", sn.item.c_str());
-  cJSON_AddNumberToObject(sensor, "humidity_offset_tenths", sn.humidity_offset_tenths);
-  cJSON_AddStringToObject(sensor, "humidity_item", sn.humidity_item.c_str());
+  if constexpr (board::HAS_HUMIDITY) {
+    cJSON_AddNumberToObject(sensor, "humidity_offset_tenths", sn.humidity_offset_tenths);
+    cJSON_AddStringToObject(sensor, "humidity_item", sn.humidity_item.c_str());
+    cJSON_AddBoolToObject(sensor, "bme280", sn.bme280);
+  }
+  if constexpr (board::HAS_CONNECTOR) {
+    const appcfg::Connector cn = appcfg::connector();
+    cJSON *connector = cJSON_AddObjectToObject(r, "connector");
+    cJSON_AddNumberToObject(connector, "relays", cn.relays);
+    cJSON_AddBoolToObject(connector, "active_low", cn.active_low);
+    cJSON_AddBoolToObject(connector, "speaker", cn.speaker);
+  }
   cJSON_AddNumberToObject(r, "tx_power_dbm", appcfg::tx_power_dbm());
   // "Always use https" -- not the keys: every panel makes its own CA (Tls.cpp)
   cJSON_AddBoolToObject(cJSON_AddObjectToObject(r, "https"), "force", tls::force_https());
@@ -383,6 +393,12 @@ esp_err_t post_backup(httpd_req_t *req) {
   appcfg::Sensor sensor = appcfg::sensor();
   if (const cJSON *sn = field(root, "sensor"); cJSON_IsObject(sn) && error.empty())
     sensor_from_json(sn, sensor, error);
+  appcfg::Connector connector;
+  if constexpr (board::HAS_CONNECTOR) {
+    connector = appcfg::connector();
+    if (const cJSON *cn = field(root, "connector"); cJSON_IsObject(cn) && error.empty())
+      connector_from_json(cn, connector, error);
+  }
   const cJSON *auth = field(root, "auth");
   const cJSON *salt = field(auth, "salt"), *hash = field(auth, "hash");
   if (cJSON_IsString(salt) != cJSON_IsString(hash))
@@ -435,6 +451,8 @@ esp_err_t post_backup(httpd_req_t *req) {
   stored(appcfg::set_openhab(oh), "openHAB");
   stored(appcfg::set_clock(clock), "the clock");
   stored(appcfg::set_sensor(sensor), "the sensor");
+  if constexpr (board::HAS_CONNECTOR)
+    stored(appcfg::set_connector(connector), "the relays and the speaker");
   if (const cJSON *tx = field(root, "tx_power_dbm"); cJSON_IsNumber(tx) && tx->valueint >= 0 && tx->valueint <= 21)
     stored(appcfg::set_tx_power_dbm(tx->valueint), "the transmit power");
   if (const cJSON *f = field(field(root, "https"), "force"); cJSON_IsBool(f))   // (not while the hotspot serves)

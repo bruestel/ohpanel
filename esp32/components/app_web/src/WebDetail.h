@@ -168,6 +168,7 @@ esp_err_t reply(httpd_req_t *req, bool ok, const std::string &error);
 bool valid_host(const std::string &h);
 bool valid_tz(const std::string &v);
 bool sensor_from_json(const cJSON *o, appcfg::Sensor &s, std::string &error);
+bool connector_from_json(const cJSON *o, appcfg::Connector &c, std::string &error);
 bool clock_from_json(const cJSON *o, appcfg::Clock &c, std::string &error);
 esp_err_t post_sensor(httpd_req_t *req);
 esp_err_t post_clock(httpd_req_t *req);

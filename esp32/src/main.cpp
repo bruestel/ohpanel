@@ -233,9 +233,13 @@ static void info_extra(cJSON *root) {
     cJSON_AddBoolToObject(h, "available", humidity::available());
     cJSON_AddBoolToObject(h, "bme280", s.bme280);
   }
-  cJSON_AddNumberToObject(h, "offset_tenths", s.humidity_offset_tenths);
-  cJSON_AddStringToObject(h, "item", s.humidity_item.c_str());
-  cJSON_AddBoolToObject(h, "available", humidity::available());
+  if constexpr (board::HAS_CONNECTOR) {
+    const appcfg::Connector k = appcfg::connector();
+    cJSON *o = cJSON_AddObjectToObject(root, "connector");
+    cJSON_AddNumberToObject(o, "relays", k.relays);
+    cJSON_AddBoolToObject(o, "active_low", k.active_low);
+    cJSON_AddBoolToObject(o, "speaker", k.speaker);
+  }
 
   // the panel variant (tools/variant.py) and the board as the release files name it: ohpanel-<board>-display-...
   const char *variant_str = appdisplay::variant();
@@ -259,13 +263,44 @@ static void info_extra(cJSON *root) {
    restart -- by hand, after an update, the watchdog -- leaves the relay as it
    is; only a power cut lets go (board::init, then the stored state). The
    level goes in first, then the hold is let go and taken again: no glitch. */
+static appcfg::Connector g_connector;   // as it was at the start (board::HAS_CONNECTOR)
+
 static void set_relay(int index, bool on) {
-  const gpio_num_t pin = index == 0 ? board::PIN_RELAY1 : board::PIN_RELAY2;
-  gpio_set_level(pin, on ? 1 : 0);
-  gpio_hold_dis(pin);
-  gpio_hold_en(pin);
+  if (board::HAS_CONNECTOR && index >= g_connector.relays)
+    return;   // none connected
+  if (board::HAS_RELAYS) {
+    const gpio_num_t pin = index == 0                              ? board::PIN_RELAY1
+                           : board::MAX_RELAYS > 2 && index == 2 ? board::PIN_RELAY3
+                                                                 : board::PIN_RELAY2;
+    gpio_set_level(pin, on != (board::HAS_CONNECTOR && g_connector.active_low) ? 1 : 0);
+    gpio_hold_dis(pin);
+    gpio_hold_en(pin);
+  }
   if (appcfg::relay(index) != on)
     appcfg::set_relay(index, on);
+}
+
+/* The connector's lines at the start: a relay's gets its level first and is an output then (still held at it after a
+   restart, set_relay), the others are let go -- what is wired to them is not known. */
+static void begin_connector() {
+  if constexpr (board::HAS_CONNECTOR) {
+    g_connector = appcfg::connector();
+    const gpio_num_t pins[] = {board::PIN_RELAY1, board::PIN_RELAY2, board::PIN_RELAY3};
+    for (int i = 0; i < 3; i++) {
+      const bool used = i < g_connector.relays;
+      if (used)
+        gpio_set_level(pins[i], appcfg::relay(i) != g_connector.active_low ? 1 : 0);
+      gpio_config_t io = {};
+      io.pin_bit_mask = 1ULL << pins[i];
+      io.mode = used ? GPIO_MODE_OUTPUT : GPIO_MODE_DISABLE;
+      gpio_config(&io);
+      if (!used) {
+        gpio_hold_dis(pins[i]);
+        if (appcfg::relay(i))
+          appcfg::set_relay(i, false);   // connected again some day, it starts switched off
+      }
+    }
+  }
 }
 
 /* A restart in a moment, once (the hotspot ended by a press: see watch_buttons). */
@@ -339,7 +374,7 @@ extern "C" void app_main() {
 
   /* The relays as they were before the restart (board::init switched them
      off for the few milliseconds until the settings could be read). */
-  for (int i = 0; i < 2; i++)
+  for (int i = 0; i < board::MAX_RELAYS; i++)
     set_relay(i, appcfg::relay(i));
 
   buzzer::begin();
@@ -366,30 +401,7 @@ extern "C" void app_main() {
   // after the display: on the ESP32-S3-4848S040 they share its touch's I2C bus
   temperature::begin();
   humidity::begin();
-#else
-  appdisplay::begin(
-      nextion::Config{
-          .port = UART_NUM_2,
-          .tx = board::PIN_DISPLAY_TX,
-          .rx = board::PIN_DISPLAY_RX,
-          .baud = 921600,   // the design's (its Program.s): no switching at runtime
-      },
-      appdisplay::Hooks{
-          .relay = set_relay,
-          .restart = restart,
-          .sound = [](const std::string &tone, int volume) { play_tone(tone, volume); },
-          .system = system_info,
-          .remember = remember_screen,
-          .power_cycle =
-              [] {
-                gpio_set_level(board::PIN_DISPLAY_POWER, 1);   // off (the pin switches its supply, low: on)
-                vTaskDelay(pdMS_TO_TICKS(800));
-                gpio_set_level(board::PIN_DISPLAY_POWER, 0);
-                vTaskDelay(pdMS_TO_TICKS(1500));   // its boot, until it listens
-              },
-      });
-#endif
-  for (int i = 0; i < 2; i++)
+  for (int i = 0; i < board::MAX_RELAYS; i++)
     appdisplay::relay_state(i, appcfg::relay(i));
 
   // openHAB's answers carry the time: the clock from them while NTP has not set it (a network without internet)

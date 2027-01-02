@@ -956,6 +956,7 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
       <p class="sub">The panel's relays as they are switched.</p>
       <div class="stats" id="sRelays"></div>
     </div>
+<!-- only: nspanel -->
     <div class="card">
       <h2 data-doc="docs/install-nspanel.md#write-the-display-design">Display</h2>
       <p class="sub">What the display reports about itself.</p>
@@ -1260,9 +1261,9 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
           <div class="actions"><button type="button" class="b sec" id="vNoteShow">Show in the preview</button></div>
         </div>
       </div>
-      <div class="card">
+      <div class="card" id="vSoundCard">
         <h2 data-doc="docs/panel-config.md#display">Sound</h2>
-        <p class="sub">The buzzer: a tone for each touch that does something and one for each level of
+        <p class="sub">A tone for each touch that does something and one for each level of
           notification (by default info rising, warning falling, alert alarm), an item that plays a tone or a
           melody, and melodies of your own. Each
           volume can be kept in step with an openHAB item, to mute the panel at night, for example. ▶ plays a tone on
@@ -1337,6 +1338,41 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
       </form>
     </div>
     <div class="card">
+      <h2>Processor</h2>
+<!-- only: s3-4848s040 -->      <p class="sub">Automatic: 240 MHz while the panel is busy, 160 MHz while idle.</p>
+<!-- end: s3-4848s040 -->
+      <form id="dCpuForm">
+      <label>Clock<select id="dCpu">
+<!-- only: s3-4848s040 -->        <option value="0">Automatic</option>
+<!-- end: s3-4848s040 -->
+        <option value="160">160 MHz</option><option value="240">240 MHz</option>
+      </select></label>
+      <div class="actions"><button class="b" type="submit" id="dCpuGo">Apply and reboot</button><span class="msg" id="dCpuMsg"></span></div>
+      </form>
+    </div>
+<!-- only: s3-4848s040 -->    <div class="card">
+      <h2 data-doc="docs/esp32-s3-4848s040.md#relays">Relays and speaker</h2>
+      <p class="sub">Both use the same lines of the panel, so it is one or the other. The panel cannot tell what is
+        connected to it.</p>
+      <form id="rlForm">
+        <div class="row">
+          <label>Connected<select id="rlCount">
+            <option value="0">Nothing</option><option value="1">1 relay (GPIO 40)</option>
+            <option value="2">2 relays (GPIO 40 and 2)</option>
+            <option value="3">3 relays (GPIO 40, 2 and 1)</option>
+            <option value="speaker">Speaker, on the panel's amplifier</option>
+          </select></label>
+          <label id="rlLowBox">A relay is on at<select id="rlLow">
+            <option value="0">high level (3.3 V)</option><option value="1">low level (0 V)</option>
+          </select></label>
+        </div>
+        <p class="sub" id="rlHint" hidden></p>
+        <div class="actions"><button class="b" type="submit">Apply and reboot</button><button class="b sec" type="button"
+          id="rlTest" hidden>Play a test tone</button><span class="msg" id="rlMsg"></span></div>
+      </form>
+    </div>
+<!-- end: s3-4848s040 -->
+    <div class="card">
       <h2>Time</h2>
       <p class="sub">The timezone sets how the panel and this page show the time. The clock is set from a
         time server when the panel connects and every hour after. Without one entered here, the network's
@@ -1353,7 +1389,18 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
     </div>
   </section>
   <section data-page="sensor" hidden>
-    <div class="card">
+<!-- only: s3-4848s040 -->    <div class="card">
+      <h2 data-doc="docs/esp32-s3-4848s040.md#bme280">BME280</h2>
+      <p class="sub">The panel has no sensor for the room of its own. A BME280 can be connected to the I2C lines of
+        its touch: it measures temperature and humidity.</p>
+      <form id="bmeForm">
+        <label class="check"><input type="checkbox" role="switch" id="bmeOn"> A BME280 is connected</label>
+        <p class="sub" id="bmeNow" hidden></p>
+        <div class="actions"><button class="b" type="submit">Apply and reboot</button><span class="msg" id="bmeMsg"></span></div>
+      </form>
+    </div>
+<!-- end: s3-4848s040 -->
+    <div class="card" id="tsCard">
       <h2>Temperature sensor</h2>
       <p class="sub">The panel warms itself, so its sensor reads high: compare with a thermometer in the room
         and correct it with the offset. With an openHAB item (a Number or Number:Temperature item, no binding
@@ -2538,7 +2585,17 @@ async function refreshInfo() {
 
 /* only: s3-4848s040 */
   // Humidity sensor
-  $('hsCard').hidden = !hp.available;
+  $('tsCard').hidden = $('hsCard').hidden = !hp.bme280;
+  if (!$('bmeOn').dataset.touched) $('bmeOn').checked = !!hp.bme280;
+  $('bmeNow').hidden = !hp.bme280 || hp.available;
+  $('bmeNow').textContent = 'No reading from it yet. If this stays, check its wiring.';
+  const wired = info.connector;
+  if (!$('rlForm').dataset.touched) {
+    $('rlCount').value = wired.speaker ? 'speaker' : wired.relays;
+    $('rlLow').value = wired.active_low ? 1 : 0;
+    showConnected();
+  }
+  $('vSoundCard').hidden = !wired.speaker;
   $('hsNow').textContent = hp.percent !== undefined
     ? 'Measured ' + hp.percent.toFixed(1) + ' %.' : 'No reading from the sensor.';
   if (!$('hsOffset').dataset.touched) $('hsOffset').value = ((hp.offset_tenths || 0) / 10).toFixed(1);
@@ -3903,7 +3960,7 @@ function fillHome(cfg, template = 'home') {
   [0, 1].forEach(i => {
     const r = relays[i] && !relays[i].hidden ? relays[i] : null, side = 'relay' + (i + 1);
     const ref = r && r.relay && r.relay.item !== undefined ? r.relay : r;
-    const switched = info && Array.isArray(info.relays) ? !!info.relays[i] : !!(ref && ref.item && isOn(ref));
+    const switched = info && Array.isArray(info.relays) && i < info.relays.length ? !!info.relays[i] : !!(ref && ref.item && isOn(ref));
     const on = r && (r.item && (r.relay === false || ref !== r) ? isOn(r) : switched);
     f[side + '_bar'] = r ? {text: '', bg: on ? THEME.accent : PALETTE['dark-grey']} : {hide: true};
     // upright beside the panel's buttons (the NSPanel US on its side: Engine::relay_label), read from the bottom up
@@ -3996,7 +4053,7 @@ function fillButtons(page) {
     }
     const st = stateOf(b);
     // a relay's tile ("action": "relay", no item of its own): lit while the relay is on, as the panel reports it
-    const relayTile = b.action === 'relay' && !b.item && (b.relay === 1 || b.relay === 2);
+    const relayTile = b.action === 'relay' && !b.item && b.relay >= 1;
     // the small line: its "value", else by the item -- a percentage (a dimmer, a cover) as such, a switch on / off
     const value = b.value || (relayTile ? 'on_off' : st && st.type === 'Percent' ? 'percent'
                               : st && (st.type === 'OnOff' || st.type === 'OpenClosed') ? 'on_off'
@@ -5786,6 +5843,10 @@ function parseMelody(rtttl) {
   if (!out.length) return fail('no notes');
   return {notes: out, count, ms};
 }
+let quietBelow = 1000;   // Hz: the buzzer is quiet there
+/* only: s3-4848s040 */
+quietBelow = 0;   // a speaker
+/* end: s3-4848s040 */
 const MAX_MELODY_NOTES = 400;   // sound/Sound.h kMaxMelodyNotes
 
 /* "16 notes · 9.6 s" */
@@ -5815,7 +5876,7 @@ function melodyStrip(p, key) {
         r.setAttribute('y', (16 - up * 15).toFixed(1));
         r.setAttribute('height', '3');
         r.setAttribute('rx', '1');
-        if (n.hz < 1000) r.setAttribute('class', 'low');
+        if (n.hz < quietBelow) r.setAttribute('class', 'low');
         svg.appendChild(r);
       }
       t += n.ms;
@@ -6185,7 +6246,7 @@ function melodiesEditor(so, volume) {
         status.innerHTML = '';
         status.classList.toggle('err', !!parsed.error);
         if (!parsed.error) {
-          status.textContent = '✓ ' + melodyMeta(parsed) + (parsed.notes.some(n => n.hz && n.hz < 1000)
+          status.textContent = '✓ ' + melodyMeta(parsed) + (parsed.notes.some(n => n.hz && n.hz < quietBelow)
             ? ' · some notes below 1 kHz, where the buzzer is quiet' : '');
           return;
         }
@@ -6211,8 +6272,8 @@ function melodiesEditor(so, volume) {
       hint.className = 'sub';
       hint.innerHTML = 'RTTTL, the ringtones\' notation: a name, then <code>d</code> a note\'s length (4: a quarter), ' +
                        '<code>o</code> its octave and <code>b</code> quarters a minute, then the notes: ' +
-                       '<code>8c#7.</code> is a dotted eighth C sharp in octave 7, <code>p</code> a pause. The buzzer ' +
-                       'sounds best from octave 6 up. On the play item: <code>' + name + '|30</code>.';
+                       '<code>8c#7.</code> is a dotted eighth C sharp in octave 7, <code>p</code> a pause. ' +
+                       (quietBelow ? 'The buzzer sounds best from octave 6 up. ' : '') + 'On the play item: <code>' + name + '|30</code>.';
       ed.append(nameLine, nameMsg, text, status, hint);
       card.appendChild(ed);
       if (melodyUi.focus === name)   // a new one: its name to type (in the tile as last drawn)
@@ -7922,10 +7983,13 @@ function pvHomeStyleRow(box) {
 /* Move and remove for a slot. */
 /* Whether this panel has relays (its info names them); not known yet: not offered (the editor is drawn anew then). */
 const panelRelays = () => !!(info && Array.isArray(info.relays) && info.relays.length);
+/* The ESP32-S3-4848S040 may have a third, without a button on home. */
+const hasThirdRelay = () => !!(info && Array.isArray(info.relays) && info.relays.length > 2);
 /* The relays a tile or a shortcut may switch: not one whose button leaves it alone ("relay": false, "does nothing":
    its load must not be switched at the wall); `keep`: the one set already, offered still. */
-const relayChoices = keep => [['1', 'the left relay (1)'], ['2', 'the right relay (2)']].filter(([v], i) =>
-  String(keep) === v || !(PV.cfg && PV.cfg.home && (PV.cfg.home.relays || [])[i] && PV.cfg.home.relays[i].relay === false));
+const relayChoices = keep => [['1', 'the left relay (1)'], ['2', 'the right relay (2)']].concat(
+  info && info.relays && info.relays.length > 2 || String(keep) === '3' ? [['3', 'the third relay (3)']] : []).filter(([v], i) =>
+  String(keep) === v || !(info && info.relays && i >= info.relays.length) && !(PV.cfg && PV.cfg.home && (PV.cfg.home.relays || [])[i] && PV.cfg.home.relays[i].relay === false));
 
 function pvSlotButtons(slot, count) {
   const unselect = () => { PV.target = null; PV.edKey = null; renderPreview(); };
@@ -8324,7 +8388,7 @@ function pvPartsFill(list) {
       continue;
     }
     const e = slot && slot.entry;
-    items.push({t, group, name: kind === 'relay' ? (+t.split(':')[1] ? 'Right button' : 'Left button') : pvPartName(t),
+    items.push({t, group, name: kind === 'relay' ? ['Left button', 'Right button', 'Third relay'][+t.split(':')[1]] : pvPartName(t),
                 info: e && e.hidden ? 'hidden' : pvPartInfo(t, e), off: !!(e && e.hidden)});
   }
   const sig = PV.page + JSON.stringify(items);
@@ -8616,7 +8680,8 @@ function pvEditor() {
     box.append(...rows, pvSlotButtons(slot, slot.kind === 'status' ? 10 : SHORTCUTS));
   } else if (slot && slot.kind === 'relay') {
     const e = slot.entry || {}, set = pvLiveSet(e, (k, v, d) => pvSlotSet(slot, k, v, d));
-    head.textContent = (slot.i ? 'Right' : 'Left') + ' button and relay';
+    const third = slot.i === 2;   // no button, no label: what it follows, and whether tiles and shortcuts switch it
+    head.textContent = third ? 'Third relay' : (slot.i ? 'Right' : 'Left') + ' button' + (/* only: s3-4848s040 */info && Array.isArray(info.relays) && slot.i >= info.relays.length ? '' : /* end: s3-4848s040 */' and relay');
     /* What the button does and what the relay follows, as one choice, the fields of the chosen one under it: the
        items typed stay through a change of mind. */
     const own = !!e.relay && typeof e.relay === 'object';
@@ -8653,7 +8718,10 @@ function pvEditor() {
     const fields = document.createElement('div');
     fields.className = 'pickfields';
     fields.append(openField, buttonField, relayField, bar);
-    const modes = [
+    const modes = third ? [
+      ['relay', 'Tiles and shortcuts switch it', 'At once, with or without openHAB; with an item, openHAB can switch it too.', ''],
+      ['none', 'It follows its item only', 'Tiles and shortcuts send the item ON or OFF: without openHAB nothing switches. Without an item it is left alone.', ''],
+    ] : [
       ['relay', 'Switches the relay', 'At once, with or without openHAB; with an item, openHAB can switch it too.', 'relay'],
       ['item', 'Switches an item only', 'The relay is left alone.', 'item'],
       ['both', 'Switches an item, the relay has its own', 'Button and relay are independent of each other.', "button's item"],
@@ -8746,7 +8814,7 @@ function pvEditor() {
       places[mode].append(fields);
       buttonField.hidden = mode === 'none' || mode === 'hidden' || mode === 'open';
       openField.hidden = mode !== 'open';
-      labelRow.hidden = mode === 'hidden';
+      labelRow.hidden = third || mode === 'hidden';
       textPart.hidden = mode === 'hidden';
       gestureRelays.forEach(o => { o.hidden = o.disabled = (mode === 'none'/* only: s3-4848s040 */ || bare/* end: s3-4848s040 */) && !o.selected; });
       relayField.hidden = mode === 'relay' || mode === 'item'/* only: s3-4848s040 */ || bare/* end: s3-4848s040 */;
@@ -8773,7 +8841,15 @@ function pvEditor() {
     const ask = document.createElement('div');
     ask.className = 'field';
     ask.textContent = 'What does the button do?';
-    box.append(labelRow, ask, picks, advanced, pvSlotButtons(slot, 2));
+    if (third) {
+      ask.textContent = 'Home does not show this relay. What switches it?';
+      box.append(ask, picks);
+    } else {
+/* only: s3-4848s040 */
+      box.append(...s3Look(slot, e, set));
+/* end: s3-4848s040 */
+      box.append(labelRow, ask, picks, advanced, pvSlotButtons(slot, 2));
+    }
   } else if (slot && slot.kind === 'info') {
     const e = slot.entry || {};
     head.textContent = 'Info line ' + (slot.i + 1);
@@ -12384,6 +12460,55 @@ $('tsForm').addEventListener('submit', async ev => {
   }
 });
 
+/* only: s3-4848s040 */
+// What is connected: relays, a BME280. Taken at the start.
+function showConnected() {
+  const what = $('rlCount').value, speaker = what === 'speaker';
+  $('rlLowBox').hidden = what === '0' || speaker;
+  $('rlHint').hidden = what === '0';
+  $('rlHint').textContent = speaker
+    ? 'As sold, the lines go to the relays: three pairs of pads on the board must be bridged with solder first (see '
+      + 'Docs). The tones are set under Panel, once this is applied.'
+    : 'Relay modules differ in the level that switches a relay on: if a relay is on where it should be off, choose the '
+      + 'other one. Try it before anything is wired to the relays.';
+  $('rlTest').hidden = !speaker || !info.connector.speaker;
+}
+$('rlForm').addEventListener('change', () => {
+  $('rlForm').dataset.touched = '1';
+  showConnected();
+});
+$('rlTest').addEventListener('click', async () => {
+  try {
+    await postJson('/sound', {tone: 'test:d=4,o=5,b=120:c,e,g,2c6', volume: 60});
+    setMsg($('rlMsg'), 'Playing. Nothing to hear? Check the bridges and the speaker.', 'ok');
+  } catch (e) {
+    setMsg($('rlMsg'), e.message, 'err');
+  }
+});
+$('rlForm').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  try {
+    await postJson('/config/device', {connector: {relays: +$('rlCount').value || 0, active_low: $('rlLow').value === '1',
+      speaker: $('rlCount').value === 'speaker'}});
+    await api('/restart', {method: 'POST'});
+    delete $('rlForm').dataset.touched;
+    setMsg($('rlMsg'), 'Rebooting…', 'ok');
+  } catch (e) {
+    setMsg($('rlMsg'), e.message, 'err');
+  }
+});
+$('bmeOn').addEventListener('change', () => { $('bmeOn').dataset.touched = '1'; });
+$('bmeForm').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  try {
+    await postJson('/config/sensor', {bme280: $('bmeOn').checked});
+    await api('/restart', {method: 'POST'});
+    delete $('bmeOn').dataset.touched;
+    setMsg($('bmeMsg'), 'Rebooting…', 'ok');
+  } catch (e) {
+    setMsg($('bmeMsg'), e.message, 'err');
+  }
+});
 // Humidity sensor form
 $('hsOffset').addEventListener('input', () => { $('hsOffset').dataset.touched = '1'; });
 $('hsItem').addEventListener('input', () => { $('hsItem').dataset.touched = '1'; });

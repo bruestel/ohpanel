@@ -25,10 +25,11 @@ struct Reading {
 /* Initialize the BME280 on the given I2C master bus.
    Returns true if the sensor was detected and configured.
    The bus must have been created with i2c_new_master_bus().
-   The BME280 address can be 0x76 (SDO low) or 0x77 (SDO high). */
+   The BME280 address can be 0x76 (SDO low) or 0x77 (SDO high).
+   May be called again once available() is false. */
 bool begin(i2c_master_bus_handle_t bus, uint8_t address = 0x76);
 
-/* Read a single measurement. Non-blocking I2C transactions.
+/* Has the sensor measure once and reads it, about 15 ms. After three failures in a row it is no longer available().
    Returns a Reading with valid=true on success, valid=false on failure. */
 Reading read();
 

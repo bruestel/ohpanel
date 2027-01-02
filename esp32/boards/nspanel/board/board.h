@@ -23,6 +23,7 @@ constexpr gpio_num_t PIN_KEY2 = GPIO_NUM_27;
 /* Relays, active high. */
 constexpr gpio_num_t PIN_RELAY1 = GPIO_NUM_22;
 constexpr gpio_num_t PIN_RELAY2 = GPIO_NUM_19;
+constexpr gpio_num_t PIN_RELAY3 = GPIO_NUM_NC;
 
 /* Display power: LOW switches the Nextion on. */
 constexpr gpio_num_t PIN_DISPLAY_POWER = GPIO_NUM_4;

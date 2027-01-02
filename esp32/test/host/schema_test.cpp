@@ -563,7 +563,8 @@ int main() {
   expect_issue("home after: too long", doc("\"display\":{\"home_after\":3601}"), "display.home_after");
   expect_issue("home after: fraction", doc("\"display\":{\"home_after\":1.5}"), "display.home_after");
   expect_issue("home after: text", doc("\"display\":{\"home_after\":\"60\"}"), "display.home_after");
-  expect_issue("too many relays", doc("\"home\":{\"relays\":[{},{},{}]}"), "home.relays");
+  expect_issue("too many relays", doc("\"home\":{\"relays\":[{},{},{},{}]}"), "home.relays");
+  expect_valid("a third relay", doc("\"home\":{\"relays\":[{},{},{\"item\":\"R3\"}]}"));
   expect_valid("notifications that wake from a level",
                doc("\"display\":{\"notifications\":{\"item\":\"N\",\"wake_and_keep_on\":\"alert\"}}"));
   expect_issue("a level that is none", doc("\"display\":{\"notifications\":{\"item\":\"N\",\"wake_and_keep_on\":\"error\"}}"),

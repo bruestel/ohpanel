@@ -122,12 +122,23 @@ struct Sensor {
      Not present on the original NSPanel. */
   int humidity_offset_tenths = 0;
   std::string humidity_item;
+  bool bme280 = false;   // one is connected: looked for at the start
 };
 
 Sensor sensor();
 bool set_sensor(const Sensor &s);
 
-/* Last state of the two relays (index 0/1), restored at boot -- a light on a
+/* What is wired to the panel's connector (board::HAS_CONNECTOR): how many relays, and whether a low level switches
+   them on, or the speaker's amplifier, on the same lines. Taken at the start. The panel cannot tell by itself. */
+struct Connector {
+  int relays = 0;            // 0 to board::MAX_RELAYS
+  bool active_low = false;
+  bool speaker = false;      // then no relays
+};
+Connector connector();
+bool set_connector(const Connector &c);
+
+/* Last state of the relays (index from 0), restored at boot -- a light on a
    relay stays on through a power cut or a firmware update. */
 bool relay(int index);
 bool set_relay(int index, bool on);

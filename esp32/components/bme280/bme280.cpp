@@ -23,8 +23,6 @@ static constexpr uint8_t REG_RESET = 0xE0;
 static constexpr uint8_t REG_CTRL_HUM = 0xF2;
 static constexpr uint8_t REG_STATUS = 0xF3;
 static constexpr uint8_t REG_CTRL_MEAS = 0xF4;
-static constexpr uint8_t REG_CONFIG = 0xF5;
-static constexpr uint8_t REG_PRESS_MSB = 0xF7;
 static constexpr uint8_t REG_TEMP_MSB = 0xFA;
 static constexpr uint8_t REG_HUM_MSB = 0xFD;
 static constexpr uint8_t REG_CALIB_00 = 0x88;
@@ -193,8 +191,16 @@ namespace {
 }  // namespace
 
 bool begin(i2c_master_bus_handle_t bus, uint8_t address) {
+    if (g_dev) {   // the try before's
+        i2c_master_bus_rm_device(g_dev);
+        g_dev = nullptr;
+    }
+    g_initialized = g_available = false;
+    g_last_reading = {};   // of before: not to be taken for what it says now
     g_bus = bus;
     g_address = address;
+    if (i2c_master_probe(bus, address, 50) != ESP_OK)
+        return false;   // nobody there
 
     // Add BME280 as a device on the existing bus
     i2c_device_config_t dev_config = {
@@ -238,29 +244,7 @@ bool begin(i2c_master_bus_handle_t bus, uint8_t address) {
         return false;
     }
 
-    // Configure sensor: humidity oversampling x1, temperature oversampling x1, pressure oversampling x1
-    // Normal mode, standby 0.5ms, filter off
-    uint8_t ctrl_hum = 0x01;  // osrs_h = 1
-    ret = i2c_master_transmit(g_dev, (uint8_t[]){REG_CTRL_HUM, ctrl_hum}, 2, pdMS_TO_TICKS(50));
-    if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to write CTRL_HUM: %s", esp_err_to_name(ret));
-        return false;
-    }
-
-    uint8_t ctrl_meas = (0x01 << 5) | (0x01 << 2) | 0x03;  // osrs_t=1, osrs_p=1, mode=normal
-    ret = i2c_master_transmit(g_dev, (uint8_t[]){REG_CTRL_MEAS, ctrl_meas}, 2, pdMS_TO_TICKS(50));
-    if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to write CTRL_MEAS: %s", esp_err_to_name(ret));
-        return false;
-    }
-
-    uint8_t config = (0x00 << 5) | (0x00 << 2);  // t_sb=0.5ms, filter=off
-    ret = i2c_master_transmit(g_dev, (uint8_t[]){REG_CONFIG, config}, 2, pdMS_TO_TICKS(50));
-    if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to write CONFIG: %s", esp_err_to_name(ret));
-        return false;
-    }
-
+    // Left asleep: every read() asks for one measurement. The filter stays off, as after the reset.
     g_initialized = true;
     g_available = true;
     g_consecutive_failures = 0;
@@ -286,15 +270,24 @@ Reading read() {
         return result;
     }
 
-    // Read 8 bytes: pressure (3), temperature (3), humidity (2)
-    uint8_t reg = REG_PRESS_MSB;
-    uint8_t data[8];
-    esp_err_t ret = i2c_master_transmit_receive(g_dev, &reg, 1, data, 8, pdMS_TO_TICKS(50));
+    // One measurement (each oversampled once), then asleep again: measuring all the time it warms itself. Humidity's
+    // setting goes along, it is lost with the sensor's power.
+    const uint8_t measure[] = {REG_CTRL_HUM, 0x01, REG_CTRL_MEAS, (0x01 << 5) | (0x01 << 2) | 0x01};
+    esp_err_t ret = i2c_master_transmit(g_dev, measure, sizeof(measure), 50);
+    uint8_t all[12];   // from the status on: status, ctrl_meas, config, unused, then the data
+    if (ret == ESP_OK) {
+        vTaskDelay(pdMS_TO_TICKS(12));   // 9.3 ms at most
+        const uint8_t reg = REG_STATUS;
+        ret = i2c_master_transmit_receive(g_dev, &reg, 1, all, sizeof(all), 50);
+        if (ret == ESP_OK && (all[0] & 0x08))
+            ret = ESP_ERR_TIMEOUT;   // still measuring
+    }
     if (ret != ESP_OK) {
         ESP_LOGW(TAG, "Failed to read BME280 data: %s", esp_err_to_name(ret));
         mark_failure();
         return result;
     }
+    const uint8_t *const data = all + 4;   // pressure (3), temperature (3), humidity (2)
 
     // Parse raw values (20-bit for pressure/temperature, 16-bit for humidity)
     int32_t adc_P = ((int32_t)data[0] << 12) | ((int32_t)data[1] << 4) | (data[2] >> 4);
