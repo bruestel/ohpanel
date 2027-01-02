@@ -477,7 +477,7 @@ class Validator {
       return;
     allowed(d, path, {"language", "date_format", "time_format", "background", "theme", "texts", "home_after", "screen",
                       "sound", "notifications", "open_page", "current_page", "start_page", "page_fade", "cover_reveal",
-                      "weather_animation", "background_picture", "background_dim"});   // the last three: the NSPanel Pro's own, ignored here
+                      "weather_animation", "background_picture", "background_dim"});   // the last three: the NSPanel Pro's and the S3's, ignored by the NSPanel
     // "texts", words of one's own up to 0.28: taken from an older configuration, does nothing
     if (const cJSON *v = cJSON_GetObjectItem(d, "weather_animation");
         v && (!cJSON_IsNumber(v) || v->valuedouble != v->valueint || v->valueint < 0 || v->valueint > 100))

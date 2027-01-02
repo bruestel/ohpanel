@@ -1189,6 +1189,11 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
         <label>Background<select id="vBg"></select></label>
         <label>Language<select id="vLang"><!-- texts: begin --><option value="en">English</option><option value="de">Deutsch</option><option value="fr">Français</option><option value="es">Español</option><option value="it">Italiano</option><option value="nl">Nederlands</option><option value="pt">Português</option><option value="da">Dansk</option><option value="sv">Svenska</option><option value="nb">Norsk</option><option value="fi">Suomi</option><option value="bg">Български</option><option value="cs">Čeština</option><option value="el">Ελληνικά</option><option value="et">Eesti</option><option value="ga">Gaeilge</option><option value="hr">Hrvatski</option><option value="hu">Magyar</option><option value="lt">Lietuvių</option><option value="lv">Latviešu</option><option value="mt">Malti</option><option value="pl">Polski</option><option value="ro">Română</option><option value="sk">Slovenčina</option><option value="sl">Slovenščina</option><option value="uk">Українська</option><!-- texts: end --></select></label>
         <label>Back to the start page<select id="vHomeAfter"></select></label>
+<!-- only: s3-4848s040 -->
+        <label>Weather icons moving<div class="slider"><input type="range" id="vWxAnim" min="0" max="100" step="5"
+          aria-label="How fast the weather icons move"><output id="vWxAnimOut"></output></div></label>
+<!-- end: s3-4848s040 -->
+<!-- only: nspanel -->
         <label>Swiping to another page<select id="vFade"></select></label>
         <label>A cover appears<select id="vReveal"><option value="">dissolving in</option>
           <option value="center">from the middle outwards</option><option value="sharpen">blurred, then sharp</option>
@@ -6518,8 +6523,10 @@ const HOME_AFTER = [[0, 'never'], [30, 'after 30 s without a touch'], [60, 'afte
                     [120, 'after 2 min without a touch'], [300, 'after 5 min without a touch'],
                     [600, 'after 10 min without a touch'], [1800, 'after 30 min without a touch']];
 
+/* only: nspanel */
 const PAGE_FADE = [[0, 'changes at once (default)'], [60, 'fades out and in, fast (60 ms)'],
                    [100, 'fades out and in (100 ms)'], [160, 'fades out and in, slowly (160 ms)']];
+/* end: nspanel */
 function syncDisplaySelects(cfg) {
   const d = cfg.display || {};
   $('vLang').value = d.language || 'en';
@@ -6528,6 +6535,7 @@ function syncDisplaySelects(cfg) {
   $('vHomeAfter').innerHTML = '';
   options.forEach(([v, text]) => $('vHomeAfter').appendChild(new Option(text, v)));
   $('vHomeAfter').value = String(after);
+  /* only: nspanel */
   // fading out and in (Engine fade_to), so many ms each way; a value of its own kept in the list
   const fade = Number.isInteger(d.page_fade) ? d.page_fade : 0;
   const fades = PAGE_FADE.some(([v]) => v === fade) ? PAGE_FADE : PAGE_FADE.concat([[fade, 'fades out and in, ' + fade + ' ms']]);

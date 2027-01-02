@@ -65,13 +65,20 @@ class Package : public AssetProvider {
   bool open(const uint8_t *data, size_t size);
   bool font(int id, Font &out) override;
   bool picture(int id, Picture &out) override;
+  bool picture_bytes(int id, int &w, int &h, bool &alpha, std::vector<uint8_t> &out) override;
+
+  // The Lottie animation (JSON) that moves as this still picture shows: a weather icon.
+  bool has_animation(int id) const;
+  bool animation(int id, std::vector<uint8_t> &out) const;
 
   static bool inflate(const uint8_t *src, size_t src_size, size_t raw_size, std::vector<uint8_t> &out);
 
  private:
+  const uint8_t *animation_at(int id, size_t &raw, size_t &packed) const;
+
   const uint8_t *data_ = nullptr;
   size_t size_ = 0;
-  uint32_t n_fonts_ = 0, n_records_ = 0, n_ids_ = 0;
+  uint32_t n_fonts_ = 0, n_records_ = 0, n_ids_ = 0, n_moving_ = 0;
 };
 
 }  // namespace appdisplay::s3

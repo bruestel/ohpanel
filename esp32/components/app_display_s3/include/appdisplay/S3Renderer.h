@@ -194,7 +194,9 @@ class S3Renderer {
   const std::string &current_page() const { return current_page_; }
   const PageLayout *current_layout() const;
   Font *font_asset(int id);
-  bool picture_asset(int id, Picture &out);
+  bool picture_bytes(int id, int &w, int &h, bool &alpha, std::vector<uint8_t> &out);
+  bool has_animation(int id) const { return assets_ && assets_->has_animation(id); }
+  bool animation(int id, std::vector<uint8_t> &out) const { return assets_ && assets_->animation(id, out); }
   uint32_t revision() const { return revision_; }
   // Pages loaded so far: two pages may share a template, as a long list's sheets do
   uint32_t loads() const { return loads_; }

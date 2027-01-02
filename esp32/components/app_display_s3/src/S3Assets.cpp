@@ -190,7 +190,8 @@ bool Package::open(const uint8_t *data, size_t size) {
   n_fonts_ = u32(data + 16);
   n_records_ = u32(data + 20);
   n_ids_ = u32(data + 24);
-  const uint64_t need = 32ull + 16ull * n_fonts_ + 20ull * n_records_ + 8ull * n_ids_;
+  n_moving_ = u32(data + 28);
+  const uint64_t need = 32ull + 16ull * n_fonts_ + 20ull * n_records_ + 8ull * n_ids_ + 16ull * n_moving_;
   return need <= size;
 }
 
@@ -240,6 +241,40 @@ bool Package::picture_bytes(int id, int &w, int &h, bool &alpha, std::vector<uin
   if (static_cast<uint64_t>(off) + comp > size_)
     return false;
   if (!inflate(data_ + off, comp, raw, bytes))
+    return false;
+  return bytes.size() >= static_cast<size_t>(w) * h * (alpha ? 3 : 2);
+}
+
+bool Package::has_animation(int id) const {
+  size_t raw = 0, packed = 0;
+  return animation_at(id, raw, packed) != nullptr;
+}
+
+const uint8_t *Package::animation_at(int id, size_t &raw, size_t &packed) const {
+  if (!data_)
+    return nullptr;
+  const uint8_t *e = data_ + 32 + 16ull * n_fonts_ + 20ull * n_records_ + 8ull * n_ids_;
+  for (uint32_t i = 0; i < n_moving_; i++, e += 16) {
+    if (static_cast<int>(u32(e)) != id)
+      continue;
+    raw = u32(e + 4);
+    packed = u32(e + 8);
+    return static_cast<uint64_t>(u32(e + 12)) + packed <= size_ ? data_ + u32(e + 12) : nullptr;
+  }
+  return nullptr;
+}
+
+bool Package::animation(int id, std::vector<uint8_t> &out) const {
+  size_t raw = 0, packed = 0;
+  const uint8_t *const from = animation_at(id, raw, packed);
+  return from && inflate(from, packed, raw, out);
+}
+
+bool Package::picture(int id, Picture &out) {
+  int w = 0, h = 0;
+  bool alpha = false;
+  std::vector<uint8_t> bytes;
+  if (!picture_bytes(id, w, h, alpha, bytes))
     return false;
   const size_t n = static_cast<size_t>(w) * h;
   out = Picture{};

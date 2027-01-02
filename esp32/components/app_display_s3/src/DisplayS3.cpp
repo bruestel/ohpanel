@@ -5,6 +5,7 @@
 #include "appdisplay/Format.h"
 #include "appdisplay/Icons.h"
 #include "appdisplay/Logo.h"
+#include "appdisplay/S3Weather.h"
 #include "appdisplay/S3Renderer.h"
 #include "appdisplay/S3LVGLRenderer.h"
 #include "appdisplay/S3Assets.h"

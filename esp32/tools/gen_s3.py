@@ -40,7 +40,8 @@ else:
             break
 NEXTION = ROOT / "boards" / "nspanel" / "nextion"
 ASSETS = NEXTION / "assets"
-S3 = ROOT / "boards" / "s3"
+LOTTIE = ROOT.parent / "android" / "app" / "src" / "main" / "assets" / "design" / "weather-lottie"   # the app's
+S3 = ROOT / "boards" / "s3-4848s040"
 VARIANT = "s3-4848s040"
 LAYOUT = ROOT / "www" / f"layout-{VARIANT}.json"
 MANIFEST = S3 / f"display-manifest-{VARIANT}.json"
@@ -436,11 +437,21 @@ def build_binary():
             records.append((w, h, flags, raw))
         id_map.append((pid, idx))
 
+    # the weather icons that move: Meteocons' Lottie animations, by the id of the still picture; White keeps those
+    moving = {}
+    for bg, slots in manifest["pictures"].items():
+        for slot in ("weather_home", "weather_page") if bg != "white" else ():
+            for name, pid in slots.get(slot, {}).items():
+                if (LOTTIE / f"{name}.json").exists():
+                    moving[int(pid)] = name
+    lotties = {name: json.dumps(json.loads((LOTTIE / f"{name}.json").read_text(encoding="utf-8")),
+                                separators=(",", ":")).encode() for name in sorted(set(moving.values()))}
+
     header_size = 32
     font_dir_size = 16 * len(fonts)
     rec_dir_size = 20 * len(records)
     map_dir_size = 8 * len(id_map)
-    cursor = header_size + font_dir_size + rec_dir_size + map_dir_size
+    cursor = header_size + font_dir_size + rec_dir_size + map_dir_size + 16 * len(moving)
 
     font_entries, font_data = [], bytearray()
     for fid, raw in enumerate(fonts):
@@ -455,6 +466,13 @@ def build_binary():
         pic_data += comp
         cursor += len(comp)
 
+    lottie_entries, lottie_data = {}, bytearray()
+    for name, raw in lotties.items():
+        comp = zlib.compress(raw, 9)
+        lottie_entries[name] = (len(raw), len(comp), cursor)
+        lottie_data += comp
+        cursor += len(comp)
+
     payload_for_crc = bytearray()
     for e in font_entries:
         payload_for_crc += struct.pack("<HHIII", *e)
@@ -462,11 +480,13 @@ def build_binary():
         payload_for_crc += struct.pack("<HHHHIII", w, h, flags, 0, rsz, csz, off)
     for pid, idx in id_map:
         payload_for_crc += struct.pack("<II", pid, idx)
-    payload_for_crc += font_data + pic_data
+    for pid, name in sorted(moving.items()):
+        payload_for_crc += struct.pack("<IIII", pid, *lottie_entries[name])
+    payload_for_crc += font_data + pic_data + lottie_data
 
     out = bytearray(MAGIC)
     out += struct.pack("<6I", zlib.crc32(payload_for_crc), len(payload_for_crc), len(fonts), len(records),
-                       len(id_map), 0)
+                       len(id_map), len(moving))
     out += payload_for_crc
     _write_if_changed(BIN, bytes(out))
 

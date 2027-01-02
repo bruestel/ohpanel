@@ -53,7 +53,9 @@ static const char *const TAG = "s3_display";
 
 static constexpr uint16_t kWidth = 480;
 static constexpr uint16_t kHeight = 480;
-static constexpr uint16_t kLvglBufferLines = 40;
+// Two bounce buffers of this many lines in internal RAM (2 x 15.4 KB). The LCD takes 0.73 ms for one: as long the
+// PSRAM may keep the interrupt that fills the other waiting. The height must be a multiple of it.
+static constexpr uint16_t kBounceLines = 16;
 static constexpr size_t kFramebufferBytes = static_cast<size_t>(kWidth) * kHeight * sizeof(uint16_t);
 
 // LCD panel handles

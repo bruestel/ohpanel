@@ -1,4 +1,6 @@
 #include "appdisplay/S3LVGLRenderer.h"
+#include "appdisplay/S3Weather.h"
+#include "appdisplay/Icons.h"
 
 #include <algorithm>
 #include <cmath>

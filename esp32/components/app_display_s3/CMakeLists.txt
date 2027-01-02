@@ -58,4 +58,7 @@ if(OHPANEL_S3)
     # PlatformIO adds this object to its link inputs through tools/embed_s3_assets.py.
     target_sources(${COMPONENT_LIB} PRIVATE "${S3_ASSET_OBJECT}")
     target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_20)
+    # ThorVG, in LVGL, is written for C++14 and does not stand up to these warnings
+    idf_component_get_property(lvgl_lib lvgl__lvgl COMPONENT_LIB)
+    target_compile_options(${lvgl_lib} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wno-error -w>)
 endif()

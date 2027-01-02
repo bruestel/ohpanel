@@ -6,6 +6,7 @@
 #include "appdisplay/Icons.h"
 
 #include "appdisplay/S3Renderer.h"
+#include "appdisplay/S3Weather.h"
 #include "appdisplay/DisplayS3Hardware.h"
 #include "nextion/Protocol.h"
 
@@ -419,6 +420,7 @@ void S3EngineSink::handle_dim(int level) {
   ESP_LOGI("s3_sink", "dim=%d", level);
   // The display hardware handles brightness
   appdisplay::s3::display_set_backlight(static_cast<uint8_t>(level));
+  weather_dark(level <= 0);
 }
 
 void S3EngineSink::handle_ref_stop() {

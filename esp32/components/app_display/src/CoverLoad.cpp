@@ -468,6 +468,8 @@ std::string stream_progressive(Stream &s, const uint8_t *head, size_t n, Least l
   if (!why.empty()) {   // the picture's memory back: taken again when it is decoded once all is here
     heap_caps_free(j.pixels);
     j.pixels = nullptr;
+    if (board::HAS_PICTURES && j.to)
+      decltype(j.to->out)().swap(j.to->out);
   }
   return why;
 }
