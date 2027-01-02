@@ -378,11 +378,11 @@ void Engine::draw_qr_code(const cJSON *page) {
 }
 
 /* A QR code in an area ("boxes" of the manifest): a white card just around
-   it (`pad` px), rounded a little, and the modules as filled rectangles, as
-   large as fit -- the display's own QR object drew it column by column,
+   it (at least `pad` px, up to two modules where there is room), rounded a little, and the modules as filled
+   rectangles in the colour, darkened until a camera tells it from the white, as large as fit -- the display's own QR object drew it column by column,
    visibly; these are a few hundred fills, from the middle outwards. `dots`:
    the modules apart (the three finder squares stay whole, scanners look for
-   them; only from 4 px a module). Drawn again only when it changes
+   them; only from 5 px a module, smaller ones a phone no longer reads). Drawn again only when it changes
    (drawn_, emptied with each page) -- and then on the page loaded
    anew: what was drawn before is gone that way. */
 void Engine::draw_code(const std::string &field, const std::string &text, const std::string &ecc, bool dots,
@@ -418,7 +418,10 @@ void Engine::draw_code(const std::string &field, const std::string &text, const 
     return;   // nothing, or too long: the area stays empty
   const int n = qrcodegen_getSize(qr.data());
   const int m = std::max(1, (std::min(area.w, area.h) - 2 * pad) / n);
+  pad = std::clamp((std::min(area.w, area.h) - n * m) / 2, pad, std::max(pad, 2 * m));
   const int card = n * m + 2 * pad;
+  while ((colour >> 11) * 3 + (colour >> 5 & 63) * 3 + (colour & 31) > 110)   // RGB565, white 313: half as bright
+    colour = colour >> 1 & 0x7BEF;
   const int cx = area.x + (area.w - card) / 2, cy = area.y + (area.h - card) / 2;
   if constexpr (board::HAS_SCREEN_BUTTONS)
     arrange(shown_, cy + card, false);
@@ -433,7 +436,7 @@ void Engine::draw_code(const std::string &field, const std::string &text, const 
   }
   const auto dark = [&](int x, int y) { return qrcodegen_getModule(qr.data(), x, y); };
   const auto finder = [n](int x, int y) { return ((x < 7 || x >= n - 7) && y < 7) || (x < 7 && y >= n - 7); };
-  const bool apart = dots && m >= 4;
+  const bool apart = dots && m >= 5;
   struct Rect {
     int x, y, w, h;
   };
@@ -469,17 +472,14 @@ void Engine::draw_code(const std::string &field, const std::string &text, const 
       for (int x = 0; x < n; x++)
         if (dark(x, y) && !finder(x, y))
           rects.push_back({x, y, 1, 1});
-  // from the middle outwards: the code grows from its centre instead of being wiped on from the top
-  const auto distance = [n](const Rect &r) {
-    const int dx = 2 * r.x + r.w - n, dy = 2 * r.y + r.h - n;   // twice the offset of its centre
-    return dx * dx + dy * dy;
-  };
-  std::stable_sort(rects.begin(), rects.end(), [&](const Rect &a, const Rect &b) { return distance(a) < distance(b); });
-  const int gap = apart ? 1 : 0;
-  for (const Rect &r : rects) {
-    const bool single = apart && r.w == 1 && r.h == 1 && !finder(r.x, r.y);
-    fill(x0 + r.x * m, y0 + r.y * m, r.w * m - (single ? gap : 0), r.h * m - (single ? gap : 0), colour);
-  }
+  // from the middle outwards, ring by ring: the code grows from its centre instead of being wiped on from the top
+  for (int ring = 0; ring <= n; ring++)
+    for (const Rect &r : rects) {
+      if (std::max(std::abs(2 * r.x + r.w - n), std::abs(2 * r.y + r.h - n)) != ring)   // twice the offset of its centre
+        continue;
+      const int gap = apart && r.w == 1 && r.h == 1 && !finder(r.x, r.y);
+      fill(x0 + r.x * m, y0 + r.y * m, r.w * m - gap, r.h * m - gap, colour);
+    }
 }
 
 /* Where the page sits in the swipe row, and for long lists which sheet. */

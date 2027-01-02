@@ -1106,7 +1106,7 @@ def boot_page(p: Project) -> None:
     for k, (row, y) in enumerate(zip(("firmware", "device", "ip", "ipv6", "info"), layout.BOOT_ROWS_Y)):
         text(page, f"{row}_text", (lx, y, lw, 20), 2, ycen=2, maxl=16)   # 8 letters, 2 bytes each in Greek
         # the value fields beside the code end short of it: a text field repaints its whole box (cropped from the
-        # background) and would cut into the code; the rows from the fourth on are below it
+        # background) and would cut into the code; the rows from the fourth on are empty while it shows
         below = row in layout.BOOT_BELOW_QR
         end = qr_x - layout.BOOT_VALUE_GAP if not below else VISIBLE_W - 3
         text(page, f"{row}_value", (layout.BOOT_VALUE_X, y, end - layout.BOOT_VALUE_X, 20), 1 if row == "ipv6" else 2,

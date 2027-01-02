@@ -28,7 +28,9 @@ constexpr int kThermoButton = 24;        // minus and plus: their discs' radius 
 constexpr int kIconFont = 7;             // the icon font at 24 px (ohpanel_hmi.py ICON_FONT)
 constexpr int kHeating = 64615, kCooling = 20031;   // #ff8a3d, #4fc3f7
 constexpr int64_t kThermoSentMs = 6000;  // a target sent shows this long at most before the item's comes back
-constexpr int64_t kThermoDragHoldMs = 1500;
+// a finger's target without news of it: the S3 tells of one that moves alone, it may rest
+constexpr int64_t kThermoDragHoldMs = board::HAS_SCREEN_BUTTONS ? 20000 : 1500;
+constexpr double kThermoOff = board::HAS_SCREEN_BUTTONS ? 60 : 2.5 * kThermoBead;   // so far off the ring a finger swipes
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kRingFrom = 0.75 * kPi, kRingSweep = 1.5 * kPi;   // from the lower left, clockwise, open below
 
@@ -210,7 +212,7 @@ void Engine::thermo_refresh(const cJSON *page) {
     const std::string key = std::to_string(heating) + std::to_string(cooling) + word;
     if (drawn_["state"] != key) {
       drawn_["state"] = key;
-      restore(b.x, b.y, b.w, b.h);
+      restore(b.x, b.y, b.w, b.h + (board::HAS_SCREEN_BUTTONS ? 4 : 0));   // the S3's letters reach below it
       if (!word.empty()) {
         const int colour = heating ? kHeating : kCooling, icon_w = 24, gap = 4;
         constexpr int kWordFont = board::HAS_SCREEN_BUTTONS ? 2 : 1, kBase = board::HAS_SCREEN_BUTTONS ? 18 : 15;
@@ -277,10 +279,11 @@ void Engine::thermo_refresh(const cJSON *page) {
   }
 }
 
-/* The ring: beads along three quarters of a circle, in the accent (or blue to red: "style": "gradient") as far as
-   the target, the track's grey beyond; a white knob where it ends -- none while the target is locked: it is what a finger takes
-   hold of, gone with minus and plus, the ring then only shows the target. Only the beads that change are drawn again;
-   where the knob was, the background comes back first (picq) and the beads under it are drawn again. */
+/* The ring: three quarters of a circle in slices a pixel wide (of discs its edges were ragged), in the accent (or blue
+   to red: "style": "gradient") as far as the target, the track's grey beyond; a white knob where it ends. None while
+   the target is locked: it is what a finger takes hold of, gone with minus and plus, the lit part then ends round. The
+   colours are kept by steps along it ("beads"), only what changes is drawn again; where the knob was, the background
+   comes back first (picq). */
 void Engine::thermo_ring(const cJSON *page, double share, bool locked) {
   const auto pg = boxes_.find("thermostat");
   if (pg == boxes_.end() || !pg->second.count("ring_hs"))
@@ -305,7 +308,6 @@ void Engine::thermo_ring(const cJSON *page, double share, bool locked) {
     thermo_beads_.assign(g.beads, -1);
   const bool gradient = str(page, "style") == "gradient";
   const int end = share < 0 ? -1 : static_cast<int>(std::lround(share * (g.beads - 1)));   // the last bead lit
-  const int knob = locked ? -1 : end;
   const auto colour = [&](int i) {
     if (i > end)
       return theme_.track;
@@ -315,31 +317,92 @@ void Engine::thermo_ring(const cJSON *page, double share, bool locked) {
     const double f = curved(static_cast<double>(i) / (g.beads - 1), num_of(page, "curve", 0.5));
     return rgb(static_cast<int>(255 * f), static_cast<int>(160 - 120 * f), static_cast<int>(255 - 215 * f));
   };
-  bool redraw_knob = knob != thermo_knob_;
-  if (thermo_knob_ >= 0 && knob != thermo_knob_) {   // the old knob away: the background, the beads under it again
-    const auto [kx, ky] = bead_at(g, thermo_knob_);
-    restore(kx - kThermoKnob - 1, ky - kThermoKnob - 1, 2 * kThermoKnob + 3, 2 * kThermoKnob + 3);
-    for (int i = 0; i < g.beads; i++) {
-      const auto [bx, by] = bead_at(g, i);
-      if (std::abs(bx - kx) <= kThermoKnob + kThermoBead + 1 && std::abs(by - ky) <= kThermoKnob + kThermoBead + 1)
+  // where the lit part ends: the knob, or while locked the lit part's own round end
+  const int mark = end < 0 ? -1 : 2 * end + locked;
+  const auto [mx, my] = bead_at(g, std::max(end, 0));
+  const int mr = locked ? kThermoBead : kThermoKnob;
+  const auto marked = [&, mx = mx - g.cx, my = my - g.cy](int x, int y) {   // under it, from the ring's middle
+    return mark >= 0 && (x - mx) * (x - mx) + (y - my) * (y - my) <= mr * (mr + 1);
+  };
+  const bool moves = thermo_knob_ >= 0 && mark != thermo_knob_;
+  const auto [kx, ky] = bead_at(g, std::max(thermo_knob_, 0) / 2);
+  constexpr int kReach = kThermoKnob + 1, kWide = 2 * kThermoBead + 1;
+  const auto was = [&, kx = kx - g.cx, ky = ky - g.cy](int x, int y) {   // under the old one
+    return moves && (x - kx) * (x - kx) + (y - ky) * (y - ky) <= kReach * kReach;
+  };
+  constexpr int kNear = 8;   // so many beads about the knob lie under it, or are cut where the lit part ends
+  if (mark != thermo_knob_)
+    for (int i = 0; i < g.beads; i++)
+      if (const int e = 2 * i < g.beads ? 0 : g.beads - 1;   // at the ring's ends with their disc, drawn over them
+          (locked && std::abs(i - end) <= kNear) ||
+          (moves && std::abs(i - e) <= kNear && std::abs(e - thermo_knob_ / 2) <= kNear))
         thermo_beads_[i] = -1;
+  const auto draw_mark = [&, mx = mx, my = my] {
+    if (mark >= 0)
+      disc(mx, my, mr, locked ? colour(end) : theme_.tile_text);   // white, black on a light background
+  };
+  // The new one at once and whole, then the old one away around it: drawn the other way round it seemed to change its
+  // form under the finger. Only what it uncovers is drawn: with all the ring about it, it left a white trail.
+  if (mark != thermo_knob_)
+    draw_mark();
+  if (moves) {   // the background beside the ring; the ring itself is drawn over it
+    for (int y = ky - g.cy - kReach; y <= ky - g.cy + kReach; y++)
+      for (int x = kx - g.cx - kReach, from = x; x <= kx - g.cx + kReach + 1; x++) {
+        // on the ring: within half of kWide of its radius, not in its opening
+        if (x > kx - g.cx + kReach || marked(x, y) || !was(x, y) ||
+            (std::abs(4 * (x * x + y * y - g.r * g.r) - kWide * kWide) <= 4 * g.r * kWide && y <= std::abs(x))) {
+          restore(g.cx + from, g.cy + y, x - from, 1);
+          from = x + 1;
+        }
+      }
+  }
+  for (const int i : {0, g.beads - 1})   // the ring's round ends
+    if (thermo_beads_[i] != colour(i)) {
+      const auto [bx, by] = bead_at(g, i);
+      disc(bx, by, kThermoBead, colour(i));
+      draw_mark();   // perhaps over it
+    }
+  // the left side from below, the top, the right side from above, each a slice a pixel wide across the ring; the open
+  // side is the fourth
+  for (int side = -1; side <= 1; side++) {
+    // where the lit part ends the slices are cut along the radius there, `slope` across for each px along
+    const double base = (side + 1) * kPi / 2 + kPi / 4, phi = end * kRingSweep / (g.beads - 1) - base;
+    const double slope = std::cos(phi) / std::sin(phi);
+    for (int t = -g.r; t <= g.r; t++) {
+      const double out = g.r + kThermoBead + 0.5, in = g.r - kThermoBead - 0.5;
+      const int from = std::max<int>(std::abs(t), std::lround(std::sqrt(in * in - std::min<double>(t * t, in * in)) + 0.5));
+      const int w = static_cast<int>(std::lround(std::sqrt(out * out - t * t) - 0.5)) - from + 1;
+      if (w <= 0)
+        continue;
+      const double a = std::atan2(t, std::sqrt(static_cast<double>(g.r * g.r - t * t))) + base;
+      const int i = std::clamp(static_cast<int>(std::lround(a / kRingSweep * (g.beads - 1))), 0, g.beads - 1);
+      const int c = colour(i);
+      const bool same = thermo_beads_[i] == c;
+      if (same && !(moves && std::abs(i - thermo_knob_ / 2) <= kNear))
+        continue;
+      const auto part = [&](int at, int px, int c) {   // not what is under the knob; of a bead as it was, what the old one covered
+        for (int p = at, from = at; p <= at + px; p++)
+          if (const int x = side ? side * p : t, y = side ? side * t : -p; p == at + px || marked(x, y) || (same && !was(x, y))) {
+            if (side == 0)
+              fill(g.cx + t, g.cy - p + 1, 1, p - from, c);
+            else
+              fill(side < 0 ? g.cx - p + 1 : g.cx + from, g.cy + side * t, p - from, 1, c);
+            from = p + 1;
+          }
+      };
+      if (end >= 0 && std::abs(i - end) <= kNear && t * phi > 0) {
+        const int lit = colour(std::min(i, end));
+        const int cut = std::clamp(static_cast<int>(std::lround(t * slope)) - from, 0, w);
+        part(from, cut, t > 0 ? theme_.track : lit);
+        part(from + cut, w - cut, t > 0 ? lit : theme_.track);
+      } else {
+        part(from, w, c);
+      }
     }
   }
-  for (int i = 0; i < g.beads; i++) {
-    const int c = colour(i);
-    if (thermo_beads_[i] == c)
-      continue;
-    thermo_beads_[i] = c;
-    const auto [bx, by] = bead_at(g, i);
-    disc(bx, by, kThermoBead, c);
-    if (knob >= 0 && std::abs(i - knob) <= 2 * (kThermoKnob + kThermoBead) / kThermoPitch)
-      redraw_knob = true;   // drawn over it: the knob again, on top
-  }
-  if (knob >= 0 && redraw_knob) {
-    const auto [kx, ky] = bead_at(g, knob);
-    disc(kx, ky, kThermoKnob, theme_.tile_text);   // white, black on a light background
-  }
-  thermo_knob_ = knob;
+  for (int i = 0; i < g.beads; i++)
+    thermo_beads_[i] = colour(i);
+  thermo_knob_ = mark;
 }
 
 /* A target to the item: within the range, on its step, with the item's unit; shown at once. */

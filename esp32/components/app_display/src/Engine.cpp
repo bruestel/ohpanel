@@ -581,13 +581,13 @@ void Engine::fill(int x, int y, int w, int h, int colour, bool over_note) {
     sink_.send(c);
 }
 
-/* A disc: the display's own (cirs) is a polygon, flat on top, at the bottom and on the diagonals -- from kRoundFrom
-   on it is drawn by rows instead (a run of rows as wide as each other a rectangle), the pixels within r + 0.5 of the
-   middle one: round to the pixel, as wide as cirs draws it. Smaller ones cirs draws round enough. */
-constexpr int kRoundFrom = 12;
+/* A disc: the display's own (cirs) is a polygon, flat on top, at the bottom and on the diagonals. It is drawn by rows
+   instead (a run of rows as wide as each other a rectangle), the pixels within r + 0.5 of the middle one: round to the
+   pixel, as wide as cirs draws it. The ESP32-S3-4848S040 draws small ones itself, smooth. */
+constexpr int kRoundFrom = board::HAS_SCREEN_BUTTONS ? 12 : 0;
 
 void Engine::disc(int x, int y, int r, int colour, bool over_note) {
-  if (r >= kRoundFrom) {
+  if (kRoundFrom == 0 || r >= kRoundFrom) {
     int run_y = 0, run_h = 0, run_k = -1;
     for (int dy = -r; dy <= r; dy++) {
       const int k = static_cast<int>(std::sqrt((r + 0.5) * (r + 0.5) - dy * dy));   // the row: x - k .. x + k
@@ -713,7 +713,7 @@ void Engine::ring_at(const char *page, const std::string &tile, bool on, int rad
    the top, each row across its whole width, so that no square middle shows first. */
 void Engine::pill_shape(const Box &b, int colour) {
   const int r = (b.h - 1) / 2, top = b.y + (b.h - (2 * r + 1)) / 2;
-  if (r < kRoundFrom) {
+  if (kRoundFrom != 0 && r < kRoundFrom) {
     fill(b.x + r, top, b.w - 2 * r, 2 * r + 1, colour);
     disc(b.x + r, top + r, r, colour);
     disc(b.x + b.w - 1 - r, top + r, r, colour);

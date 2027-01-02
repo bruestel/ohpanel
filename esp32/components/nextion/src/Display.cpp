@@ -204,7 +204,12 @@ void Display::reader(void *arg) {
       vTaskDelay(pdMS_TO_TICKS(20));
       continue;
     }
-    const int n = uart_read_bytes(self->cfg_.port, buf, sizeof(buf), pdMS_TO_TICKS(20));
+    // one byte, as soon as it comes, then what is there: asked for more the driver waits for all of them or the time's
+    // end, and the answer to every "sendme" (sync_locked) was 20 ms late -- half a second with a page drawn in 12 KB
+    if (uart_read_bytes(self->cfg_.port, buf, 1, pdMS_TO_TICKS(20)) != 1)
+      continue;
+    parser.feed(buf, 1);
+    const int n = uart_read_bytes(self->cfg_.port, buf, sizeof(buf), 0);
     if (n > 0)
       parser.feed(buf, static_cast<size_t>(n));
   }

@@ -831,7 +831,7 @@ class Engine {
   std::string thermo_key(const cJSON *page) const;   // the range and the modes: what the page was drawn for
   std::string thermo_drawn_key_;
   std::vector<int> thermo_beads_;    // the colour each bead was drawn in (-1: not drawn)
-  int thermo_knob_ = -1;             // the bead the knob is on (-1: none drawn)
+  int thermo_knob_ = -1;             // twice the bead the lit part ends on, 1 more if locked (-1: none drawn)
   Timed<double> thermo_drag_;        // the target the finger is setting
   bool thermo_touching_ = false;     // a touch began on the ring (not inside it)
   int thermo_from_ = 0;              // ... where: x * 1000 + y

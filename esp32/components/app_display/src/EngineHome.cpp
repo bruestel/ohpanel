@@ -34,16 +34,20 @@ void Engine::draw_boot() {
   txt("firmware_text", "Firmware");
   txt("firmware_value", status_.version);  // the field ends short of the hotspot QR code
   if (status_.hotspot) {
+    // The fields of the last two rows lie under the code's card. Given a text, an empty one too, the display repaints
+    // all of a field -- after the card: pieces of it were gone. Empty as the page loads they are left alone; with a
+    // text from before the page is loaded anew.
+    for (const char *field : {"ipv6_value.txt", "info_value.txt"})
+      if (const auto it = sent_.find(field); it != sent_.end() && !it->second.empty()) {
+        show_physical("boot");
+        return;
+      }
     // No network to join yet: how to reach the setup page -- the hotspot is
     // open, so its name and the code are all it takes
     txt("device_text", t.boot_wifi);
     txt("device_value", status_.hotspot_ssid);
     txt("ip_text", t.boot_address);
     txt("ip_value", "http://" + status_.ip);
-    txt("ipv6_text", "");
-    txt("ipv6_value", "");
-    txt("info_text", "");
-    txt("info_value", "");   // the code speaks for itself
     // scanned with a phone, joins the hotspot; the setup page is then at http://192.168.4.1
     // drawn by the firmware as on the QR page (draw_code): black, small error correction -- the fewest modules, as
     // large as fit
@@ -230,12 +234,12 @@ void Engine::draw_relays() {
   }
 }
 
-/* A relay's label upright in `b`, read from the bottom up: its characters in the turned font (font 1's Latin-1 turned
+/* A relay's label upright in `b`, read from the bottom up: its characters in the turned font (font 1's turned
    a quarter anticlockwise, boards/nspanel/nextion/fonts.py), one over the other, each its advance in font 1 above the
    one before, the whole centred on the box -- drawn again only when it changes, the background back first. Each
    on the background cropped (as the EU's label fields): on nothing, the display smooths the edges against black. */
 void Engine::relay_label(const Box &b, const std::string &side, const std::string &text, int colour) {
-  constexpr int kTurnedFont = 10, kCharW = 18, kCharH = 16;
+  constexpr int kTurnedFont = 10, kCharW = 18, kCharH = 18;
   const std::string label = shorten(1, text, b.h, false);
   const std::string key = label + "|" + std::to_string(colour);
   if (drawn_[side + "_label"] == key)

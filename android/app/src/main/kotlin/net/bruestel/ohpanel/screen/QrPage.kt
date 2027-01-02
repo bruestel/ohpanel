@@ -36,7 +36,7 @@ private const val MAX_VERSION = 10   // as the ESP32's (57 modules)
 /**
  * The QR page (Engine::draw_qr, draw_code; layout_eu.py QR_*): the code on a white card just around it, drawn by the
  * panel itself -- the modules in the page's colour (the theme's accent by default), "dots": apart, the three finder
- * squares whole --, its caption under it in up to two lines, {ssid} and {password} in it from a Wi-Fi login. The
+ * squares whole --, a light colour darkened so that a phone reads it, its caption under it in up to two lines, {ssid} and {password} in it from a Wi-Fi login. The
  * code grows from its middle outwards as the ESP32's is drawn, here as one quick animation.
  */
 @Composable
@@ -47,7 +47,7 @@ fun QrPage(c: Ctx, page: JsonObject, titleOf: (String) -> Unit, sheetDots: (Pair
     val text = str(page, "text")
     val ecc = str(page, "ecc", "medium")
     val dots = str(page, "style") == "dots"
-    val colour = c.color(page, "color", c.theme.accent).color()
+    val colour = c.color(page, "color", c.theme.accent).color().readable()
     val code = remember(text, ecc) { qrCode(text, ecc) }
 
     // the caption's lines: under the code, then the page dots (QR_CAPTION: 24 px each)
@@ -66,15 +66,16 @@ fun QrPage(c: Ctx, page: JsonObject, titleOf: (String) -> Unit, sheetDots: (Pair
         var captionTop = top + side + g.px(2f)
         if (code != null) {
             val n = code.size
-            val pad = g.px(6f).roundToInt()
-            val m = max(1, ((side - 2 * pad) / n).toInt())   // whole px a module: sharp edges, no seams between them
+            val least = g.px(6f).roundToInt()
+            val m = max(1, ((side - 2 * least) / n).toInt())   // whole px a module: sharp edges, no seams between them
+            val pad = ((side - n * m) / 2).toInt().coerceIn(least, max(least, 2 * m))   // two modules of white where there is room
             val card = n * m + 2 * pad
             val left = ((g.w - card) / 2f).roundToInt()
             // (upright: the code and its caption together in the middle of the height under the title)
             val cardTop = (if (g.upright) top + (g.h - g.px(32f) - top - (card + g.px(2f) + 2 * line)) / 2f
                 else top + (side - card) / 2f).roundToInt()
             captionTop = cardTop + card + g.px(2f)
-            val apart = dots && m >= g.px(4f)
+            val apart = dots && m >= g.px(5f)
             val gap = if (apart) max(1, g.px(1f).roundToInt()) else 0
             val radius = g.px(6f)
             // (the web interface's preview: whole at once, its picture is taken before it has grown)
@@ -109,6 +110,13 @@ fun QrPage(c: Ctx, page: JsonObject, titleOf: (String) -> Unit, sheetDots: (Pair
                 maxWidth = g.w - 2 * g.px(12f))
         }
     }
+}
+
+/** The code's colour, darkened until a camera tells it from the white (Engine::draw_code). */
+private fun Color.readable(): Color {
+    var c = this
+    while (c.red * 0.3f + c.green * 0.6f + c.blue * 0.1f > 0.35f) c = Color(c.red / 2, c.green / 2, c.blue / 2, c.alpha)
+    return c
 }
 
 /** A QR code's modules. */

@@ -184,3 +184,17 @@ CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y
 
 # The core dump partition is 32 KB (boards/nspanel/partitions.csv): the crashed task and seven more fit.
 CONFIG_ESP_COREDUMP_MAX_TASKS_NUM=8
+
+# The CPU's clock can be set, also to change by itself (appcfg::cpu_mhz)
+CONFIG_PM_ENABLE=y
+
+# Flash is short. The NSPanel's ESP32 is a D0WD-V3: without the way round the PSRAM fault of the chips before revision 3
+# the code is 26 KB smaller. An older chip refuses the firmware (as an update too).
+CONFIG_ESP32_REV_MIN_3=y
+# the steps of writing a core dump, told on the serial line alone (the dump itself is kept)
+CONFIG_ESP_COREDUMP_LOGS=n
+# of no use here: fixed addresses in the hotspot, /dev/null, TLS with smaller records
+CONFIG_LWIP_DHCPS_STATIC_ENTRIES=n
+CONFIG_LWIP_DHCPS_REPORT_CLIENT_HOSTNAME=n
+CONFIG_VFS_INITIALIZE_DEV_NULL=n
+CONFIG_MBEDTLS_SSL_MAX_FRAGMENT_LENGTH=n

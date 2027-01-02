@@ -2291,18 +2291,30 @@ int main(int argc, char **argv) {
   CHECK(rec.has("device_text.txt=\"WLAN\"") && rec.has("device_value.txt=\"ohpanel-a1b2c3\""));
   CHECK(rec.has("ip_value.txt=\"http://192.168.4.1\""));
   {
-    // the hotspot's code drawn by the firmware (Engine::draw_code): a white card first -- 25 modules of 4 px
+    // the hotspot's code drawn by the firmware (Engine::draw_code): a white card first -- 25 modules of 5 px
     // and its margin, the open network's short text -- then the dots
     std::array<int, 5> card{};
     CHECK(std::sscanf(rec.with_prefix("fill ").c_str(), "fill %d,%d,%d,%d,%d", &card[0], &card[1], &card[2], &card[3],
                       &card[4]) == 5);
-    CHECK(card[4] == 65535 && card[2] == 25 * 4 + 2 * 5 && card[0] >= 450 - 29 - 110);
+    CHECK(card[4] == 65535 && card[2] == 25 * 5 + 2 * 8 && card[0] >= 294);
     CHECK(std::count_if(rec.out.begin(), rec.out.end(), [](const std::string &l) { return l.rfind("fill ", 0) == 0; }) > 100);
   }
+  // the fields under the card: no text sent, the display would repaint them over it
+  CHECK(!rec.has_prefix("ipv6_value.txt") && !rec.has_prefix("info_value.txt"));
   rec.out.clear();
   st.hotspot = false;
   e.set_status(st);
   CHECK(rec.has_prefix("page "));   // the code gone with the hotspot: the boot page anew
+  e.on_message(loaded("boot"));
+  CHECK(rec.has_prefix("info_value.txt"));
+  rec.out.clear();
+  st.hotspot = true;
+  e.set_status(st);
+  CHECK(rec.has_prefix("page ") && !rec.has_prefix("fill "));   // texts where the card comes: the page anew first
+  e.on_message(loaded("boot"));
+  CHECK(rec.has_prefix("fill ") && !rec.has_prefix("info_value.txt"));
+  st.hotspot = false;
+  e.set_status(st);
 
   {  // without an outdoor temperature in the configuration it does not show
     cJSON *doc = cJSON_Parse(read("../shared/test/office.json").c_str());
@@ -2841,7 +2853,7 @@ int main(int argc, char **argv) {
     const bool heats = std::any_of(rec.out.begin(), rec.out.end(), [](const std::string &c) {
       return c.rfind("xstr ", 0) == 0 && c.find("\"heizt\"") != std::string::npos; });
     CHECK(heats && rec.has("vis m31_hs,1") && !rec.has("vis m41_hs,1"));   // heating: its icon and word drawn
-    CHECK(rec.has_prefix("cirs ") && rec.has_prefix("xstr "));   // the ring, the pills
+    CHECK(rec.has_prefix("fill 225,41,1,15,") && rec.has_prefix("xstr "));   // the ring (its top, a slice), the pills
     e.on_message(event("thermostat", "plus", "release"));
     CHECK(commands.back() == std::make_pair(std::string("Kitchen_Setpoint"), std::string("21.5 °C")));
     CHECK(rec.has("target.txt=\"Ziel 21,5 °C\""));                                 // shown at once
@@ -2862,12 +2874,12 @@ int main(int argc, char **argv) {
     CHECK(commands.size() == sent && rec.has("target.txt=\"Ziel 20,0 °C\""));
     e.on_message(event("thermostat", "mode3", "release"));
     CHECK(commands.back() == std::make_pair(std::string("Kitchen_Mode"), std::string("off")));
-    // a mode whose rule locks the target: no minus and plus, the ring not to be dragged and without its knob (a disc
-    // of 11 px, its beads 7)
+    // a mode whose rule locks the target: no minus and plus, the ring not to be dragged and without its knob (the
+    // only disc 23 px wide, its middle rows in one)
     const auto knob = [&] {
       return std::any_of(rec.out.begin(), rec.out.end(), [](const std::string &c) {
-        int x = 0, y = 0, r = 0;
-        return std::sscanf(c.c_str(), "cirs %d,%d,%d,", &x, &y, &r) == 3 && r == 11; });
+        int x = 0, y = 0, w = 0, h = 0;
+        return std::sscanf(c.c_str(), "fill %d,%d,%d,%d,", &x, &y, &w, &h) == 4 && w == 23 && h > 1; });
     };
     set_state("Kitchen_Mode", "auto", "String");
     rec.out.clear();

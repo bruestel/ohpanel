@@ -171,16 +171,16 @@ ENTITY_ROWS_RADIUS = 10
 ENTITY_DOTS = (MARGIN, 450, VISIBLE_W - 2 * MARGIN, 26)
 
 # The boot page: the title, the rows of a label and a value right under it, the hotspot's QR code (only while it
-# serves) under them in the middle, the logo at the bottom.
+# serves) in the middle under the first three, the other two empty then, the logo at the bottom.
 BOOT_TITLE = (16, 26, 288, 35)
 BOOT_MARGIN_X, BOOT_MARGIN_Y = 18, 76
 BOOT_ROWS_Y = (76, 101, 126, 151, 176)   # firmware, device, IP, IPv6, more
-BOOT_QR_SIZE = 110
-BOOT_QR = ((VISIBLE_W - BOOT_QR_SIZE) // 2, BOOT_ROWS_Y[-1] + 36, BOOT_QR_SIZE, BOOT_QR_SIZE)
+BOOT_QR_SIZE = 200   # 25 modules of 7 px
+BOOT_QR = ((VISIBLE_W - BOOT_QR_SIZE) // 2, BOOT_ROWS_Y[2] + 38, BOOT_QR_SIZE, BOOT_QR_SIZE)
 BOOT_LABEL = (16, 90)
 BOOT_VALUE_X = 108
 BOOT_VALUE_GAP = 4
-BOOT_BELOW_QR = ("firmware", "device", "ip", "ipv6", "info")   # every row the whole width (the code is below them)
+BOOT_BELOW_QR = ("firmware", "device", "ip", "ipv6", "info")   # every row the whole width
 BOOT_LOGO_W, BOOT_LOGO_H = 300, 64
 BOOT_LOGO = ((VISIBLE_W - BOOT_LOGO_W) // 2, VISIBLE_H - 34 - BOOT_LOGO_H, BOOT_LOGO_W, BOOT_LOGO_H)
 # The logo the display shows itself when it starts (layout_eu.py): as wide as the boot page's, the screen allowing

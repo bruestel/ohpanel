@@ -224,11 +224,11 @@ BOOT_ROWS_Y = (70, 95, 120, 145, 170)   # firmware, device, IP, IPv6, more
 BOOT_LABEL = (27, 95)            # x, w
 BOOT_VALUE_X = 132
 # its grid, in visible pixels: the texts start 29 px from the left edge (box at 27 plus the font's side bearing),
-# the title's capitals 34 px from the top (box at 26, text centred in it); the QR code keeps the same margin on the
-# right (to the visible edge), ending above the fourth text row (y=145): 25 modules of 4 px on a card
-# (Engine::draw_boot). The value fields beside it end BOOT_VALUE_GAP short of it; the rows below it the whole width.
+# the title's capitals 34 px from the top (box at 26, text centred in it); the QR code beside the first three rows, the same margin on the right:
+# 25 modules of 5 px on a card (Engine::draw_boot), as large as leaves the setup's address its room. The value fields
+# beside it end BOOT_VALUE_GAP short of it; the rows from the fourth on have the whole width: empty while it shows.
 BOOT_MARGIN_X, BOOT_MARGIN_Y = 29, 34
-BOOT_QR_SIZE = 110
+BOOT_QR_SIZE = 145
 BOOT_QR = (VISIBLE_W - BOOT_MARGIN_X - BOOT_QR_SIZE, BOOT_MARGIN_Y, BOOT_QR_SIZE, BOOT_QR_SIZE)
 BOOT_VALUE_GAP = 4
 BOOT_BELOW_QR = ("ipv6", "info")
