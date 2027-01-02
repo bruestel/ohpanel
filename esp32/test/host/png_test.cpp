@@ -220,6 +220,7 @@ int main() {
     const std::string whole = make_png(W, H, 8, 2, rows, 3);
     CHECK(decode_png(chunks_of(whole.substr(0, whole.size() / 2)), 11, kUnder, p) == "a broken PNG");
     CHECK(decode_png(chunks_of("\xff\xd8\xff\xe0 a JPEG"), 11, kUnder, p) == "not a PNG");
+    CHECK(decode_png(chunks_of(whole.substr(0, 33) + whole.substr(8)), 11, kUnder, p) == "a broken PNG");   // two IHDR
   }
   /* A data: text read as it comes (DataUriReader: openHAB's answer for an Image item's state) gives the bytes
      data_uri_bytes gives for it whole, however it is cut; a text that is none is refused. */

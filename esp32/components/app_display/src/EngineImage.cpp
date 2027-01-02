@@ -10,6 +10,7 @@
 #include "appdisplay/Engine.h"
 
 #include "EngineDetail.h"
+#include "abilities.h"
 
 #include <algorithm>
 
@@ -82,7 +83,11 @@ void Engine::draw_image(const cJSON *page) {
      refresh count. Not while a newer one is on its way. */
   const int refresh = image_refresh_s(page);
   const std::string stored = source + kImageKey + std::to_string(image_gen_);
-  if (refresh > 0 && drawn.empty() && cover_ && cover_->source == stored && cover_asked_ == stored &&
+  if constexpr (board::HAS_PICTURES) {   // it is there at once: the old one until the new one comes (image_tick)
+    if (drawn.empty() && (!cover_ || cover_->source.rfind(source + kImageKey, 0) != 0) &&
+        cover_again(source + kImageKey, refresh > 0 ? stored : source + kImageKey))
+      image_loaded_ms_ = now_ms_ - refresh * 1000LL;
+  } else if (refresh > 0 && drawn.empty() && cover_ && cover_->source == stored && cover_asked_ == stored &&
       now_ms_ - image_loaded_ms_ >= refresh * 1000LL)
     image_gen_++;
   /* Its key: the address and a mark of this page's (CoverLoad strips it) -- a picture fitted to this page, not the
@@ -93,8 +98,15 @@ void Engine::draw_image(const cJSON *page) {
   // as the display's settings say (cover_reveal), as the media page's cover -- a picture fetched again too
   const std::string &reveal = settings_.cover_reveal;
   if (cover_ && cover_->source == key) {
-    if (cover_->picture && !cover_->picture->rects.empty() && !(cover_job_ && cover_job_->source == key))
+    if (cover_->picture && !cover_->picture->empty() && !(cover_job_ && cover_job_->source == key))
       cover_job_ = CoverJob{key, 0};
+    if constexpr (board::HAS_PICTURES) {
+      draw_image_step();   // with the page
+      if (drawn.empty()) {   // it could not be loaded
+        cb_.picture_waits(0, 0, false);
+        txt("caption1", settings_.texts.undefined);
+      }
+    }
     return;
   }
   if (cover_asked_ == key || !cb_.cover)
@@ -103,7 +115,10 @@ void Engine::draw_image(const cJSON *page) {
   cover_asked_ = key;
   cover_asked_reveal_ = reveal;
   const Box a = image_area();
-  const int scale = std::clamp(member(page, "pixel") && cJSON_IsNumber(member(page, "pixel"))
+  if constexpr (board::HAS_PICTURES)
+    if (drawn.empty())
+      cb_.picture_waits(a.x + a.w / 2, a.y + a.h / 2, true);
+  const int scale = board::HAS_PICTURES ? 1 : std::clamp(member(page, "pixel") && cJSON_IsNumber(member(page, "pixel"))
                                    ? member(page, "pixel")->valueint : kImagePixel, 2, 6);
   cb_.cover(key, 0, scale, kImageRadius, reveal_of(reveal), a.w / scale, a.h / scale);
 }
@@ -134,6 +149,12 @@ void Engine::draw_image_step() {
     image_box_ = at;
   }
   drawn = cover_job_->source;
+  if constexpr (board::HAS_PICTURES) {
+    cb_.picture_waits(0, 0, false);
+    cb_.picture(at.x, at.y, cover_->picture);
+    cover_job_.reset();
+    return;
+  }
   const size_t end = std::min(c.rects.size(), cover_job_->at + kImageFillsPerIdle);
   for (size_t i = cover_job_->at; i < end; i++) {
     const Cover::Rect &r = c.rects[i];

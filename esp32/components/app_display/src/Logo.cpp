@@ -1,5 +1,7 @@
 #include "appdisplay/Logo.h"
 
+#include <algorithm>
+
 namespace appdisplay {
 
 namespace {
@@ -62,6 +64,28 @@ uint16_t blend565(Logo::Colour c, uint16_t under) {
   const int g = mix((c.rgb565 >> 5) & 0x3F, (under >> 5) & 0x3F);
   const int b = mix(c.rgb565 & 0x1F, under & 0x1F);
   return static_cast<uint16_t>(r << 11 | g << 5 | b);
+}
+
+Cover logo_picture(const Logo &logo, int scale, uint16_t under) {
+  Cover out;
+  out.w = logo.w * scale;
+  out.h = logo.h * scale;
+  out.side = std::max(out.w, out.h);
+  for (int top = 0; top < out.h; top += Cover::kStrip)   // see-through where no rectangle is
+    out.strips.emplace_back(static_cast<size_t>(out.w) * std::min(Cover::kStrip, out.h - top) * 3);
+  for (const Logo::Rect &r : logo.rects) {
+    const uint16_t colour = blend565(logo.palette[r.colour], under);
+    for (int y = r.y * scale; y < (r.y + r.h) * scale; y++) {
+      std::vector<uint8_t> &strip = out.strips[y / Cover::kStrip];
+      const size_t row = static_cast<size_t>(y % Cover::kStrip) * out.w, alpha = strip.size() / 3 * 2;
+      for (int x = r.x * scale; x < (r.x + r.w) * scale; x++) {
+        strip[(row + x) * 2] = static_cast<uint8_t>(colour);
+        strip[(row + x) * 2 + 1] = static_cast<uint8_t>(colour >> 8);
+        strip[alpha + row + x] = 255;
+      }
+    }
+  }
+  return out;
 }
 
 }  // namespace appdisplay

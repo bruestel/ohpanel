@@ -560,6 +560,39 @@ void S3LVGLRenderer::create_immediate(ImmediateOp &op) {
     case ImmediateOp::Kind::Picture:
       create_picture(screen_, op.x, op.y, op.w, op.h, op.pic_id, op.src_x, op.src_y);
       break;
+    case ImmediateOp::Kind::Ring:
+    case ImmediateOp::Kind::Cover:
+      if (const Image *const picture = use(op.text)) {
+        const auto show = [&](const lv_image_dsc_t &part, int y) {
+          lv_obj_t *img = lv_image_create(screen_);
+          lv_image_set_src(img, &part);
+          lv_obj_set_pos(img, op.x, y);
+          if (op.fade)
+            lv_obj_fade_in(img, kFadeMs, 0);
+        };
+        if (picture->strips.empty())
+          show(picture->descriptor, op.y);
+        for (size_t i = 0; i < picture->strips.size(); i++)
+          show(picture->strips[i], op.y + static_cast<int>(i) * Cover::kStrip);
+        op.fade = false;
+      }
+      break;
+    case ImmediateOp::Kind::Wait: {
+      lv_obj_t *arc = lv_arc_create(screen_);
+      lv_obj_remove_flag(arc, LV_OBJ_FLAG_CLICKABLE);
+      lv_obj_set_pos(arc, op.x, op.y);
+      lv_obj_set_size(arc, op.w, op.h);
+      lv_arc_set_bg_angles(arc, 0, 360);
+      lv_arc_set_angles(arc, 0, 80);
+      lv_obj_remove_style(arc, nullptr, LV_PART_KNOB);
+      for (const auto part : {LV_PART_MAIN, LV_PART_INDICATOR}) {
+        lv_obj_set_style_arc_width(arc, 4, part);
+        lv_obj_set_style_arc_color(arc, to_lv_color(op.colour), part);
+        lv_obj_set_style_arc_opa(arc, part == LV_PART_MAIN ? LV_OPA_20 : LV_OPA_COVER, part);
+      }
+      lv_obj_fade_in(arc, 200, 250);   // not for a picture that is there at once
+      break;
+    }
     case ImmediateOp::Kind::Text:
       if (op.sta == 0)
         create_picture(screen_, op.x, op.y, op.w, op.h, op.bco, op.x, op.y);

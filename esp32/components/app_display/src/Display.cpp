@@ -4,7 +4,7 @@
 
 #include "appdisplay/Display.h"
 #include "appdisplay/Icons.h"
-#include "CoverLoad.h"
+#include "appdisplay/CoverLoad.h"
 
 #include "appoh/OpenHab.h"
 

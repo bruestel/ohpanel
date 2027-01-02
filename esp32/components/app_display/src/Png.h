@@ -12,6 +12,7 @@
 #include "appdisplay/Cover.h"
 
 #include <cstdint>
+#include <cstdlib>
 #include <functional>
 #include <memory>
 #include <string>
@@ -32,16 +33,23 @@ class Inflate {
 
 struct PngPicture {
   int w = 0, h = 0;              // the grid: the picture's size / step, rounded up
-  std::vector<uint8_t> pixels;   // w x h RGB, each cell's average
+  struct Free {
+    void operator()(uint8_t *p) const { std::free(p); }
+  };
+  /* Set: the grid's size, then its rows from the top go there (false: no memory), and `pixels` is only the row being made. */
+  std::function<bool(int, int)> begin;
+  std::function<void(int, const uint8_t *)> row;
+  std::unique_ptr<uint8_t[], Free> pixels;   // w x h RGB, each cell's average; no vector: without memory it aborts
 };
 
 /* The PNG in `in` decoded onto a grid of cells `step` x `step` pixels, the
-   largest step that leaves its shorter side at least `size` cells; "" when it
-   was, else why not. */
-std::string decode_png(ByteSource &in, int size, const uint8_t under[3], PngPicture &out);
-inline std::string decode_png(const Chunks &bytes, int size, const uint8_t under[3], PngPicture &out) {
+   largest step that leaves it `least` cells, or a larger one where the grid would take more than `room` bytes
+   or no block of its size is free; "" when it was, else why not. */
+std::string decode_png(ByteSource &in, Least least, const uint8_t under[3], PngPicture &out, size_t room = SIZE_MAX);
+inline std::string decode_png(const Chunks &bytes, Least least, const uint8_t under[3], PngPicture &out,
+                              size_t room = SIZE_MAX) {
   ChunkSource in(bytes);
-  return decode_png(in, size, under, out);
+  return decode_png(in, least, under, out, room);
 }
 
 }  // namespace appdisplay

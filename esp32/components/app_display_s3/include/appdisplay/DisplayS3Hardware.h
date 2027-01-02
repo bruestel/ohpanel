@@ -6,6 +6,9 @@
 
 #include <driver/i2c_master.h>
 
+#include <memory>
+#include <string>
+
 typedef struct lv_obj_t lv_obj_t;
 
 namespace appdisplay::s3 {

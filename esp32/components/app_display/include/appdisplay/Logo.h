@@ -1,5 +1,7 @@
 #pragma once
 
+#include "appdisplay/Cover.h"
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -28,5 +30,8 @@ bool decode_logo(const std::string &code, Logo &out);
 
 /* A colour of the logo laid on `under` (both RGB565). */
 uint16_t blend565(Logo::Colour c, uint16_t under);
+
+/* The logo as one picture, each of its pixels `scale` large, for a display that shows them (board::HAS_PICTURES). */
+Cover logo_picture(const Logo &logo, int scale, uint16_t under);
 
 }  // namespace appdisplay

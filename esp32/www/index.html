@@ -1193,6 +1193,7 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
         <label>A cover appears<select id="vReveal"><option value="">dissolving in</option>
           <option value="center">from the middle outwards</option><option value="sharpen">blurred, then sharp</option>
           <option value="wipe">wiped on from the top</option></select></label>
+<!-- end: nspanel -->
       </div>
       <div class="themerow" id="vTheme"></div>
     </div>
@@ -6350,6 +6351,7 @@ function syncDisplaySelects(cfg) {
   $('vFade').value = String(fade);
   // the media page's cover (Engine::draw_art, Cover.h); "dissolve" is the default
   $('vReveal').value = d.cover_reveal && d.cover_reveal !== 'dissolve' ? d.cover_reveal : '';
+  /* end: nspanel */
   // not while someone types in it
   if (!$('vNotify').contains(document.activeElement)) {
     $('vNotify').innerHTML = '';
@@ -6419,8 +6421,10 @@ function editNotify(key, value) {
 $('vLang').addEventListener('change', () => editDisplay('language', $('vLang').value, 'en'));
 $('vNoteWake').addEventListener('change', () => editNotify('wake_and_keep_on', $('vNoteWake').value));
 $('vHomeAfter').addEventListener('change', () => editDisplay('home_after', +$('vHomeAfter').value, HOME_AFTER_DEFAULT));
+/* only: nspanel */
 $('vFade').addEventListener('change', () => editDisplay('page_fade', +$('vFade').value, 0));
 $('vReveal').addEventListener('change', () => editDisplay('cover_reveal', $('vReveal').value, ''));
+/* end: nspanel */
 $('vDate').addEventListener('change', () => {
   const own = $('vDateOwn');
   if ($('vDate').value !== OWN_DATE) { own.hidden = true; editDisplay('date_format', $('vDate').value, defaultDate()); return; }
@@ -9976,7 +9980,11 @@ function fillImage(page) {
   const st = page.item ? stateOf(page) : null;
   const src = page.item ? (st && st.state && !/^(NULL|UNDEF)$/.test(st.state) ? String(st.state) : '') : (page.url || '');
   const fetchable = /^(https?:\/\/|data:image\/)/.test(src);
-  const [x, y, w, h] = imageArea(), px = Math.min(6, Math.max(2, page.pixel || 3));
+  const [x, y, w, h] = imageArea();
+  let px = Math.min(6, Math.max(2, page.pixel || 3));
+  /* only: s3-4848s040 */
+  px = 1;   // shown as it is
+  /* end: s3-4848s040 */
   const loading = fetchable ? pvImage(src) : null, im = loading && loading.complete && loading.naturalWidth ? loading : null;
   const f = {title: {text: page.title}, caption1: {text: ''}, caption2: {text: ''}};
   // what shows instead where the browser cannot show the picture: from where it comes, and why not here
@@ -10711,9 +10719,11 @@ function pvImageEditor(box, head, hint, page) {
       : two(field('Address', textInput(page.url, v => pvEdit((c, p) => { p.url = v; }),   // kept when empty: the form stays
                                        {maxLength: 400, spellcheck: false, placeholder: 'e.g. http://frigate:5000/api/door/latest.jpg?h=320'})),
             field('Load it again', refreshSelect(false))),
+    /* only: nspanel */
     two(field('Detail', selectInput([['', 'normal (3 px a point)'], ['2', 'fine (2 px: slower)'], ['4', 'coarse (4 px: faster)'],
                                      ['6', 'very coarse (6 px)']], page.pixel ? String(page.pixel) : '',
                                     v => set('pixel', v ? parseInt(v, 10) : undefined)))),
+    /* end: nspanel */
     note('"Load it again": while the page is open, the panel fetches the picture anew this often -- for a camera\'s '
          + 'snapshot. An Image item\'s picture comes anew anyway when the item changes. The panel reads JPEG (baseline) '
          + 'and PNG, up to 400 KB; a small one loads and draws faster -- ask the camera for one (Frigate: ?h=320).'));

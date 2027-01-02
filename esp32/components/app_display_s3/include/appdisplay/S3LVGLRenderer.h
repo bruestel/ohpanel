@@ -83,13 +83,16 @@ class S3LVGLRenderer {
   };
 
   struct ImmediateOp {
-    enum class Kind { Fill, Circle, Picture, Text } kind = Kind::Fill;
+    enum class Kind { Fill, Circle, Picture, Text, Raise, Ring, Cover, Wait } kind = Kind::Fill;
     int16_t x = 0, y = 0, w = 0, h = 0;
     int16_t src_x = 0, src_y = 0, radius = 0;
     int16_t font = 0, xcen = 0, ycen = 0, sta = 0;
     int pic_id = -1, pco = 0, bco = 0;
     uint16_t colour = 0;
-    std::string text;
+    std::string text;   // Raise: the key of the page's object; Ring: of its picture in images_, Cover too
+    std::shared_ptr<Image> held;   // that picture: nobody trims it before it is on the page
+    bool fade = false;
+    std::vector<lv_obj_t *> objects;   // what LVGL shows of it; none before the page's first sync
   };
 
   static bool get_glyph_dsc(const lv_font_t *font, lv_font_glyph_dsc_t *dsc,

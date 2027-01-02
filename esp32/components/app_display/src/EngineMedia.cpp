@@ -6,6 +6,7 @@
 #include "appdisplay/Cover.h"
 #include "appdisplay/Icons.h"
 #include "EngineDetail.h"
+#include "abilities.h"
 
 #include <qrcodegen.h>
 
@@ -28,6 +29,7 @@ namespace {
 constexpr int64_t kLiveMs = 300;           // a slider moving sends this often at most
 constexpr int kCoverScale = 2;             // a cover's pixel, drawn 2 x 2 (Cover.h)
 constexpr int kArtRadius = 18;             // the art box's corners (boards/nspanel/nextion/layout.py ART_RADIUS)
+constexpr int kArtScale = board::HAS_PICTURES ? 1 : kCoverScale;   // ... of a display that shows pictures: as it is
 constexpr int kCoverFillsPerIdle = 60;     // a cover drawn in parts, a rest between them: a touch is not kept waiting
 // a page's title row with a clock (font 3, a cell of 26 px; boards/nspanel/nextion/layout.py TITLE, CLOSE_ICON): the
 // digits, 16 px above the baseline at 21, centred on the close cross's disc (y 8..32); the title's field stands higher
@@ -311,9 +313,14 @@ void Engine::draw_art(const cJSON *page) {
   if (!wanted || drawn == source)
     return;
   const std::string reveal = settings_.cover_reveal;
+  if constexpr (board::HAS_PICTURES)
+    if (!cover_ || cover_->source != source)
+      cover_again(source, source);
   if (cover_ && cover_->source == source && cover_->reveal == reveal) {
-    if (cover_->picture && !cover_->picture->rects.empty() && !(cover_job_ && cover_job_->source == source))
+    if (cover_->picture && !cover_->picture->empty() && !(cover_job_ && cover_job_->source == source))
       cover_job_ = CoverJob{source, 0};
+    if constexpr (board::HAS_PICTURES)
+      draw_art_step();   // with the page
     return;
   }
   const auto pg = boxes_.find("media");
@@ -323,10 +330,36 @@ void Engine::draw_art(const cJSON *page) {
   cover_forget(drawn);
   cover_asked_ = source;
   cover_asked_reveal_ = reveal;
-  cb_.cover(source, pg->second.at("art_pic").w / kCoverScale, kCoverScale, kArtRadius, reveal_of(reveal), 0, 0);
+  cb_.cover(source, pg->second.at("art_pic").w / kArtScale, kArtScale, kArtRadius, reveal_of(reveal), 0, 0);
+}
+
+/* Another picture is about to be asked for: the one held, of a page left, is put by -- some 450 KB, and the new one
+   needs as much twice: where that is short it goes (photo_before_done). That `drawn` on this page stays. */
+void Engine::cover_forget(const std::string &drawn) {
+  if constexpr (board::HAS_PICTURES)
+    if (drawn.empty() && cover_) {
+      if (cover_->picture && !cover_->picture->empty())
+        cover_before_ = std::move(cover_);
+      cover_.reset();
+    }
+}
+
+/* The picture put by is one of `source` (the start of its key): held again, as `as`. */
+bool Engine::cover_again(const std::string &source, const std::string &as) {
+  if (!cover_before_ || cover_before_->source.rfind(source, 0) != 0 || cover_before_->reveal != settings_.cover_reveal)
+    return false;
+  std::swap(cover_, cover_before_);
+  cover_->source = cover_asked_ = as;
+  cover_asked_reveal_ = settings_.cover_reveal;
+  return true;
 }
 
 void Engine::on_cover(const std::string &source, std::shared_ptr<Cover> cover) {
+  if constexpr (board::HAS_PICTURES) {   // fetched again in vain (the memory, the camera): the one before stays
+    const size_t mark = source.find("#ohpanel:");
+    if ((!cover || cover->empty()) && mark != std::string::npos && cover_ && cover_->source.compare(0, mark + 1, source, 0, mark + 1) == 0)
+      cover = cover_->picture;
+  }
   cover_ = LoadedCover{source, cover_asked_reveal_, std::move(cover)};
   image_loaded_ms_ = now_ms_;
   const cJSON *page = current_ == "home" ? nullptr : page_config(current_);
@@ -350,8 +383,13 @@ void Engine::draw_art_step() {
   const Box &b = pg->second.at("art_pic");
   const Cover &c = *cover_->picture;
   drawn_["art_pic"] = cover_job_->source;   // from now on the icon stays as it is: the cover is over it
-  const size_t end = std::min(c.rects.size(), cover_job_->at + kCoverFillsPerIdle);
   const int ox = b.x + (b.w - c.side) / 2, oy = b.y + (b.h - c.side) / 2;
+  if constexpr (board::HAS_PICTURES) {
+    cb_.picture(ox, oy, cover_->picture);
+    cover_job_.reset();
+    return;
+  }
+  const size_t end = std::min(c.rects.size(), cover_job_->at + kCoverFillsPerIdle);
   for (size_t i = cover_job_->at; i < end; i++) {
     const Cover::Rect &r = c.rects[i];
     fill(ox + r.x, oy + r.y, r.w, r.h, r.colour);
@@ -427,6 +465,10 @@ bool Engine::draw_logo(LogoJob &job, const Logo &logo) {
   }
   const int s = job.scale;
   const int x0 = b.x + (b.w - logo.w * s) / 2, y0 = b.y + (b.h - logo.h * s) / 2;
+  if constexpr (board::HAS_PICTURES) {
+    cb_.picture(x0, y0, std::make_shared<Cover>(logo_picture(logo, s, static_cast<uint16_t>(job.under))));
+    return false;
+  }
   const size_t end = std::min(logo.rects.size(), job.at + kLogoFillsPerCall);
   for (size_t i = job.at; i < end; i++) {
     const Logo::Rect &r = logo.rects[i];

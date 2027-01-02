@@ -128,6 +128,10 @@ struct Callbacks {
      that many pixels instead (the image page); on_cover tells when it came. */
   std::function<void(const std::string &source, int size, int scale, int radius, Reveal reveal, int fit_w,
                      int fit_h)> cover;
+  /* Shows a loaded picture (Cover::pixels), its top left corner at x, y (board::HAS_PICTURES). */
+  std::function<void(int x, int y, const std::shared_ptr<Cover> &picture)> picture;
+  /* A picture is on its way, its middle at x, y, and there is none to show meanwhile; or no longer (the same). */
+  std::function<void(int x, int y, bool on)> picture_waits;
 };
 
 class Engine {
@@ -938,6 +942,7 @@ class Engine {
     std::shared_ptr<Cover> picture;   // null: it could not be loaded
   };
   std::optional<LoadedCover> cover_;
+  std::optional<LoadedCover> cover_before_;   // board::HAS_PICTURES: of a page left, for when one comes back to it
   struct CoverJob {
     std::string source;
     size_t at = 0;   // the next rectangle

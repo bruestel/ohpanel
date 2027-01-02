@@ -220,6 +220,41 @@ Cover picture_rects(const uint8_t *rgb, int w, int h, int scale, int radius, Rev
   return out;
 }
 
+Cover picture_pixels(std::vector<std::vector<uint8_t>> strips, int w, int h, int radius) {
+  Cover out;
+  if (w <= 0 || h <= 0 || strips.size() != static_cast<size_t>((h + Cover::kStrip - 1) / Cover::kStrip))
+    return out;
+  out.w = w;
+  out.h = h;
+  out.side = std::max(w, h);
+  radius = std::clamp(radius, 0, std::min(w, h) / 2);
+  static constexpr uint8_t kBayer[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+  for (size_t n = 0; n < strips.size(); n++) {
+    const int top = static_cast<int>(n) * Cover::kStrip, end = std::min(h, top + Cover::kStrip);
+    strips[n].resize(static_cast<size_t>(w) * (end - top) * 3);
+    // where it lies: a pixel's two bytes never reach those of one not read yet, the alpha comes when all are read
+    const uint8_t *rgb = strips[n].data();
+    uint8_t *to = strips[n].data();
+    for (int y = top; y < end; y++)
+      for (int x = 0; x < w; x++, rgb += 3) {
+        const int d = kBayer[y & 3][x & 3];   // soft gradients without steps: dithered
+        const unsigned r = std::min(255, rgb[0] + d / 2) >> 3, g = std::min(255, rgb[1] + d / 4) >> 2,
+                       b = std::min(255, rgb[2] + d / 2) >> 3;
+        const unsigned c = r << 11 | g << 5 | b;
+        *to++ = static_cast<uint8_t>(c);
+        *to++ = static_cast<uint8_t>(c >> 8);
+      }
+    for (int y = top; y < end; y++)
+      for (int x = 0; x < w; x++) {
+        const int dx = std::max({radius - x, x - (w - 1 - radius), 0}), dy = std::max({radius - y, y - (h - 1 - radius), 0});
+        *to++ = dx && dy ? static_cast<uint8_t>(255 * std::clamp(radius + 0.5f - std::hypot(dx - 0.5f, dy - 0.5f), 0.f, 1.f) + 0.5f)
+                         : 255;
+      }
+  }
+  out.strips = std::move(strips);
+  return out;
+}
+
 bool cover_source(const std::string &text) {
   return text.rfind("http://", 0) == 0 || text.rfind("https://", 0) == 0 ||
          (text.size() > 1 && text[0] == '/' && text[1] != '/') || text.rfind("data:image/", 0) == 0;

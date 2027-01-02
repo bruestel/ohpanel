@@ -1,5 +1,6 @@
 /* S3 display backend for ESP32-S3-4848S040. */
 #include "appdisplay/Display.h"
+#include "appdisplay/CoverLoad.h"
 #include "appdisplay/Engine.h"
 #include "appdisplay/Format.h"
 #include "appdisplay/Icons.h"
@@ -71,6 +72,7 @@ struct Job {
     bool on = false;
     appdisplay::Gesture gesture = appdisplay::Gesture::Single;
     nextion::Message message;
+    std::shared_ptr<appdisplay::Cover> cover;
 };
 
 // States only while there is room for the others besides: they are read from the cache again, but a lost start left the
@@ -283,7 +285,29 @@ static void display_task(void *) {
     };
     cb.label = [](const std::string &item, std::string &out, int max_age_s) { return appoh::label(item, out, max_age_s); };
     cb.category = [](const std::string &item, std::string &out) { return appoh::category(item, out); };
-    cb.cover = [](const std::string &, int, int, int, appdisplay::Reveal, int, int) {};
+    cb.cover = [](const std::string &source, int size, int scale, int radius, appdisplay::Reveal reveal, int fit_w, int fit_h) {
+        g_lvgl_renderer->trim_images(0);
+        const size_t bytes = static_cast<size_t>(fit_w > 0 ? fit_w * fit_h : size * size) * 3;
+        appdisplay::s3::display_make_room();
+        // the new one and enough for the pages beside to stay (a progressive cover's decoder takes up to 700 KB more), else the one before goes
+        if (heap_caps_get_free_size(MALLOC_CAP_SPIRAM) < bytes + (fit_w > 0 ? 896 : 1408) * 1024) {
+            g_engine->photo_before_done();
+            g_lvgl_renderer->trim_images(0);
+        }
+        appdisplay::cover_load(source, size, scale, radius, reveal, fit_w, fit_h);
+    };
+    cb.picture = [](int x, int y, const std::shared_ptr<appdisplay::Cover> &cover) {
+        g_lvgl_renderer->immediate_cover(static_cast<int16_t>(x), static_cast<int16_t>(y), cover);
+    };
+    cb.picture_waits = [](int x, int y, bool on) {
+        g_lvgl_renderer->picture_waits(static_cast<int16_t>(x), static_cast<int16_t>(y),
+                                       on ? static_cast<uint16_t>(g_engine->screen_buttons().text) : 0, on);
+    };
+    appdisplay::cover_begin([](const std::string &source, std::shared_ptr<appdisplay::Cover> cover) {
+        Job *job = new Job{JobKind::Cover, source, {}};
+        job->cover = std::move(cover);
+        post(job);
+    });
     cb.system = [] {
         appdisplay::SystemInfo i = g_hooks.system ? g_hooks.system() : appdisplay::SystemInfo{};
         appdisplay::DeviceInfo d;
@@ -653,6 +677,17 @@ static void display_task(void *) {
             animated += g_renderer->revision() - before;
         }
         g_engine->idle(now_ms);
+        appdisplay::s3::display_log_late();
+
+        // a page asked for: its last picture at once, the page itself takes some hundred milliseconds
+        // -- without one a ring turns on the tile if it takes longer
+        if (const std::string going = g_engine->going_to(); going.empty() || going == shown) {
+            appdisplay::s3::display_busy("");
+        } else if (!appdisplay::s3::display_jump(going, now_ms < slide_until ? slide : 0)) {
+            const bool tapped = now_ms >= slide_until && now_ms - pressed_ms < 2000;
+            appdisplay::s3::display_busy(going, tapped ? press_area.area_x + press_area.area_w / 2 : 240,
+                                         tapped ? press_area.area_y + press_area.area_h / 2 : 240);
+        }
 
         if (uxQueueMessagesWaiting(g_queue) == 0 && g_states_lost.exchange(false)) {
             ESP_LOGW("s3_display", "States arrived faster than the display queue; redrawing from the state cache");

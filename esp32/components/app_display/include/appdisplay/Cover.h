@@ -20,6 +20,11 @@ struct Cover {
   int side = 0;          // the box: side x side display pixels (a cover; a picture: its longer side)
   int w = 0, h = 0;      // the box: w x h display pixels
   std::vector<Rect> rects;
+  /* Instead of them (board::HAS_PICTURES): kStrip rows each, w pixels wide, RGB565 and behind it the alpha of them all. In
+     parts, for after some days no block of a photo's 450 KB is left in one piece. */
+  static constexpr int kStrip = 32;
+  std::vector<std::vector<uint8_t>> strips;
+  bool empty() const { return rects.empty() && strips.empty(); }
 };
 
 /* How a cover appears (display.cover_reveal): dissolving in, in a random
@@ -38,6 +43,10 @@ Cover cover_rects(const uint8_t *rgb, int size, int scale, int radius, Reveal re
 /* The same for a picture of w x h pixels (the image page's: as wide and high as it is, Engine::draw_image). */
 Cover picture_rects(const uint8_t *rgb, int w, int h, int scale, int radius, Reveal reveal = Reveal::Center);
 
+/* The picture as pixels, for a display that shows them: RGB strips (w x h in all, kStrip rows each) made Cover's where
+   they lie, the corners rounded and smooth. */
+Cover picture_pixels(std::vector<std::vector<uint8_t>> rgb, int w, int h, int radius);
+
 /* A cover's address in an item: an http(s) address, a path on the openHAB
    server ("/...") or the picture itself ("data:image/...;base64,..."). */
 bool cover_source(const std::string &text);
@@ -51,6 +60,15 @@ struct Chunks {
   void append(const char *data, size_t n);
   /* Up to n bytes from `at` into `out`; how many there were. */
   size_t read(size_t at, uint8_t *out, size_t n) const;
+};
+
+/* How large a decoder has to leave a picture: a square of `size` cut from it, or all of it fitted into w x h. */
+struct Least {
+  int w, h;
+  bool square;
+  Least(int size) : w(size), h(size), square(true) {}   // NOLINT: a size is one
+  Least(int fit_w, int fit_h) : w(fit_w), h(fit_h), square(false) {}
+  bool enough(int pw, int ph) const { return square ? pw >= w && ph >= h : pw >= w || ph >= h; }
 };
 
 /* A picture's bytes, read front to back: from memory, or as they download (CoverLoad.cpp). `at` never goes back --

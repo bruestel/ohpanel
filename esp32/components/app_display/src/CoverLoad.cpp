@@ -10,7 +10,8 @@
    the network. Only the latest request counts.
 */
 
-#include "CoverLoad.h"
+#include "appdisplay/CoverLoad.h"
+#include "abilities.h"
 #include "Png.h"
 
 #include "appoh/OpenHab.h"
@@ -56,8 +57,112 @@ std::string g_loading;     // the request being loaded (its source as asked for)
 SemaphoreHandle_t g_wake = nullptr;
 CoverDone g_done;
 
+bool room_for_strips(size_t bytes);
+
+/* HAS_PICTURES: the picture as it is to be shown, made from the decoded rows as they come, from the top: the decoded
+   one, as a rule larger, is never in memory. Each pixel the average of those it stands for, or a repeated one. */
+struct Scaler {
+  int fit_w = 0, fit_h = 0, size = 0;   // as large as fits, its shape kept; else the square in the middle, size x size
+  int iw = 0, ih = 0, w = 0, h = 0;     // what comes, what is made
+  std::vector<std::vector<uint8_t>> out;   // Cover::kStrip rows each
+
+  size_t bytes() const { return static_cast<size_t>(fit_w > 0 ? fit_w : size) * (fit_w > 0 ? fit_h : size) * 3; }   // at most
+
+  bool begin(int from_w, int from_h) {
+    iw = from_w;
+    ih = from_h;
+    left_ = top_ = at_ = rows_ = 0;
+    part_w_ = iw;
+    part_h_ = ih;
+    if (iw <= 0 || ih <= 0)
+      return false;
+    if (fit_w > 0 && fit_h > 0) {
+      const double f = std::min(static_cast<double>(fit_w) / iw, static_cast<double>(fit_h) / ih);
+      w = std::clamp(static_cast<int>(std::lround(iw * f)), 1, fit_w);
+      h = std::clamp(static_cast<int>(std::lround(ih * f)), 1, fit_h);
+    } else {
+      w = h = size;
+      part_w_ = part_h_ = std::min(iw, ih);
+      left_ = (iw - part_w_) / 2;
+      top_ = (ih - part_h_) / 2;
+    }
+    const size_t bytes = static_cast<size_t>(w) * h * 3;
+    out.clear();
+    if (bytes == 0 || !room_for_strips(bytes))
+      return false;
+    for (int top = 0; top < h; top += Cover::kStrip) {
+      const size_t size = static_cast<size_t>(w) * std::min(Cover::kStrip, h - top) * 3;
+      void *const there = heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);   // tried: a vector without memory aborts
+      heap_caps_free(there);
+      if (!there) {
+        out.clear();
+        return false;
+      }
+      out.emplace_back(size);
+    }
+    sums_.assign(static_cast<size_t>(w) * 3, 0);
+    return true;
+  }
+
+  void row(int y, const uint8_t *rgb) {
+    y -= top_;
+    while (at_ < h) {
+      const int first = at_ * part_h_ / h, last = std::max(first, (at_ + 1) * part_h_ / h - 1);
+      if (y < first)
+        return;
+      uint32_t *sum = sums_.data();
+      for (int x = 0; x < w; x++, sum += 3) {
+        const int x0 = x * part_w_ / w, x1 = std::max(x0 + 1, (x + 1) * part_w_ / w);
+        uint32_t c0 = 0, c1 = 0, c2 = 0;
+        for (const uint8_t *p = rgb + (left_ + x0) * 3, *const end = rgb + (left_ + x1) * 3; p < end; p += 3) {
+          c0 += p[0];
+          c1 += p[1];
+          c2 += p[2];
+        }
+        const uint32_t n = x1 - x0;   // one row's average in 1/256: no overflow however many rows
+        sum[0] += (c0 << 8) / n;
+        sum[1] += (c1 << 8) / n;
+        sum[2] += (c2 << 8) / n;
+      }
+      rows_++;
+      if (y < last)
+        return;
+      emit();
+    }
+  }
+
+  /* All rows there: one the decoder left out (its rounding) is like the one above. */
+  void finish() {
+    if (at_ < h && rows_ > 0)
+      emit();
+    const size_t line = static_cast<size_t>(w) * 3;
+    for (; at_ > 0 && at_ < h; at_++)
+      memcpy(line_of(at_), line_of(at_ - 1), line);
+  }
+
+ private:
+  int left_ = 0, top_ = 0, part_w_ = 0, part_h_ = 0;   // the part of it that is shown
+  int at_ = 0;                 // the row being made
+  uint32_t rows_ = 0;          // of those that come, in sums_
+  std::vector<uint32_t> sums_;
+
+  uint8_t *line_of(int y) { return out[y / Cover::kStrip].data() + static_cast<size_t>(y % Cover::kStrip) * w * 3; }
+
+  void emit() {
+    uint8_t *to = line_of(at_);
+    for (uint32_t &s : sums_) {
+      *to++ = static_cast<uint8_t>(std::min<uint32_t>(255, (s + rows_ * 128) / (rows_ * 256)));
+      s = 0;
+    }
+    rows_ = 0;
+    at_++;
+  }
+};
+
 /* The decoder's input (the bytes in memory, in parts) and output (the picture at its scale). */
 struct Jpeg {
+  Scaler *to = nullptr;        // the rows go there; `pixels` are only those being put together, kStrip rows
+  int strip_top = -1, strip_end = 0;
   ByteSource *data = nullptr;
   size_t at = 0;
   uint8_t *pixels = nullptr;   // w x h RGB
@@ -71,10 +176,29 @@ UINT jpeg_in(JDEC *d, BYTE *buf, UINT n) {
   return n;
 }
 
+constexpr int kStrip = 16;   // a JPEG's blocks are up to that high
+
+void jpeg_strip(Jpeg &j) {
+  for (int y = j.strip_top; y >= 0 && y < j.strip_end; y++)
+    j.to->row(y, j.pixels + static_cast<size_t>(y - j.strip_top) * j.w * 3);
+  j.strip_top = -1;
+}
+
 UINT jpeg_out(JDEC *d, void *bitmap, JRECT *r) {
   Jpeg &j = *static_cast<Jpeg *>(d->device);
   const int bw = r->right - r->left + 1;
   const auto *src = static_cast<const uint8_t *>(bitmap);
+  if constexpr (board::HAS_PICTURES) {   // blocks from the left to the right, then the row of them below
+    if (r->top != j.strip_top) {
+      jpeg_strip(j);
+      j.strip_top = r->top;
+    }
+    j.strip_end = std::min<int>(r->bottom + 1, std::min(j.h, r->top + kStrip));
+    for (int y = r->top; y < j.strip_end; y++)
+      if (const int w = std::min(bw, j.w - r->left); w > 0)
+        memcpy(j.pixels + (static_cast<size_t>(y - r->top) * j.w + r->left) * 3, src + (y - r->top) * bw * 3, w * 3);
+    return 1;
+  }
   for (int y = r->top; y <= r->bottom && y < j.h; y++) {
     const int w = std::min(bw, j.w - r->left);
     if (w > 0)
@@ -93,6 +217,11 @@ int progressive_in(void *ctx, uint8_t *buf, size_t n) {
 
 void progressive_row(void *ctx, int y, int w, const uint8_t *rgb) {
   Jpeg &j = *static_cast<Jpeg *>(ctx);
+  if constexpr (board::HAS_PICTURES) {
+    if (y >= 0 && y < j.h && w >= j.w)
+      j.to->row(y, rgb);
+    return;
+  }
   if (y >= 0 && y < j.h)
     memcpy(j.pixels + static_cast<size_t>(y) * j.w * 3, rgb, static_cast<size_t>(std::min(w, j.w)) * 3);
 }
@@ -107,34 +236,73 @@ void progressive_free(void *, void *p) { heap_caps_free(p); }
 
 /* What a progressive JPEG leaves of the PSRAM free besides its decoded picture: for what goes on meanwhile. */
 constexpr size_t kProgressiveReserve = 96 * 1024;
+bool g_sparing = false, g_no_block = false;   // decode with little memory: the time before there was enough, but not in one piece
 constexpr size_t kStreamBuffer = 16 * 1024;
 constexpr int kStreamWaitMs = 30000;   // no byte for that long: given up
 constexpr size_t kHeadBytes = 64 * 1024;   // a JPEG's frame header within its first that many bytes (after EXIF, ICC)
 
+constexpr size_t kPictureReserve = 256 * 1024;   // without HAS_QUICK_HEAP: stays free beside a picture, for answers
+
+/* The largest block, for the log; without HAS_QUICK_HEAP what is free: to look for it would disturb the display. */
+size_t largest() {
+  if constexpr (board::HAS_QUICK_HEAP)
+    return heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+  else
+    return heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+}
+
+/* So much a decoded picture may take. */
+size_t decoded_room() {
+  return largest();
+}
+
+/* Whether a picture in strips of so many bytes in all leaves kPictureReserve. */
+bool room_for_strips(size_t bytes) { return heap_caps_get_free_size(MALLOC_CAP_SPIRAM) >= bytes + kPictureReserve; }
+
+/* Whether a block of that size is to be had. */
+bool fits(size_t bytes) {
+  if constexpr (board::HAS_QUICK_HEAP)
+    return largest() >= bytes + kSpareBytes;
+  if (largest() < bytes + kPictureReserve)
+    return false;
+  void *const block = heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);   // tried: that is quick
+  heap_caps_free(block);
+  return block != nullptr;
+}
+
 /* lowzag's settings for a progressive JPEG whose first bytes (its frame header among them) are `head`: the smallest
-   scale (1/1 .. 1/8) still at least `size` pixels on each side, its working memory from PSRAM -- in several blocks (a
+   scale (1/1 .. 1/8) that leaves `least`, its working memory from PSRAM -- in several blocks (a
    component's coefficients, their bitmap, its strip), all of what is free there but the decoded picture and
    kProgressiveReserve: over that less colour resolution, a smaller scale, or not at all (some 2000 x 1500 take
    890 KB) --, the picture's memory taken (j.pixels, j.w, j.h). "" when it can be decoded, else why not. The input
    is the caller's (cfg.read). */
-std::string progressive_plan(const uint8_t *head, size_t n, int size, lowzag_cfg_t &cfg, lowzag_estimate_t &est,
+std::string progressive_plan(const uint8_t *head, size_t n, Least least, lowzag_cfg_t &cfg, lowzag_estimate_t &est,
                              Jpeg &j, size_t extra = 0) {
   cfg = LOWZAG_CFG_INIT;
   cfg.row = progressive_row;
   cfg.row_ctx = &j;
   cfg.alloc = progressive_alloc;
   cfg.free = progressive_free;
-  cfg.target_w = cfg.target_h = size;
+  cfg.target_w = least.w;
+  cfg.target_h = least.h;
+  if (int w = 0, h = 0; !least.square && lowzag_probe(head, n, &w, &h) == LOWZAG_OK && w > 0 && h > 0) {   // as fitted
+    if (w * least.h > h * least.w)
+      cfg.target_h = std::max(1, h * least.w / w);
+    else
+      cfg.target_w = std::max(1, w * least.h / h);
+  }
   // the picture's size first (the scale and so its size do not depend on the limit, at 1/8 at least), then the
   // limit: what is free, less the picture and the reserve
   est = LOWZAG_ESTIMATE_INIT;
   cfg.mem_limit = 0;
   size_t picture = 0;
   if (lowzag_estimate(&cfg, head, n, &est) == LOWZAG_OK)
-    picture = static_cast<size_t>(est.out_w) * est.out_h * 3;
+    picture = board::HAS_PICTURES ? j.to->bytes() : static_cast<size_t>(est.out_w) * est.out_h * 3;
   // (`extra`: what is taken besides meanwhile -- a stream's buffer)
   const size_t free = heap_caps_get_free_size(MALLOC_CAP_SPIRAM), keep = picture + kProgressiveReserve + extra;
   cfg.mem_limit = free > keep + 64 * 1024 ? free - keep : 64 * 1024;
+  if (board::HAS_PICTURES && g_sparing)
+    cfg.mem_limit = std::min<size_t>(cfg.mem_limit, 320 * 1024);
   est = LOWZAG_ESTIMATE_INIT;
   if (const lowzag_err_t e = lowzag_estimate(&cfg, head, n, &est); e != LOWZAG_OK) {
     if (e == LOWZAG_ERR_NOMEM) {   // what it would take, for the log
@@ -150,6 +318,8 @@ std::string progressive_plan(const uint8_t *head, size_t n, int size, lowzag_cfg
   }
   j.w = est.out_w;
   j.h = est.out_h;
+  if constexpr (board::HAS_PICTURES)
+    return j.to->begin(j.w, j.h) ? "" : "no memory to decode it";
   j.pixels = static_cast<uint8_t *>(progressive_alloc(nullptr, static_cast<size_t>(j.w) * j.h * 3));
   return j.pixels ? "" : "no memory to decode it";
 }
@@ -161,14 +331,14 @@ void progressive_log(const lowzag_estimate_t &est, const lowzag_info_t &info, co
 }
 
 /* A progressive JPEG whose bytes are all here (a data: address, an Image item's text): decoded by lowzag. */
-std::string decode_progressive(const Chunks &bytes, int size, Jpeg &j) {
+std::string decode_progressive(const Chunks &bytes, Least least, Jpeg &j) {
   // the frame's header, for the scale and the memory it takes: within the file's first part (16 KB) as a rule --
   // a header behind a larger EXIF or ICC block is read from a copy of the first 64 KB
   std::vector<uint8_t> head(std::min<size_t>(bytes.size, kHeadBytes));
   bytes.read(0, head.data(), head.size());
   lowzag_cfg_t cfg;
   lowzag_estimate_t est;
-  if (std::string why = progressive_plan(head.data(), head.size(), size, cfg, est, j); !why.empty())
+  if (std::string why = progressive_plan(head.data(), head.size(), least, cfg, est, j); !why.empty())
     return why;
   head = {};
   ChunkSource in(bytes);
@@ -280,16 +450,18 @@ std::string stream_start(Stream &s, std::function<std::string()> job) {
 }
 
 /* A progressive JPEG's decoder started on what has come so far (`head`: its frame header among it). */
-std::string stream_progressive(Stream &s, const uint8_t *head, size_t n, int size, Jpeg &j) {
-  if (std::string why = progressive_plan(head, n, size, s.cfg, s.est, j, kStreamBuffer + n); !why.empty())
+std::string stream_progressive(Stream &s, const uint8_t *head, size_t n, Least least, Jpeg &j) {
+  if (std::string why = progressive_plan(head, n, least, s.cfg, s.est, j, kStreamBuffer + n); !why.empty())
     return why;
   s.cfg.read = stream_in;
   s.cfg.read_ctx = &s;
   s.cfg.cancel = [](void *ctx) { return static_cast<Stream *>(ctx)->cancel ? 1 : 0; };
   s.cfg.cancel_ctx = &s;
   std::string why = stream_start(s, [&s, &j] {
-    if (const lowzag_err_t e = lowzag_decode(&s.cfg, &s.info); e != LOWZAG_OK)
+    if (const lowzag_err_t e = lowzag_decode(&s.cfg, &s.info); e != LOWZAG_OK) {
+      g_no_block = e == LOWZAG_ERR_NOMEM;
       return std::string("a progressive JPEG it could not decode: ") + lowzag_strerror(e);
+    }
     progressive_log(s.est, s.info, j, true);
     return std::string();
   });
@@ -318,23 +490,22 @@ bool stream_send(Stream &s, const char *data, size_t n) {
   return true;
 }
 
-/* The JPEG decoded at the smallest of its scales still at least `size`
-   pixels on its shorter side; "" when it was, else why not. A progressive one, which the ROM decoder cannot read,
+/* The JPEG decoded at the smallest of its scales that leaves `least`; "" when it was, else why not. A progressive one, which the ROM decoder cannot read,
    goes to lowzag. */
-std::string decode_baseline(ByteSource &in, int size, Jpeg &j, JRESULT &prepared);
+std::string decode_baseline(ByteSource &in, Least least, Jpeg &j, JRESULT &prepared);
 
-std::string decode(const Chunks &bytes, int size, Jpeg &j) {
+std::string decode(const Chunks &bytes, Least least, Jpeg &j) {
   ChunkSource in(bytes);
   JRESULT prepared = JDR_OK;
-  std::string why = decode_baseline(in, size, j, prepared);
+  std::string why = decode_baseline(in, least, j, prepared);
   if (prepared == JDR_FMT3)
-    return decode_progressive(bytes, size, j);
+    return decode_progressive(bytes, least, j);
   return why;
 }
 
 /* A JPEG by the ROM's decoder, from `in` as it comes; `prepared` says whether it could read its header (JDR_FMT3:
    one it does not read, a progressive one). */
-std::string decode_baseline(ByteSource &in, int size, Jpeg &j, JRESULT &prepared) {
+std::string decode_baseline(ByteSource &in, Least least, Jpeg &j, JRESULT &prepared) {
   void *pool = heap_caps_malloc(kPool, MALLOC_CAP_DEFAULT);
   if (!pool)
     return "no memory to decode it";
@@ -345,17 +516,31 @@ std::string decode_baseline(ByteSource &in, int size, Jpeg &j, JRESULT &prepared
   bool ok = prepared == JDR_OK;
   if (ok) {
     int scale = 0;
-    while (scale < 3 && static_cast<int>(std::min(dec.width, dec.height) >> (scale + 1)) >= size)
+    while (scale < 3 && least.enough(dec.width >> (scale + 1), dec.height >> (scale + 1)))
       scale++;
     j.w = static_cast<int>((dec.width + (1u << scale) - 1) >> scale);
     j.h = static_cast<int>((dec.height + (1u << scale) - 1) >> scale);
-    j.pixels = static_cast<uint8_t *>(heap_caps_malloc(static_cast<size_t>(j.w) * j.h * 3,
+    if constexpr (board::HAS_PICTURES) {   // as many as the decoder gives: it rounds down
+      j.w = std::max(1, static_cast<int>(dec.width >> scale));
+      j.h = std::max(1, static_cast<int>(dec.height >> scale));
+    }
+    j.pixels = static_cast<uint8_t *>(heap_caps_malloc(static_cast<size_t>(j.w) * (board::HAS_PICTURES ? kStrip : j.h) * 3,
                                                        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-    if (!j.pixels)
+    if (!board::HAS_PICTURES && !j.pixels)
       j.pixels = static_cast<uint8_t *>(heap_caps_malloc(static_cast<size_t>(j.w) * j.h * 3, MALLOC_CAP_8BIT));
+    if constexpr (board::HAS_PICTURES) {
+      j.strip_top = -1;
+      if (j.pixels && !j.to->begin(j.w, j.h)) {
+        heap_caps_free(j.pixels);
+        j.pixels = nullptr;
+      }
+    }
     ok = j.pixels && jd_decomp(&dec, jpeg_out, static_cast<BYTE>(scale)) == JDR_OK;
   }
   heap_caps_free(pool);
+  if constexpr (board::HAS_PICTURES)
+    if (ok)
+      jpeg_strip(j);
   if (ok)
     return "";
   if (prepared == JDR_OK)
@@ -416,14 +601,21 @@ std::shared_ptr<Cover> load(Request r) {
   r.source.erase(std::min(r.source.find(kKeyMark), r.source.size()));
   if (r.source.rfind("data:", 0) != 0)
     r.source.erase(std::min(r.source.find('#'), r.source.size()));
-  // the decoder's least size: the shorter side of the box the picture fits in (no more of it is needed)
-  if (r.fit_w > 0 && r.fit_h > 0)
-    r.size = std::min(r.fit_w, r.fit_h);
+  const Least least = r.fit_w > 0 && r.fit_h > 0 ? Least(r.fit_w, r.fit_h) : Least(r.size);
   Chunks bytes;
   std::string error, what;
   static constexpr uint8_t kArtBox[3] = {44, 44, 44};   // what shows through a PNG: the art box (compose.py "art")
   Jpeg j;          // before the stream: its decoder writes into them till the stream is gone
   PngPicture png;
+  Scaler scaler;
+  scaler.fit_w = r.fit_w;
+  scaler.fit_h = r.fit_h;
+  scaler.size = r.size;
+  if constexpr (board::HAS_PICTURES) {
+    j.to = &scaler;
+    png.begin = [&scaler](int w, int h) { return scaler.begin(w, h); };
+    png.row = [&scaler](int y, const uint8_t *rgb) { scaler.row(y, rgb); };
+  }
   Stream stream;   // a JPEG or a PNG decoded as it comes
   bool streaming = false, decoder_stopped = false, cancelled = false, broke = false;
   size_t streamed = 0;
@@ -480,13 +672,12 @@ std::shared_ptr<Cover> load(Request r) {
         if (frame == 'p' || frame == 'b' || frame == 'n') {   // the decoder started on what is here
           std::vector<uint8_t> first(bytes.size);
           bytes.read(0, first.data(), first.size());
-          const int size = r.size;
-          std::string why = frame == 'p' ? stream_progressive(stream, first.data(), first.size(), size, j)
+          std::string why = frame == 'p' ? stream_progressive(stream, first.data(), first.size(), least, j)
                             : frame == 'n'
-                                ? stream_start(stream, [&stream, &png, size] { return decode_png(stream, size, kArtBox, png); })
-                                : stream_start(stream, [&stream, &j, size] {
+                                ? stream_start(stream, [&stream, &png, least] { return decode_png(stream, least, kArtBox, png, decoded_room()); })
+                                : stream_start(stream, [&stream, &j, least] {
                                     JRESULT prepared = JDR_OK;
-                                    std::string why = decode_baseline(stream, size, j, prepared);
+                                    std::string why = decode_baseline(stream, least, j, prepared);
                                     return prepared == JDR_FMT3 ? std::string("a JPEG the decoder does not read") : why;
                                   });
           if (why == kNoTask) {
@@ -548,7 +739,7 @@ std::shared_ptr<Cover> load(Request r) {
       return nullptr;
     }
   }
-  // the picture at a scale still at least `size` on its shorter side: a JPEG by the ROM's decoder (a progressive one
+  // the picture at a scale that leaves `least`: a JPEG by the ROM's decoder (a progressive one
   // by lowzag), a PNG row by row -- decoded already, as it came, but a data: address's
   std::string why, kind = what == "a PNG" ? what : "";
   if (streaming) {
@@ -561,9 +752,9 @@ std::shared_ptr<Cover> load(Request r) {
       return nullptr;
     }
     if (kind.empty())
-      why = decode(bytes, r.size, j);
+      why = decode(bytes, least, j);
     else
-      why = decode_png(bytes, r.size, kArtBox, png);
+      why = decode_png(bytes, least, kArtBox, png, decoded_room());
   }
   const size_t fetched = streaming ? streamed : bytes.size;
   bytes = Chunks{};
@@ -571,10 +762,9 @@ std::shared_ptr<Cover> load(Request r) {
   const auto free_decoded = [&j, &png] {
     heap_caps_free(j.pixels);
     j.pixels = nullptr;
-    png.pixels = {};
+    png.pixels.reset();
   };
-  // the largest block left (where a picture's buffers go): asked before each, a failed allocation aborts the panel
-  const auto largest = [] { return heap_caps_get_largest_free_block(MALLOC_CAP_8BIT); };
+  // the largest block is asked for before each of a picture's buffers: a failed allocation aborts the panel
   const auto refuse = [&](int w, int h, const char *what) {
     ESP_LOGW(TAG, "%.80s: %dx%d px, %s for the memory left (largest block %u bytes)", r.source.c_str(), w, h, what,
              static_cast<unsigned>(largest()));
@@ -583,27 +773,34 @@ std::shared_ptr<Cover> load(Request r) {
   };
   if (why.empty()) {
     const int w = kind.empty() ? j.w : png.w, h = kind.empty() ? j.h : png.h;
-    const uint8_t *decoded = kind.empty() ? j.pixels : png.pixels.data();
-    if (r.fit_w > 0 && r.fit_h > 0) {   // the whole picture, as large as fits, its shape kept
+    const uint8_t *decoded = kind.empty() ? j.pixels : png.pixels.get();
+    if constexpr (board::HAS_PICTURES) {
+      scaler.finish();
+      cover = std::make_shared<Cover>(picture_pixels(std::move(scaler.out), scaler.w, scaler.h, r.radius));
+    } else if (r.fit_w > 0 && r.fit_h > 0) {   // the whole picture, as large as fits, its shape kept
       const double f = std::min(static_cast<double>(r.fit_w) / w, static_cast<double>(r.fit_h) / h);
       const int pw = std::clamp(static_cast<int>(std::lround(w * f)), 1, r.fit_w),
                 ph = std::clamp(static_cast<int>(std::lround(h * f)), 1, r.fit_h);
-      if (largest() < static_cast<size_t>(pw) * ph * 3 + kSpareBytes)   // the scaled copy, beside the decoded one
+      if (!fits(static_cast<size_t>(pw) * ph * 3))   // the scaled copy, beside the decoded one
         return refuse(w, h, "too large to scale");
       std::vector<uint8_t> pixels = resize(decoded, w, h, pw, ph);
       free_decoded();   // its memory back before the rectangles'
       cover = std::make_shared<Cover>(picture_rects(pixels.data(), pw, ph, r.scale, r.radius, r.reveal));
     } else {
-      if (largest() < static_cast<size_t>(r.size) * r.size * 3 + kSpareBytes)
+      if (!fits(static_cast<size_t>(r.size) * r.size * 3))
         return refuse(w, h, "too large to scale");
       std::vector<uint8_t> pixels = square(decoded, w, h, r.size);
       free_decoded();
       cover = std::make_shared<Cover>(cover_rects(pixels.data(), r.size, r.scale, r.radius, r.reveal));
     }
-    if (cover->rects.empty())   // picture_rects: more rectangles than the memory left holds
+    if (cover->empty())   // picture_rects: more rectangles than the memory left holds
       return refuse(w, h, "too many rectangles");
-    ESP_LOGI(TAG, "%dx%d px%s, %u rectangles, from %u bytes of %.48s", w, h, kind.empty() ? "" : " (PNG)",
-             static_cast<unsigned>(cover->rects.size()), static_cast<unsigned>(fetched), r.source.c_str());
+    if constexpr (board::HAS_PICTURES)
+      ESP_LOGI(TAG, "%dx%d px%s, shown at %dx%d, from %u bytes of %.48s", w, h, kind.empty() ? "" : " (PNG)", cover->w,
+               cover->h, static_cast<unsigned>(fetched), r.source.c_str());
+    else
+      ESP_LOGI(TAG, "%dx%d px%s, %u rectangles, from %u bytes of %.48s", w, h, kind.empty() ? "" : " (PNG)",
+               static_cast<unsigned>(cover->rects.size()), static_cast<unsigned>(fetched), r.source.c_str());
   } else {
     ESP_LOGW(TAG, "%.80s: %s", r.source.c_str(), why.c_str());
   }
@@ -623,7 +820,12 @@ void task(void *) {
       g_waiting = false;
       g_loading = r.source;
     }
+    g_sparing = g_no_block = false;
     std::shared_ptr<Cover> cover = load(r);
+    if (board::HAS_PICTURES && !cover && g_no_block && !superseded()) {
+      g_sparing = true;
+      cover = load(r);
+    }
     bool newer;
     {
       std::lock_guard<std::mutex> lock(g_mx);
