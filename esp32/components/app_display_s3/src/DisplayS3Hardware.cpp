@@ -2457,7 +2457,7 @@ extern "C" esp_err_t __wrap_esp_flash_erase_region(esp_flash_t *chip, uint32_t s
         if (appdisplay::s3::s_still) {
             if (all > kBlock)   // the firmware's place, not a setting saved
                 appdisplay::s3::s_erased = static_cast<int>(static_cast<uint64_t>(all - len + step) * 100 / all);
-            vTaskDelay(1);   // nothing waits for the LCD: the others' turn
+            vTaskDelay(pdMS_TO_TICKS(10));   // nothing waits for the LCD: the others' turn, the idle task's too (its watchdog)
         }
         if (stopped)
             appdisplay::s3::lcd_go_on();
