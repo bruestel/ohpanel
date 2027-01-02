@@ -76,10 +76,11 @@ object TimerTexts {
         "pt" to "Parar", "da" to "Stop", "sv" to "Stoppa", "nb" to "Stopp", "fi" to "Pysäytä", "bg" to "Спри",
         "cs" to "Zastavit", "el" to "Διακοπή", "et" to "Peata", "ga" to "Stop", "hr" to "Zaustavi", "hu" to "Leállítás",
         "lt" to "Sustabdyti", "lv" to "Apturēt", "mt" to "Waqqaf", "pl" to "Zatrzymaj", "ro" to "Oprește",
-        "sk" to "Zastaviť", "sl" to "Ustavi")
+        "sk" to "Zastaviť", "sl" to "Ustavi", "uk" to "Зупинити")
     private val TIMER = mapOf("de" to "Timer", "fr" to "Minuteur", "es" to "Temporizador", "it" to "Timer",
         "nl" to "Timer", "pt" to "Temporizador", "pl" to "Minutnik", "cs" to "Časovač", "sk" to "Časovač",
-        "fi" to "Ajastin", "hu" to "Időzítő", "bg" to "Таймер", "et" to "Taimer", "lt" to "Laikmatis", "lv" to "Taimeris", "ro" to "Temporizator")
+        "fi" to "Ajastin", "hu" to "Időzítő", "bg" to "Таймер", "et" to "Taimer", "lt" to "Laikmatis", "lv" to "Taimeris", "ro" to "Temporizator",
+        "uk" to "Таймер")
 
     private fun lang() = PanelConfig.language.value.substringBefore('-').substringBefore('_')
     fun stop() = STOP[lang()] ?: "Stop"

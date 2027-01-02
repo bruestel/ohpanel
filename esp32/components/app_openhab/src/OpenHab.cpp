@@ -55,11 +55,7 @@ bool make_room(std::string &body, size_t more, size_t limit, int64_t announced) 
 
 }  // namespace
 
-void apply_tls(esp_http_client_config_t &hc, const appcfg::OpenHab &cfg, const std::string &url) {
-  // Only apply TLS config for HTTPS URLs; for HTTP it must be left zeroed,
-  // otherwise esp_http_client may spuriously try TLS session resumption.
-  if (url.rfind("https://", 0) != 0)
-    return;
+void apply_tls(esp_http_client_config_t &hc, const appcfg::OpenHab &cfg) {
   // e.g. a certificate for "openhab.local" while the URL has the IP address
   hc.skip_cert_common_name_check = !cfg.check_name;
   switch (cfg.tls) {
@@ -88,7 +84,7 @@ esp_http_client_handle_t get_client(const appcfg::OpenHab &cfg, const std::strin
   esp_http_client_config_t hc = {};
   hc.url = url.c_str();
   hc.timeout_ms = timeout_ms > 0 ? timeout_ms : kTimeoutMs;
-  apply_tls(hc, cfg, url);
+  apply_tls(hc, cfg);
   hc.save_client_session = keep_session && url.rfind("https://", 0) == 0;
   esp_http_client_handle_t client = esp_http_client_init(&hc);
   if (!client)

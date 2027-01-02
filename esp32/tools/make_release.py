@@ -57,17 +57,29 @@ def one(pattern):
 
 # what the README says of each variant's files
 PANELS = {"eu": "the Sonoff NSPanel EU", "us": "the Sonoff NSPanel US (portrait)",
-          "us-landscape": "the Sonoff NSPanel US on its side, its buttons on the right (landscape)"}
+          "us-landscape": "the Sonoff NSPanel US on its side, its buttons on the right (landscape)",
+          "s3-4848s040": "the ESP32-S3-4848S040 (Guition, Sunton, JCZN), 480x480"}
+
+# only in the images of a panel without a Nextion display
+LVGL_LICENCES = [
+    (ROOT / "managed_components/lvgl__lvgl/LICENCE.txt", "LVGL-LICENCE.txt"),
+    (ROOT / "managed_components/espressif__esp_lvgl_port/license.txt", "esp-lvgl-port-LICENSE.txt"),
+    (ROOT / "components/app_display_s3/THORVG-LICENSE.txt", "ThorVG-LICENSE.txt"),
+    (ROOT.parent / "android/app/src/main/assets/licenses/meteocons-lottie/LICENSE", "Meteocons-Lottie-LICENSE.txt"),
+]
 
 
 def files(name):
-    """(version, firmware, factory image, display firmware) of a panel variant."""
+    """(version, firmware, factory image, display firmware) of a panel variant; None for the last where the
+    firmware draws the display itself."""
     board = variant.board(name)
     firmware = one(variant.build_dir(name) / f"ohpanel-{board}-firmware-*.bin")
     version = firmware.stem.removeprefix(f"ohpanel-{board}-firmware-")
     if version.endswith("-dirty"):
         sys.exit(f"make_release: the firmware is {version}: commit first, then build again")
     factory = one(variant.build_dir(name) / f"ohpanel-{board}-factory-{version}.bin")
+    if not variant.is_nextion(name):
+        return version, firmware, factory, None
     design = json.loads(variant.manifest(name).read_text(encoding="utf-8"))["design"]
     tft = ROOT / "boards" / "nspanel" / "nextion" / "display" / f"ohpanel-{board}-display-{design}.tft"
     if not tft.exists():
@@ -86,27 +98,31 @@ def main():
         sys.exit(f"make_release: the variants' firmware differ in version ({', '.join(sorted(versions))}): build all "
                  "from one commit")
     version = versions.pop()
-    missing = [str(p) for p, _ in LICENCES if not p.exists()]
+    missing = [str(p) for p, _ in LICENCES + LVGL_LICENCES if not p.exists()]
     if missing:
         sys.exit("make_release: licences missing:\n  " + "\n  ".join(missing))
     (ROOT / "dist").mkdir(exist_ok=True)
     for name, (_, firmware, factory, tft) in sets.items():
         board = variant.board(name)
+        nextion = variant.is_nextion(name)
+        licences = LICENCES + ([] if nextion else LVGL_LICENCES)
         out = ROOT / "dist" / f"ohpanel-{board}-{version}.zip"
         top = f"ohpanel-{board}-{version}"
         readme = (f"OHpanel {version} for {PANELS[name]} -- https://github.com/bruestel/ohpanel\n"
                   f"Only for this panel ({board}): the other's firmware is refused, its zip is the other download.\n"
                   f"\n{factory.name}\n    the first installation, over the serial port, at offset 0\n"
-                  f"    (docs/install-nspanel.md; or in the browser: https://bruestel.github.io/ohpanel/flash/)\n"
+                  + ("    (docs/install-nspanel.md; or in the browser: https://bruestel.github.io/ohpanel/flash/)\n"
+                     if nextion else "") +
                   f"{firmware.name}\n    an update over WiFi: Settings > Firmware > Firmware update\n"
-                  f"{tft.name}\n    the display design: Settings > Firmware > Display firmware (about 15 minutes)\n"
+                  + (f"{tft.name}\n    the display design: Settings > Firmware > Display firmware (about 15 minutes)\n"
+                     if tft else "") +
                   "\nLICENSE, THIRD-PARTY-NOTICES.md and licences/: what the images contain and under which licences.\n")
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-            for path in (firmware, factory, tft):
+            for path in filter(None, (firmware, factory, tft)):
                 z.write(path, f"{top}/{path.name}")
             for path in (ROOT.parent / "LICENSE", ROOT.parent / "THIRD-PARTY-NOTICES.md"):
                 z.write(path, f"{top}/{path.name}")
-            for path, lic in LICENCES:
+            for path, lic in licences:
                 z.write(path, f"{top}/licences/{lic}")
             z.writestr(f"{top}/README.txt", readme)
         print(f"release: {out.relative_to(ROOT)} ({out.stat().st_size // 1024} KB)")
@@ -128,7 +144,7 @@ def elfs(sets, version):
             z.write(elf, f"{top}/ohpanel-{variant.board(name)}-{version}-{sha}.elf")
         for path in (ROOT.parent / "LICENSE", ROOT.parent / "THIRD-PARTY-NOTICES.md"):
             z.write(path, f"{top}/{path.name}")
-        for path, lic in LICENCES:
+        for path, lic in LICENCES + LVGL_LICENCES:
             z.write(path, f"{top}/licences/{lic}")
         z.writestr(f"{top}/README.txt",
                    f"OHpanel {version}: the firmware's .elf of each panel variant, to decode a core dump "

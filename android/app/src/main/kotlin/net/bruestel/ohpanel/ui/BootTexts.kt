@@ -70,6 +70,8 @@ data class BootTexts(val starting: String, val device: String, val connected: St
                 "Raz po aktualizácii: OHpanel sa optimalizuje pre tento panel, aby bežal rýchlejšie."),
             "sl" to listOf("Optimizacija", "še približno %d min", "skoraj končano",
                 "Enkrat po posodobitvi: OHpanel se optimizira za to ploščo, da deluje hitreje."),
+            "uk" to listOf("Оптимізація", "ще прибл. %d хв", "майже готово",
+                "Один раз після оновлення: OHpanel оптимізується для цієї панелі, щоб працювати швидше."),
         )
 
         private val STEPS = mapOf(
@@ -81,6 +83,7 @@ data class BootTexts(val starting: String, val device: String, val connected: St
             "hr" to ("Mreža" to "Stavke"), "hu" to ("Hálózat" to "Elemek"), "lt" to ("Tinklas" to "Elementai"),
             "lv" to ("Tīkls" to "Vienumi"), "mt" to ("Netwerk" to "Oġġetti"), "pl" to ("Sieć" to "Elementy"),
             "ro" to ("Rețea" to "Elemente"), "sk" to ("Sieť" to "Položky"), "sl" to ("Omrežje" to "Elementi"),
+            "uk" to ("Мережа" to "Елементи"),
         )
 
         private val ALL = mapOf(
@@ -109,6 +112,7 @@ data class BootTexts(val starting: String, val device: String, val connected: St
         "ro" to BootTexts("Pornește", "Aparat", "conectat", "se conectează...", "–"),
         "sk" to BootTexts("Spúšťa sa", "Zariadenie", "pripojené", "pripája sa...", "–"),
         "sl" to BootTexts("Zaganja se", "Naprava", "povezano", "povezovanje...", "–"),
+        "uk" to BootTexts("Запуск", "Пристрій", "підключено", "підключення...", "–"),
         )
     }
 }

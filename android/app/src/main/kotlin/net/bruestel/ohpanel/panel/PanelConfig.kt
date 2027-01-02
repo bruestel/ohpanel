@@ -57,7 +57,7 @@ class PanelConfig(
         /** the ESP32's languages (its texts: src/Texts), in its order; the first is the default */
         val LANGUAGES = listOf(
             "en", "de", "fr", "es", "it", "nl", "pt", "da", "sv", "nb", "fi", "bg", "cs", "el", "et", "ga",
-            "hr", "hu", "lt", "lv", "mt", "pl", "ro", "sk", "sl",
+            "hr", "hu", "lt", "lv", "mt", "pl", "ro", "sk", "sl", "uk",
         )
         private val json = Json { prettyPrint = true; encodeDefaults = true; explicitNulls = false }
         private val lenient = Json { ignoreUnknownKeys = true }

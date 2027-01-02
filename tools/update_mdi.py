@@ -84,9 +84,9 @@ def main():
 
     (FONTS / "materialdesignicons-webfont.ttf").write_bytes(font["fonts/materialdesignicons-webfont.ttf"])
     (FONTS / "MDI-LICENSE.txt").write_bytes(font["LICENSE"])
-    TABLE.write_text(json.dumps({n: table[n].encode().hex().upper() for n in sorted(table)}, indent=4, encoding="utf-8",
-                                ensure_ascii=False) + "\n")
-    META.write_text(json.dumps(meta, separators=(",", ":"), ensure_ascii=False) + "\n")
+    TABLE.write_text(json.dumps({n: table[n].encode().hex().upper() for n in sorted(table)}, indent=4,
+                                ensure_ascii=False) + "\n", encoding="utf-8")
+    META.write_text(json.dumps(meta, separators=(",", ":"), ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"Material Design Icons {version}: {len(icons)} icons, {len(categories)} categories")
     if kept:
         print(f"kept as aliases: {', '.join(kept)}")

@@ -167,7 +167,7 @@ esp_http_client_handle_t make_client(const appcfg::OpenHab &cfg, const std::stri
   hc.timeout_ms = timeout_ms;
   hc.buffer_size = 2048;
   hc.keep_alive_enable = true;  // TCP keep-alive: a kept connection notices a dead peer
-  apply_tls(hc, cfg, url);
+  apply_tls(hc, cfg);
   hc.save_client_session = keep_session && url.rfind("https://", 0) == 0;  // TLS session resumption only for HTTPS
   esp_http_client_handle_t client = esp_http_client_init(&hc);
   if (client && !cfg.token.empty()) {

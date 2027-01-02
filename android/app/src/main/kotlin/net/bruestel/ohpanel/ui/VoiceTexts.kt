@@ -41,6 +41,7 @@ data class VoiceTexts(
             "ro" to VoiceTexts("Ascult …", "Un moment …", "N-am auzit nimic", "Microfonul este ocupat", "Microfonul nu este pregătit", "Serverul vocal nu este accesibil", "Serverul vocal a eșuat"),
             "sk" to VoiceTexts("Počúvam …", "Okamih …", "Nič som nepočul", "Mikrofón je obsadený", "Mikrofón nie je pripravený", "Hlasový server nie je dostupný", "Hlasový server zlyhal"),
             "sl" to VoiceTexts("Poslušam …", "Trenutek …", "Nič nisem slišal", "Mikrofon je zaseden", "Mikrofon ni pripravljen", "Glasovni strežnik ni dosegljiv", "Glasovni strežnik ni uspel"),
+            "uk" to VoiceTexts("Слухаю …", "Хвилинку …", "Нічого не почуто", "Мікрофон зайнятий", "Мікрофон не готовий", "Голосовий сервер недоступний", "Помилка голосового сервера"),
         )
 
         fun of(language: String): VoiceTexts = ALL[language] ?: ALL.getValue("en")

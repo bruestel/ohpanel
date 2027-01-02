@@ -68,7 +68,7 @@ def channel(tag: str, out: pathlib.Path, licences: pathlib.Path) -> dict:
         variants = {}
         for f in files:
             # the variant may have a dash (us-landscape): what follows it is a kind, never letters alone
-            m = re.match(r"ohpanel-(nspanel-([a-z]+(?:-[a-z]+)*?))-(firmware|factory)-.*\.bin$|"
+            m = re.match(r"ohpanel-((?:nspanel-)?([a-z]+(?:-[a-z]+)*?|s3-4848s040))-(firmware|factory)-.*\.bin$|"
                          r"ohpanel-(nspanel-([a-z]+(?:-[a-z]+)*?))-display-([0-9a-f]{8})\.tft$", f.name)
             if not m:
                 continue
@@ -116,7 +116,7 @@ def main():
             if "factory" not in v:
                 continue
             manifest = {"name": "OHpanel", "version": info["version"], "new_install_prompt_erase": True,
-                        "builds": [{"chipFamily": "ESP32",
+                        "builds": [{"chipFamily": "ESP32-S3" if variant.startswith("s3-") else "ESP32",
                                     "parts": [{"path": f"../update/{name}/{v['factory']}", "offset": 0}]}]}
             suffix = "" if name == "stable" else "-test"
             (flash / f"manifest-{variant}{suffix}.json").write_text(json.dumps(manifest) + "\n", encoding="utf-8")

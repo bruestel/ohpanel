@@ -52,6 +52,15 @@ const CALLS: Record<string, { you: string; name: string; hello: string }> = {
   fr: { you: 'toi', name: 'Eugénie', hello: 'Bonjour' }, es: { you: 'tú', name: 'Eugenia', hello: 'Hola' },
   it: { you: 'tu', name: 'Eugenia', hello: 'Ciao' }, nl: { you: 'jij', name: 'Jenny', hello: 'Hallo' },
   pt: { you: 'tu', name: 'Eugénia', hello: 'Olá' }, pl: { you: 'ty', name: 'Gienia', hello: 'Cześć' },
+  da: { you: 'dig', name: 'Jenny', hello: 'Hej' }, sv: { you: 'du', name: 'Jenny', hello: 'Hej' },
+  nb: { you: 'du', name: 'Jenny', hello: 'Hei' }, fi: { you: 'sinä', name: 'Jenni', hello: 'Hei' },
+  bg: { you: 'ти', name: 'Жени', hello: 'Здравей' }, cs: { you: 'ty', name: 'Jana', hello: 'Ahoj' },
+  el: { you: 'εσύ', name: 'Τζένη', hello: 'Γεια' }, et: { you: 'sina', name: 'Jane', hello: 'Tere' },
+  ga: { you: 'tusa', name: 'Sinéad', hello: 'Haigh' }, hr: { you: 'ti', name: 'Ženja', hello: 'Bok' },
+  hu: { you: 'te', name: 'Zseni', hello: 'Szia' }, lt: { you: 'tu', name: 'Eugenija', hello: 'Labas' },
+  lv: { you: 'tu', name: 'Jana', hello: 'Sveiki' }, mt: { you: 'int', name: 'Ġenn', hello: 'Bonġu' },
+  ro: { you: 'tu', name: 'Eugenia', hello: 'Bună' }, sk: { you: 'ty', name: 'Jana', hello: 'Ahoj' },
+  sl: { you: 'ti', name: 'Jana', hello: 'Živjo' }, uk: { you: 'ти', name: 'Женя', hello: 'Привіт' },
 }
 /* phrases with half of the word in them wake it wrongly the easiest; better ones that sound alike are the user's to find */
 watch([word, language], ([w, l]) => {

@@ -3,7 +3,7 @@
 The panel's words in every display language, from shared/texts/texts.json into
 - components/app_display/src/Format.cpp: one table of C strings per language (in flash; only the chosen
   language becomes a Texts, display_settings), the languages' decimal separator and default date format;
-- www/index.html: the same for the preview (TEXTS, LANGUAGES) and the language choice;
+- www/index.html and the app's android/panel-editor/index.html: the same for the preview (TEXTS, LANGUAGES) and the language choice;
 - components/panel/src/Schema.cpp: the languages a configuration may name.
 Each goes between its "texts: begin" and "texts: end" markers. Refused when a word has a letter the display's
 text font (Ubuntu) lacks -- the display would leave it out -- or a boot label is longer than its field.
@@ -162,9 +162,9 @@ def main():
     jobs = [
         (ROOT / "components/app_display/src/Format.cpp",
          [("// texts: begin", "// texts: end", "\n" + cpp(langs) + "\n")]),
-        (ROOT / "www/index.html",
-         [("// texts: begin", "// texts: end", "\n" + js(langs) + "\n"),
-          ("<!-- texts: begin -->", "<!-- texts: end -->", options(langs))]),
+        *((page, [("// texts: begin", "// texts: end", "\n" + js(langs) + "\n"),
+                  ("<!-- texts: begin -->", "<!-- texts: end -->", options(langs))])
+          for page in (ROOT / "www/index.html", ROOT.parent / "android/panel-editor/index.html")),
         (ROOT / "components/panel/src/Schema.cpp",
          [("// texts: begin", "    // texts: end", "\n" + schema(langs) + "\n")]),
     ]

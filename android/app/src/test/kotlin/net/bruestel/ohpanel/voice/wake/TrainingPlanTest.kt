@@ -66,7 +66,13 @@ class TrainingPlanTest {
         val t = TrainingTexts.now()
         assertEquals("Please move to the left side, three metres from the panel. Say the wake word loudly after the tone.",
             t.prompt(Take(Take.Kind.WORD, Take.Place.FAR, Take.Side.LEFT, Take.Style.LOUD, "Hey Genie"), true))
-        for (l in listOf("en", "de", "fr", "es", "it", "nl", "pt", "pl")) for (x in plan) assertTrue(TrainingTexts.of(l).prompt(x, true).length > 20)
+        // every language of the panel (shared/texts/texts.json), each with all the ways to say it and all the places
+        assertEquals(26, TrainingTexts.languages.size)
+        for (l in TrainingTexts.languages) {
+            assertEquals(l, 5, TrainingTexts.of(l).ask.size)
+            assertEquals(l, 7, TrainingTexts.of(l).places.size)
+            for (x in plan) assertTrue(l, TrainingTexts.of(l).prompt(x, true).length > 20)
+        }
         assertEquals("Say the wake word quietly after the tone.", t.prompt(Take(Take.Kind.WORD, Take.Place.NEAR, Take.Side.FRONT, Take.Style.QUIET, "Hey Genie"), false))
     }
 }

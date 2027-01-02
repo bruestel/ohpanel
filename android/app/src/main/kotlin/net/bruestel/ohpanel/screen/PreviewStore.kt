@@ -59,7 +59,7 @@ class PreviewStore(private val context: Context) {
             "ga" to ("Solas" to "Raidió"), "hr" to ("Svjetlo" to "Radio"), "hu" to ("Lámpa" to "Rádió"),
             "lt" to ("Šviesa" to "Radijas"), "lv" to ("Gaisma" to "Radio"), "mt" to ("Dawl" to "Radju"),
             "pl" to ("Światło" to "Radio"), "ro" to ("Lumină" to "Radio"), "sk" to ("Svetlo" to "Rádio"),
-            "sl" to ("Luč" to "Radio"),
+            "sl" to ("Luč" to "Radio"), "uk" to ("Світло" to "Радіо"),
         )
 
         /** What a look's picture is drawn with: the example buttons, and of [config] only what changes how they look. */

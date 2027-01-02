@@ -184,6 +184,7 @@ internal fun keys(lang: String): List<String> = when (lang) {
     "cs", "sk", "hr", "sl" -> listOf("qwertzuiop", "asdfghjkl", "yxcvbnm")
     "el" -> listOf("ςερτυθιοπ", "ασδφγηξκλ", "ζχψωβνμ")
     "bg" -> listOf("явертъуиопч", "асдфгхйклшщ", "зьцжбнмю")
+    "uk" -> listOf("йцукенгшщзхї", "фівапролджєґ", "ячсмитьбю")
     else -> LATIN
 }
 private val LATIN = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
