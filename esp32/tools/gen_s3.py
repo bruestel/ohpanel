@@ -17,7 +17,6 @@ system Python when its own interpreter lacks them):
   python3 tools/gen_s3.py --all
 """
 
-import copy
 import hashlib
 import json
 import os
@@ -49,98 +48,11 @@ BIN = ROOT / "components" / "app_display_s3" / "src" / "s3_assets.bin"
 FONTS = ROOT / "build" / "s3-fonts"
 MAGIC = b"OHS3A3\0\0"
 
+sys.path.insert(0, str(ROOT / "tools"))
+import s3_places  # noqa: E402
 
-def _shift(v):
-    return v + 15, round(v * 1.5)
-
-
-def _component_group(name):
-    for prefix in ("tile", "card", "chip", "row", "side", "relay"):
-        suffix = name[len(prefix):] if name.startswith(prefix) else ""
-        digits = len(suffix) - len(suffix.lstrip("0123456789"))
-        if digits and suffix[digits:digits + 1] == "_":
-            return prefix + suffix[:digits]
-    return None
-
-
-def _transform_geometry(node, boxes=False):
-    """x += 15, y = round(y * 1.5); widths and heights stay as they are."""
-    if isinstance(node, dict):
-        if boxes:
-            # boxes maps page -> name -> [x, y, w, h]
-            return {k: _transform_box_list(v) if isinstance(v, dict) else v for k, v in node.items()}
-        out = {}
-        for k, v in node.items():
-            out[k] = _transform_geometry(v)
-        if isinstance(out.get("x"), (int, float)) and isinstance(out.get("y"), (int, float)):
-            out["x"] = out["x"] + 15
-            out["y"] = round(out["y"] * 1.5)
-        return out
-    if isinstance(node, list):
-        return [_transform_geometry(v) for v in node]
-    return node
-
-
-def _transform_box_list(node):
-    if isinstance(node, dict):
-        out = {}
-        for k, v in node.items():
-            if isinstance(v, list) and len(v) == 4 and all(isinstance(n, (int, float)) for n in v):
-                x, y, w, h = v
-                out[k] = [x + 15, round(y * 1.5), w, h]
-            else:
-                out[k] = _transform_box_list(v)
-        anchors = {}
-        for name, box in node.items():
-            group = _component_group(name)
-            if group and name.endswith("_pic") and isinstance(box, list) and len(box) == 4:
-                anchors[group] = (box[1], out[name][1])
-        for name, box in node.items():
-            group = _component_group(name)
-            if group in anchors and isinstance(box, list) and len(box) == 4:
-                source_y, target_y = anchors[group]
-                out[name][1] = target_y + box[1] - source_y
-        return out
-    return node
-
-
-def _preserve_page_group_offsets(source_page, transformed_page):
-    anchors = {}
-    for obj in source_page.get("objects", []):
-        name, y = obj.get("n"), obj.get("y")
-        group = _component_group(name) if isinstance(name, str) else None
-        if group and name.endswith("_pic") and isinstance(y, (int, float)):
-            anchors[group] = (y, round(y * 1.5))
-    for collection in ("objects", "touch"):
-        source_objects = source_page.get(collection, [])
-        transformed_objects = transformed_page.get(collection, [])
-        for source, transformed in zip(source_objects, transformed_objects):
-            name, y = source.get("n"), source.get("y")
-            group = _component_group(name) if isinstance(name, str) else None
-            if group in anchors and isinstance(y, (int, float)):
-                source_y, target_y = anchors[group]
-                transformed["y"] = target_y + y - source_y
-
-
-def _move_obj(obj, x, y, w=None, h=None):
-    obj["x"], obj["y"] = x, y
-    if w is not None and "w" in obj:
-        obj["w"] = w
-    if h is not None and "h" in obj:
-        obj["h"] = h
-
-
-def _override_page(page, boxes, name, x, y, w=None, h=None):
-    for o in page.get("objects", []):
-        if o.get("n") == name:
-            _move_obj(o, x, y, w, h)
-    for o in page.get("touch", []):
-        if o.get("n") == name:
-            _move_obj(o, x, y, w, h)
-    if boxes is not None and name in boxes:
-        b = boxes[name]
-        boxes[name] = [x, y, b[2] if w is None else w, b[3] if h is None else h]
-
+CLOSE_AT = (round(s3_places.RIGHT) - s3_places.CLOSE, 6)
+BOOT_LOGO = (420, 90)
 
 
 def _obj_text(n, x, y, w, h, font, *, pco=65535, bco=65535, sta=0, xc=0, yc=0, txt="", pic=65535):
@@ -151,7 +63,7 @@ def _obj_text(n, x, y, w, h, font, *, pco=65535, bco=65535, sta=0, xc=0, yc=0, t
 def _supplemental_pages(layout, manifest):
     """The layout JSON built for the web preview only covers the previewed pages;
     the firmware also draws boot, blank, volpage, netpage and splash. Build
-    those from ohpanel_hmi.py's layout constants (transformed to 480x480)."""
+    those from ohpanel_hmi.py's layout constants, for 480x480."""
     default_bg = manifest.get("default_background", "aurora")
     bgs = {b["id"]: int(b["pic"]) for b in manifest.get("backgrounds", [])}
     bg_pic = bgs.get(default_bg, 48)
@@ -161,17 +73,21 @@ def _supplemental_pages(layout, manifest):
     logo_pic = int(logo.get("boot", logo.get("dock", 50)))
     pages = layout["pages"]
 
-    # boot: five label/value rows, a QR marker, and the logo at the bottom.
+    # boot: the logo as large as the screen allows, under it what the panel is doing and five label/value rows; the
+    # hotspot's QR code at the bottom right (only the first three rows then, each value under its label: S3Arrange.cpp).
     boot_objs, boot_touch = [], []
-    boot_objs.append(_obj_text("status", 42, 39, 250, 35, 4, xc=0, yc=2))
-    row_y = [round(y * 1.5) for y in (70, 95, 120, 145, 170)]
-    for row, y in zip(("firmware", "device", "ip", "ipv6", "info"), row_y):
-        boot_objs.append(_obj_text(f"{row}_text", 42, y, 95, 20, 2, pco=52857, yc=2))
-        below = row in ("ipv6", "info")
-        end = 462 if below else 322
-        boot_objs.append(_obj_text(f"{row}_value", 147, y, end - 147, 20, 1 if row == "ipv6" else 2, yc=2))
-    boot_touch.append({"n": "qr_area", "x": 326, "y": 51, "w": 110, "h": 110, "c": "qr_area", "v": "release"})
-    boot_objs.append({"n": "logo_pic", "t": 112, "x": 90, "y": 333, "w": 300, "h": 64, "pic": logo_pic})
+    boot_objs.append({"n": "logo_pic", "t": 112, "x": 30, "y": 58, "w": BOOT_LOGO[0], "h": BOOT_LOGO[1], "pic": logo_pic})
+    boot_objs.append(_obj_text("status", 30, 216, 420, 36, 4, xc=0, yc=2))
+    fits, qr = manifest["fit"]["boot"], (250, 234, 200, 200)
+    for k, row in enumerate(("firmware", "device", "ip", "ipv6", "info")):
+        y = 274 + 28 * k
+        boot_objs.append(_obj_text(f"{row}_text", 30, y, 96, 24, 2, pco=52857, yc=1))
+        boot_objs.append(_obj_text(f"{row}_value", 130, y, 320, 24, 2, yc=1))   # (an IPv6 address too long: shortened)
+        fits[f"{row}_text"][1], fits[f"{row}_value"][1] = 96, 320
+        fits[f"{row}_value"][0] = 2
+    fits["status"][1] = 420
+    manifest["boxes"]["boot"]["qr_area"] = list(qr)
+    boot_touch.append({"n": "qr_area", "x": qr[0], "y": qr[1], "w": qr[2], "h": qr[3], "c": "qr_area", "v": "release"})
     pages["boot"] = {"pic": bg_pic, "background": True, "objects": boot_objs, "touch": boot_touch}
 
     # blank: the black wake page, no objects.
@@ -182,96 +98,170 @@ def _supplemental_pages(layout, manifest):
 
     # volpage: title, minus/value/plus, slider, mute button, close.
     vol_objs, vol_touch = [], []
-    vol_objs.append(_obj_text("title", 25, 0, 300, 30, 3, pco=50712, yc=2))
-    vol_objs.append(_obj_text("value", 91, 87, 298, 64, 5, pco=52857, xc=1))
-    vol_objs.append(_obj_text("minus", 27, 87, 64, 64, 5, pco=52857, xc=1))
-    vol_objs.append(_obj_text("plus", 389, 87, 64, 64, 5, pco=52857, xc=1))
-    vol_objs.append({"n": "slider", "t": 1, "x": 27, "y": 225, "w": 426, "h": 30, "pco": 16384, "bco": 14823,
+    vol_objs.append(_obj_text("title", 11, 2, 309, 30, 3, pco=50712, yc=2))
+    vol_objs.append(_obj_text("value", 77, 87, 326, 64, 5, pco=52857, xc=1))
+    vol_objs.append(_obj_text("minus", 13, 87, 64, 64, 5, pco=52857, xc=1))
+    vol_objs.append(_obj_text("plus", 403, 87, 64, 64, 5, pco=52857, xc=1))
+    vol_objs.append({"n": "slider", "t": 1, "x": 13, "y": 225, "w": 454, "h": 30, "pco": 16384, "bco": 14823,
                      "sta": 1, "pic": 65535, "wid": 14, "hig": 30})
-    vol_objs.append({"n": "mute", "t": 98, "x": 25, "y": 390, "w": 430, "h": 48, "f": 7, "pco": 65535,
+    vol_objs.append({"n": "mute", "t": 98, "x": 13, "y": 416, "w": 454, "h": 51, "f": 7, "pco": 65535,
                      "bco": 50712, "sta": 2, "xc": 1, "yc": 1, "txt": "",
-                     "pic": int(restart.get("off", 51))})
-    vol_objs.append({"n": "close_hs", "t": 109, "x": 391, "y": 0, "w": 104, "h": 44})
-    vol_objs.append({"n": "close", "t": 112, "x": 428, "y": 8, "w": 25, "h": 25, "pic": close_pic})
+                     "pic": int(restart.get("off", 51)), "r": list(s3_places.box_of("mute"))})
+    vol_objs.append({"n": "close_hs", "t": 109, "x": 363, "y": 0, "w": 117, "h": 51})
+    vol_objs.append({"n": "close", "t": 112, "x": CLOSE_AT[0], "y": CLOSE_AT[1], "w": s3_places.CLOSE, "h": s3_places.CLOSE, "pic": close_pic})
     for n in ("minus", "plus"):
-        vol_touch.append({"n": n, "x": {"minus": 27, "plus": 389}[n], "y": 87, "w": 64, "h": 64,
+        vol_touch.append({"n": n, "x": {"minus": 13, "plus": 403}[n], "y": 87, "w": 64, "h": 64,
                           "c": n, "v": "release"})
-    vol_touch.append({"n": "mute", "x": 25, "y": 390, "w": 430, "h": 48, "c": "mute", "v": "release"})
-    vol_touch.append({"n": "close_hs", "x": 391, "y": 0, "w": 104, "h": 44, "c": "close", "v": "release"})
-    vol_touch.append({"n": "close", "x": 428, "y": 8, "w": 25, "h": 25, "c": "close", "v": "release"})
+    vol_touch.append({"n": "mute", "x": 13, "y": 416, "w": 454, "h": 51, "c": "mute", "v": "release"})
+    vol_touch.append({"n": "close_hs", "x": 363, "y": 0, "w": 117, "h": 51, "c": "close", "v": "release"})
+    vol_touch.append({"n": "close", "x": CLOSE_AT[0], "y": CLOSE_AT[1], "w": s3_places.CLOSE, "h": s3_places.CLOSE, "c": "close", "v": "release"})
     pages["volpage"] = {"pic": bg_pic, "background": True, "objects": vol_objs, "touch": vol_touch}
 
     # netpage: title, back arrow hotspot, nine label/value rows, close.
     net_objs, net_touch = [], []
-    net_objs.append(_obj_text("title", 25, 0, 300, 30, 3, pco=50712, yc=2))
+    net_objs.append(_obj_text("title", 11, 2, 309, 30, 3, pco=50712, yc=2))
     net_objs.append({"n": "back_hs", "t": 109, "x": 15, "y": 0, "w": 300, "h": 36})
     for r in range(9):
-        y = round((38 + 30 * r) * 1.5)
-        net_objs.append(_obj_text(f"row{r + 1}_text", 29, y, 104, 26, 1, pco=52857, yc=1))
-        net_objs.append(_obj_text(f"row{r + 1}_value", 133, y, 318, 26, 1, xc=2, yc=1))
-    net_objs.append({"n": "close_hs", "t": 109, "x": 391, "y": 0, "w": 104, "h": 44})
-    net_objs.append({"n": "close", "t": 112, "x": 428, "y": 8, "w": 25, "h": 25, "pic": close_pic})
+        y = round(40.5 + 44.8 * r + 9)
+        net_objs.append(_obj_text(f"row{r + 1}_text", 13, y, 130, 26, 1, pco=52857, yc=1))
+        net_objs.append(_obj_text(f"row{r + 1}_value", 143, y, 324, 26, 1, xc=2, yc=1))
+    net_objs.append({"n": "close_hs", "t": 109, "x": 363, "y": 0, "w": 117, "h": 51})
+    net_objs.append({"n": "close", "t": 112, "x": CLOSE_AT[0], "y": CLOSE_AT[1], "w": s3_places.CLOSE, "h": s3_places.CLOSE, "pic": close_pic})
     net_touch.append({"n": "back_hs", "x": 15, "y": 0, "w": 300, "h": 36, "c": "back", "v": "release"})
-    net_touch.append({"n": "close_hs", "x": 391, "y": 0, "w": 104, "h": 44, "c": "close", "v": "release"})
-    net_touch.append({"n": "close", "x": 428, "y": 8, "w": 25, "h": 25, "c": "close", "v": "release"})
+    net_touch.append({"n": "close_hs", "x": 363, "y": 0, "w": 117, "h": 51, "c": "close", "v": "release"})
+    net_touch.append({"n": "close", "x": CLOSE_AT[0], "y": CLOSE_AT[1], "w": s3_places.CLOSE, "h": s3_places.CLOSE, "c": "close", "v": "release"})
     pages["netpage"] = {"pic": bg_pic, "background": True, "objects": net_objs, "touch": net_touch}
 
 
+def _more(layout, manifest, page, kind, have, want, slot=None):
+    """More of a page's rows, cards: `kind`1.. as the last one there is, its picture's slot too."""
+    objects = layout["pages"][page]
+    last = f"{kind}{have}_"
+    for part in ("objects", "touch"):
+        objects[part] += [dict(o, n=f"{kind}{k}_" + o["n"][len(last):],
+                               **({"c": o["c"].replace(last[:-1], f"{kind}{k}")} if "c" in o else {}))
+                          for k in range(have + 1, want + 1) for o in objects[part] if o["n"].startswith(last)]
+    for known in (layout["fit"].get(page, {}), manifest["fit"].get(page, {}), manifest["boxes"].get(page, {})):
+        for n in [n for n in known if n.startswith(last)]:
+            known.update({f"{kind}{k}_" + n[len(last):]: list(known[n]) for k in range(have + 1, want + 1)})
+    if slot:
+        for slots in list(manifest["pictures"].values()) + [v for v in layout["pictures"].values() if isinstance(v, dict)]:
+            if slot + "1" in slots:
+                slots.update({f"{slot}{k}": slots[slot + "1"] for k in range(have + 1, want + 1)})
+
+
+def _keypad_areas(layout):
+    """The keypad's buttons and backspace: what they say as they are let go (ohpanel_hmi.py has them in its events)."""
+    page = layout["pages"]["keypad"]
+    page["touch"] += [dict(n=o["n"], x=o["x"], y=o["y"], w=o["w"], h=o["h"], c="key" if o["n"] == "back_hs" else f"button{o['n'][2]}",
+                           v="release") for o in page["objects"] if o["n"] == "back_hs" or (o["n"][0] == "b" and o["n"][1:3].isdigit())]
+
+
+def _more_tiles(layout, manifest):
+    """The button page's tiles of the third row: as the second's, their pictures too (each the same on this display)."""
+    page = layout["pages"]["buttons"]
+    for kind in ("objects", "touch"):
+        page[kind] += [dict(o, n=f"tile{k}_" + o["n"][6:], **({"c": o["c"].replace("tile5", f"tile{k}")} if "c" in o else {}))
+                       for k in range(9, s3_places.TILES + 1) for o in page[kind] if o["n"].startswith("tile5_")]
+    for fit in (layout["fit"]["buttons"], manifest["fit"]["buttons"]):
+        fit.update({f"tile{k}_{part}": list(fit[f"tile1_{part}"]) for k in range(9, s3_places.TILES + 1)
+                    for part in ("name", "value", "text") if f"tile1_{part}" in fit})
+    boxes = manifest["boxes"]["buttons"]
+    boxes.update({f"tile{k}_{part}": list(boxes[f"tile1_{part}"]) for k in range(9, s3_places.TILES + 1)
+                  for part in ("center", "pic")})
+    for slots in list(manifest["pictures"].values()) + [v for v in layout["pictures"].values() if isinstance(v, dict)]:
+        if "button1" in slots:
+            slots.update({f"button{k}": slots["button1"] for k in range(9, s3_places.TILES + 1)})
+
+
+def _place(layout, manifest):
+    """Every page laid out for the display's square, at each height home's relay buttons leave it (s3_places.py): the
+    first in the objects, the others in their "v" (S3Renderer::lay_out), the firmware's own places in the manifest's
+    "boxes"."""
+    heights = s3_places.HEIGHTS
+    for name, page in layout["pages"].items():
+        for kind in ("objects", "touch"):   # home's buttons are drawn otherwise
+            page[kind] = [o for o in page[kind] if not o["n"].startswith("relay")]
+        fields = {o["n"]: (o["x"], o["y"], o["w"], o["h"]) for o in page["touch"] + page["objects"]}
+        at = {h: s3_places.places(name, fields, h) for h in heights}
+        for kind in ("objects", "touch"):
+            for o in page[kind]:
+                n = o["n"]
+                o["x"], o["y"], o["w"], o["h"] = at[heights[0]][n]
+                others = [at[h][n] for h in heights[1:]]
+                if any(other != at[heights[0]][n] for other in others):
+                    o["v"] = others
+                box = s3_places.box_of(n)
+                if box and kind == "objects" and "pic" in o:
+                    o["r"] = list(box)
+                if o.get("t") == 1 and o["h"] > o["w"]:
+                    o["wid"] = o["w"]   # an upright slider's handle, as wide as it is
+        for fits in (layout["fit"], manifest["fit"]):
+            for n, fit in fits.get(name, {}).items():
+                if n in at[heights[0]]:
+                    fit[1] = min(at[h][n][2] for h in heights)
+        for n, box in manifest["boxes"].get(name, {}).items():
+            if n.endswith("_center"):   # a station's logo: the tile above its name (DisplayS3.cpp, too)
+                x, y, w, _ = at[heights[0]][n[:-6] + "pic"]
+                box[:] = [x + 8, y + 8, w - 16, 66]
+            else:
+                box[:] = at[heights[0]].get(n, box)
+    # places the engine reckons with itself, moved with their fields (Page.slide)
+    for units in (layout["units"], manifest["units"]):
+        for unit in units.values():
+            unit["x"] = round(unit["x"] * s3_places.S)
+    moved = round(128 * s3_places.S) - 128
+    for key in ("x0", "high_x"):
+        manifest["weather_line"][key] += moved
+
+
 def derive():
-    eu_layout = json.loads((ROOT / "www" / "layout-eu.json").read_text(encoding="utf-8"))
-    eu_manifest = json.loads((NEXTION / "display-manifest-eu.json").read_text(encoding="utf-8"))
-    layout = _transform_geometry(copy.deepcopy(eu_layout))
-    for name, page in eu_layout.get("pages", {}).items():
-        if name in layout.get("pages", {}):
-            _preserve_page_group_offsets(page, layout["pages"][name])
-    manifest = _transform_geometry(copy.deepcopy(eu_manifest), boxes=True)
-
-    layout["variant"] = VARIANT
-    layout["screen"] = [480, 480]
-    layout["visible"] = [480, 480]
-    manifest["variant"] = VARIANT
+    layout = json.loads((ROOT / "www" / "layout-eu.json").read_text(encoding="utf-8"))
+    manifest = json.loads((NEXTION / "display-manifest-eu.json").read_text(encoding="utf-8"))
+    layout["variant"] = manifest["variant"] = VARIANT
+    layout["screen"] = layout["visible"] = [480, 480]
+    layout["heights"] = list(s3_places.HEIGHTS)
     manifest["screen"] = {"w": 480, "h": 480, "visible_w": 480, "visible_h": 480}
-
-    # Fixed-height shapes and groups need their visual centres on the square
-    # screen. Move them together with their hotspots and manifest boxes.
-    lpages, mpages = layout["pages"], manifest["boxes"]
-    if "home" in lpages:
-        home = lpages["home"]
-        clock = next((obj for obj in home.get("objects", []) if obj.get("n") == "clock"), None)
-        if clock:
-            clock_font = layout["fonts"][clock["f"]]
-            time_width = sum(
-                clock_font["widths"][ord(char) - clock_font["first"]] for char in "00:00"
-            )
-            clock_width = max(clock["w"], time_width + 6)
-            if clock_width > clock["w"]:
-                extra_width = clock_width - clock["w"]
-                _override_page(
-                    home, mpages.get("home"), "clock",
-                    clock["x"] - extra_width, clock["y"], clock_width, clock["h"],
-                )
-    if "light" in lpages:
-        pg = lpages["light"]
-        bx = mpages.get("light")
-        _override_page(pg, bx, "wheel_pic", 115, 115, 250, 250)
-        # Slider to the right of the wheel, vertically centred with it.
-        for n in ("slider", "temp_slider"):
-            _override_page(pg, None, n, 185, 111, 110, 258)
-    if "thermostat" in lpages:
-        pg = lpages["thermostat"]
-        bx = mpages.get("thermostat")
-        _override_page(pg, bx, "ring_hs", 110, 110, 260, 260)
-        _override_page(pg, bx, "now", 155, 172, 170, 76)
-        _override_page(pg, bx, "target", 152, 280, 176, 26)
-        _override_page(pg, bx, "state_hs", 165, 315, 150, 24)
-        _override_page(pg, bx, "minus", 47, 224, 31, 32)
-        _override_page(pg, bx, "minus_hs", 35, 212, 56, 56)
-        _override_page(pg, bx, "plus", 401, 224, 31, 32)
-        _override_page(pg, bx, "plus_hs", 389, 212, 56, 56)
-        for n in ("busy1", "busy2", "busy3"):
-            _override_page(pg, None, n, {"busy1": 204, "busy2": 228, "busy3": 252}[n], 228, 24, 24)
-        _override_page(pg, bx, "power_hs", 192, 357, 96, 30)
-
+    _more_tiles(layout, manifest)
+    _more(layout, manifest, "entities", "row", 7, s3_places.ROWS)
+    _more(layout, manifest, "entities_rows", "row", 7, s3_places.ROWS, "rowcard")
+    _more(layout, manifest, "entities_cards", "card", 8, s3_places.CARDS, "card")
+    _more(layout, manifest, "covers", "row", 4, s3_places.COVER_ROWS)
+    _keypad_areas(layout)
+    for page in layout["pages"].values():   # white, as on the NSPanel Pro
+        for o in page["objects"]:
+            if o["n"] in ("title", "caption1", "caption2"):
+                o["pco"] = 65535
+    for o in layout["pages"]["thermostat"]["objects"]:
+        if o["n"] == "now":
+            o.update(f=s3_places.NOW_FONT, h=94)
+        elif o["n"] == "target":
+            o.update(f=3, h=30)
+    sys.path.insert(1, str(NEXTION / "tools"))
+    import hmi2layout
+    now = _fonts()[s3_places.NOW_FONT]
+    layout["fonts"].append({"name": "Ubuntu now", "height": now[7], **hmi2layout.char_metrics(now),
+                            "cap": hmi2layout.zifont.cap_rows(now)})
+    for o in layout["pages"]["keypad"]["objects"]:
+        if o["n"] == "typed":   # the code's places in the larger icons (S3EngineSink: eight in the smaller)
+            o["f"] = 8
+    sys.path.insert(1, str(NEXTION))
+    import ohpanel_hmi   # here: it needs numpy, PlatformIO's Python has none
+    for page, colours in ohpanel_hmi.THEME_COLOURS.items():   # the renderer goes by the design's colours (theme_roles)
+        for o in layout["pages"][page]["objects"]:
+            if o["n"] in colours:
+                o["pco"] = {"th_dim": 52857, "th_text": 65535}[colours[o["n"]]]
+    _place(layout, manifest)
+    # the time as wide as it can be
+    home = layout["pages"]["home"]
+    clock = next(o for o in home["objects"] if o["n"] == "clock")
+    font = layout["fonts"][clock["f"]]
+    width = sum(font["widths"][ord(c) - font["first"]] for c in "00:00") + 6
+    for place in [clock] + clock.get("v", []):
+        keys = ("x", "w") if isinstance(place, dict) else (0, 2)
+        spare = max(0, width - place[keys[1]])
+        place[keys[0]] -= spare
+        place[keys[1]] += spare
     _supplemental_pages(layout, manifest)
 
     # A deterministic design id, printed in logs and the web UI.
@@ -329,12 +319,29 @@ def _backgrounds():
     return out
 
 
+def _close_icon(size, colours):
+    """The disc with the cross, as compose.close_icon, of another size."""
+    from PIL import Image, ImageDraw
+    k = 8
+    img = Image.new("RGBA", (size * k, size * k), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.ellipse((0, 0, size * k - 1, size * k - 1), fill=colours[0])
+    c, arm = size * k / 2, 0.16 * size * k
+    for dx in (-arm, arm):
+        d.line((c - dx, c - arm, c + dx, c + arm), fill=colours[1], width=round(0.075 * size * k))
+    return img.resize((size, size), Image.LANCZOS)
+
+
 def _pictures(layout, manifest):
     sys.path.insert(0, str(ASSETS))
     sys.path.insert(0, str(NEXTION))
     import compose
     import generate
     from PIL import Image
+    import layout as design
+    generate.EDITION = "S3-4848S040"
+    design.WEATHER_HOME = (0, 0, s3_places.WEATHER_HOME, s3_places.WEATHER_HOME)
+    design.WEATHER_PAGE = (0, 0, s3_places.WEATHER_DAY, s3_places.WEATHER_DAY)
 
     backgrounds = _backgrounds()
     by_id = {}
@@ -348,9 +355,27 @@ def _pictures(layout, manifest):
             style_cache[style_key] = compose.slots(generate.STYLES[bg])
         slot_info = style_cache[style_key]
         for slot, states in slots.items():
-            if slot not in slot_info:
+            source = slot if slot in slot_info else slot.rstrip("0123456789") + "1"   # more of them than the design has
+            if source not in slot_info:
                 raise SystemExit(f"gen_s3: no source pictures for slot {bg}/{slot}")
-            x, y, w, h, pictures = slot_info[slot]
+            x, y, w, h, pictures = slot_info[source]
+            if slot == "wheel":
+                w = h = s3_places.WHEEL
+                pictures = {"disc": generate.colour_wheel(w)}
+            elif slot == "ctemp":
+                w, h = s3_places.SLIDER
+                pictures = {"track": generate.colour_temperature(w, h)}
+            elif slot == "close":
+                w = h = s3_places.CLOSE
+                pictures = {"x": _close_icon(w, generate.STYLES[bg]["close"])}
+            elif slot.rstrip("0123456789") in s3_places.BOX_SLOTS:   # drawn as a box: its colour
+                pictures = {state: pic.crop((w // 2, h // 2, w // 2 + 1, h // 2 + 1)) for state, pic in pictures.items()}
+                w = h = 1
+            if slot == "logo":
+                w, h = BOOT_LOGO
+            if slot in ("logo", "splash"):   # "for S3-4848S040" under the wordmark, not "for NSPanel" (logo/make.py)
+                words = {"ink": (16, 16, 16), "sub": (90, 90, 90)} if generate.STYLES[bg]["light"] else {}
+                pictures = {state: generate.logo(w, h, **words) for state in pictures}
             for state, pid in states.items():
                 if state not in pictures:
                     raise SystemExit(f"gen_s3: no source picture for {bg}/{slot}/{state}")

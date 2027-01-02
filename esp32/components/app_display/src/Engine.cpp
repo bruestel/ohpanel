@@ -90,6 +90,8 @@ int Engine::font_to_fit(const std::string &page, const std::string &obj, const s
 }
 
 std::string Engine::fitted(const std::string &page, const std::string &obj, const std::string &text, int font) const {
+  if constexpr (board::HAS_SCREEN_BUTTONS)   // drawn here, in the font that fits (S3LVGLRenderer)
+    return text;
   const auto p = fit_.find(page);
   if (p == fit_.end())
     return text;
@@ -386,7 +388,7 @@ int Engine::theme_var(const std::string &name) const {
   if (name == "th_ttext") return theme_.tile_text;
   if (name == "th_tdim") return theme_.tile_dim;
   if (name == "th_pill") return theme_.pill;
-  if (name == "th_title") return theme_.light ? theme_.text : 50712;
+  if (name == "th_title") return theme_.light || board::HAS_SCREEN_BUTTONS ? theme_.text : 50712;
   if (name == "th_ton") return theme_.tile_on;
   if (name == "th_tontext") return theme_.tile_on_text;
   return -1;
@@ -738,6 +740,9 @@ void Engine::pill_shape(const Box &b, int colour) {
    smoothed edges are mixed with the background given, black would fray them. Its box as high as the text and in
    from the ends as far as the round ends leave that height (it would cut into them). */
 void Engine::pill(const Box &b, int colour, int ink, const std::string &label, const std::string &glyph, int font) {
+  if constexpr (board::HAS_SCREEN_BUTTONS)   // smaller rather than cut, as on the NSPanel Pro
+    if (font > 0 && text_width(font, label) > b.w - (glyph.empty() ? b.h / 3 + 2 : b.h / 3 + 32))
+      font--;
   const int r = (b.h - 1) / 2, top = b.y + (b.h - (2 * r + 1)) / 2, cy = top + r;
   pill_shape(b, colour);
   // a box half `h` high: in from the ends as far as the round ends (pill_shape: radius r + 0.5) are that high
@@ -1487,7 +1492,7 @@ void Engine::swipe(const std::string &direction) {
   }
   if (type_of(page) == PageType::MediaFavorites) {   // sheets of stations: the finger moving left or up brings the next
     const int count = static_cast<int>(stations_of(page).size());
-    const int sheets = std::max(1, (count + 7) / 8);
+    const int sheets = std::max(1, (count + tiles_per_sheet() - 1) / tiles_per_sheet());
     const int next = station_sheet_ + (direction == "left" || direction == "up" ? 1 : -1);
     if (next >= 0 && next < sheets) {
       station_sheet_ = next;
@@ -1550,6 +1555,9 @@ int Engine::sheets_of(const cJSON *page) {
     const int per = rows_per_sheet(page);
     return std::max(1, (count + per - 1) / per);
   }
+  if constexpr (board::HAS_SCREEN_BUTTONS)   // its own buttons: more than its tiles on further sheets
+    if (type_of(page) == PageType::Buttons)
+      return std::max(1, (cJSON_GetArraySize(member(page, "buttons")) + tiles_per_sheet() - 1) / tiles_per_sheet());
   return 1;
 }
 
@@ -1996,7 +2004,8 @@ void Engine::draw_dots() {
 
 void Engine::on_message(const nextion::Message &m) {
   using Kind = nextion::Message::Kind;
-  ESP_LOGD("s3_display", "ENGINE_ON_MESSAGE: kind=%d name=%s text=%s", static_cast<int>(m.kind), m.name.c_str(), m.text.c_str());
+  ESP_LOGD("s3_display", "ENGINE_ON_MESSAGE: kind=%d name=%s text=%s", static_cast<int>(m.kind), m.name.c_str(),
+           shown_ == "keypad" ? "-" : m.text.c_str());   // (a code)
   // someone is using the panel (idle()) -- a slider moving, the colour wheel too; not a page that loaded (the
   // display reports every one, the night's black page too: it woke the screen again at once)
   const bool loaded = m.kind == Kind::Event && m.text.find("\"currentpage\"") != std::string::npos;
@@ -2078,7 +2087,8 @@ void Engine::on_message(const nextion::Message &m) {
 constexpr int64_t kSwipeQuietMs = 300;
 
 void Engine::on_event(const std::string &from, const std::string &component, const std::string &value) {
-  ESP_LOGD("s3_display", "ENGINE_ON_EVENT: from=%s component=%s value=%s", from.c_str(), component.c_str(), value.c_str());
+  ESP_LOGD("s3_display", "ENGINE_ON_EVENT: from=%s component=%s value=%s", from.c_str(), component.c_str(),
+           from == "keypad" ? "-" : value.c_str());
   if (component == "currentpage") {
     on_page_loaded(from);
     return;
@@ -2168,6 +2178,8 @@ void Engine::act(const std::string &page, const std::string &component, const st
 
   if (page == "buttons" && component.rfind("tile", 0) == 0 && value == "release") {
     int tile_index = component[4] - '1';
+    if constexpr (board::BUTTON_TILES > 9)
+      tile_index = atoi(component.c_str() + 4) - 1;
     ESP_LOGD("s3_display", "ACT_BUTTON: page=%s component=%s index=%d type=%d", page.c_str(), component.c_str(), tile_index, type_of(cfg));
     if (type_of(cfg) == PageType::MediaFavorites)
       favorites_event(cfg, tile_index);
@@ -2227,7 +2239,7 @@ void Engine::relay_tiles() {
   const cJSON *page = page_config(current_);
   if (!page || type_of(page) != PageType::Buttons || member(page, "group"))
     return;
-  for (int i = 0; i < 8; i++)
+  for (int i = 0; i < tiles_per_sheet(); i++)
     if (const cJSON *b = button_at(page, i); b && str(b, "action") == "relay") {
       batch_refresh([this, page, i] { draw_button(page, i); });
       button_rings(page, i);   // after the tile's picture is drawn, as a bound tile's (draw_buttons)
@@ -2328,6 +2340,9 @@ void Engine::button_relay(int index) {
       cb_.command(str(ref, "item"), relays_[index] ? "OFF" : "ON");
     return;
   }
+  if constexpr (board::HAS_CONNECTOR)   // none connected: nothing keeps it as its item is (follow_relays)
+    if (index >= relay_count() && has_state(ref))
+      relays_[index] = on(ref);
   relays_[index] = !relays_[index];
   if (cb_.relay)
     cb_.relay(index, relays_[index]);

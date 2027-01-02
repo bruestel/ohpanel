@@ -10,6 +10,7 @@
     ohpanel-logo-nspanel-dark.svg   the same for dark backgrounds
     ohpanel-logo-nspanel-pro(-dark).svg   the NSPanel Pro's edition ("for NSPanel Pro"),
                              for the Android app (android)
+    ohpanel-logo-s3-4848s040(-dark).svg   the ESP32-S3-4848S040's edition ("for S3-4848S040")
 
 The wordmark is set in Sora (shared/design/fonts, SIL Open Font License) and
 converted to outlines, so the files look the same without the font installed:
@@ -119,12 +120,14 @@ def main():
     for name, ink in (("ohpanel-logo.svg", INK), ("ohpanel-logo-dark.svg", INK_DARK)):
         with open(os.path.join(HERE, name), "w") as f:
             f.write(lockup(ink))
-    for stem, device in (("ohpanel-logo-nspanel", "NSPanel"), ("ohpanel-logo-nspanel-pro", "NSPanel Pro")):
+    for stem, device in (("ohpanel-logo-nspanel", "NSPanel"), ("ohpanel-logo-nspanel-pro", "NSPanel Pro"),
+                         ("ohpanel-logo-s3-4848s040", "S3-4848S040")):
         for suffix, ink, sub in (("", INK, SUB), ("-dark", INK_DARK, SUB_DARK)):
             with open(os.path.join(HERE, f"{stem}{suffix}.svg"), "w") as f:
                 f.write(edition_lockup(ink, sub, device))
     print("logo/: ohpanel-mark.svg, ohpanel-logo.svg, ohpanel-logo-dark.svg, "
-          "ohpanel-logo-nspanel(-dark).svg, ohpanel-logo-nspanel-pro(-dark).svg")
+          "ohpanel-logo-nspanel(-dark).svg, ohpanel-logo-nspanel-pro(-dark).svg, "
+          "ohpanel-logo-s3-4848s040(-dark).svg")
 
 
 if __name__ == "__main__":

@@ -29,11 +29,16 @@ class S3EngineSink : public appdisplay::Sink {
   // Whether sendxy=1 is active (confirmation screen reports raw touch points)
   bool sendxy_on() const { return sendxy_on_; }
 
+  void keypad_key(const std::string &area);   // a key let go: its touch area ("k1_hs", "back_hs")
+  std::string keypad_take();                  // a button let go: the code typed, gone with it
+
  private:
   S3Renderer *renderer_;
   S3LVGLRenderer *lvgl_renderer_;
   const bool unseen_;
   std::vector<nextion::Message> pending_;
+  std::string code_;                          // typed on the keypad
+  int places_ = 0, longest_ = 8, phone_ = 0;   // as the engine set them
   bool sendxy_on_ = false;  // sendxy=1 active: report raw touch points (confirmation screen)
 
   // Parse and execute a single Nextion command
@@ -62,10 +67,8 @@ class S3EngineSink : public appdisplay::Sink {
   void handle_sendxy(bool on);
   void handle_tsw(int page, int mode);
   void handle_code_txt(const std::string &text);
-  void handle_typed_txt(const std::string &text);
-  void handle_vis_typed(bool visible);
-  void handle_vis_message(bool visible);
-  void handle_ref(int page_id);
+  void keypad_places();
+  void handle_ref(const std::string &obj);
 };
 
 }  // namespace appdisplay::s3

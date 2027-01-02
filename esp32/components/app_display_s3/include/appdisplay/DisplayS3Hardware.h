@@ -14,6 +14,7 @@ namespace appdisplay::s3 {
 bool display_hardware_init();
 
 lv_obj_t *display_screen();
+lv_obj_t *display_layer();   // over every page
 
 // Serialize renderer writes with LVGL display refreshes.
 bool display_framebuffer_lock();

@@ -35,7 +35,7 @@ Engine::Box Engine::image_area() const {
   if (const auto pg = boxes_.find("qr"); pg != boxes_.end())
     if (const auto it = pg->second.find("qr_area"); it != pg->second.end())
       top = it->second.y;
-  return {kImageMargin, top, display_size_.visible_w - 2 * kImageMargin, display_size_.h - top - kImageBottom};
+  return {kImageMargin, top, display_size_.visible_w - 2 * kImageMargin, display_size_.h - others_room_ - top - kImageBottom};
 }
 
 /* The picture's address: the item's state where it is one (cover_source), else the page's "url"; "" for none. */

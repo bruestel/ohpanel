@@ -25,7 +25,6 @@ using namespace detail;
 // its own) and the favourites' star (a page of type "media_favorites").
 
 namespace {
-constexpr int kTilesPerSheet = 8;          // the favourites: a button page's tiles
 constexpr int64_t kLiveMs = 300;           // a slider moving sends this often at most
 constexpr int kCoverScale = 2;             // a cover's pixel, drawn 2 x 2 (Cover.h)
 constexpr int kArtRadius = 18;             // the art box's corners (boards/nspanel/nextion/layout.py ART_RADIUS)
@@ -34,7 +33,7 @@ constexpr int kCoverFillsPerIdle = 60;     // a cover drawn in parts, a rest bet
 // digits, 16 px above the baseline at 21, centred on the close cross's disc (y 8..32); the title's field stands higher
 constexpr int kRowFont = 3, kRowTop = 8, kRowH = 26;
 constexpr int kTitleX = 10, kCloseFromRight = 12 + 25, kClockGap = 10;
-constexpr int kTitleGrey = 50712;          // every page's title (boards/nspanel/nextion/ohpanel_hmi.py TITLE_GREY); the design's white here
+constexpr int kTitleGrey = 50712;          // every page's title (boards/nspanel/nextion/ohpanel_hmi.py TITLE_GREY)
 }  // namespace
 
 std::vector<Engine::Station> Engine::stations_of(const cJSON *page) const {
@@ -93,7 +92,7 @@ void Engine::draw_media(const cJSON *page) {
     media_title(page);
     media_clock();
   } else {
-    num("title", "pco", kTitleGrey);
+    num("title", "pco", board::HAS_SCREEN_BUTTONS ? theme_.text : kTitleGrey);
     txt("title", str(page, "title"));
   }
   media_refresh(page);   // the texts first: a field shown draws what it has
@@ -117,7 +116,7 @@ void Engine::draw_media(const cJSON *page) {
 void Engine::row_text(int x, int w, int xcen, const std::string &text) {
   const bool crop = bg_sent_ >= 0;
   send("xstr " + std::to_string(x) + "," + std::to_string(kRowTop) + "," + std::to_string(w) + "," +
-       std::to_string(kRowH) + "," + std::to_string(kRowFont) + "," + std::to_string(kTitleGrey) + "," +
+       std::to_string(kRowH) + "," + std::to_string(kRowFont) + "," + std::to_string(board::HAS_SCREEN_BUTTONS ? theme_.text : kTitleGrey) + "," +
        std::to_string(crop ? bg_sent_ : 0) + "," + std::to_string(xcen) + ",0," + (crop ? "0" : "3") + ",\"" +
        nextion::quote(text) + "\"");
 }
@@ -473,11 +472,13 @@ void Engine::draw_favorites(const cJSON *page) {
   for (const char *obj : {"title", "close", "dots", "swipe"})
     vis(obj, true);
   const std::vector<Station> list = stations_of(page);
-  const int sheets = std::max(1, static_cast<int>((list.size() + kTilesPerSheet - 1) / kTilesPerSheet));
+  const int sheets = std::max(1, static_cast<int>((list.size() + tiles_per_sheet() - 1) / tiles_per_sheet()));
   station_sheet_ = std::clamp(station_sheet_, 0, sheets - 1);
+  if constexpr (board::HAS_SCREEN_BUTTONS)
+    arrange("buttons", static_cast<int>(list.size()), sheets == 1);
   std::vector<std::string> shown;
-  for (int k = 0; k < kTilesPerSheet; k++) {
-    const int i = station_sheet_ * kTilesPerSheet + k;
+  for (int k = 0; k < tiles_per_sheet(); k++) {
+    const int i = station_sheet_ * tiles_per_sheet() + k;
     const std::string n = "tile" + std::to_string(k + 1);
     for (const char *part : {"_icon", "_value"})   // a button's: not here
       vis(n + part, false);
@@ -508,8 +509,8 @@ void Engine::draw_favorites(const cJSON *page) {
   // the sheets as dots
   txt("dots", sheets > 1 ? sheet_dots(sheets, station_sheet_) : "");
   // the logos over the icons, one per idle(): the page shows first
-  for (int k = 0; k < kTilesPerSheet; k++) {
-    const int i = station_sheet_ * kTilesPerSheet + k;
+  for (int k = 0; k < tiles_per_sheet(); k++) {
+    const int i = station_sheet_ * tiles_per_sheet() + k;
     const std::string field = "tile" + std::to_string(k + 1) + "_center";
     const Logo *logo = i < static_cast<int>(list.size()) ? logo_of(list[i].image) : nullptr;
     if (!logo) {
@@ -546,7 +547,7 @@ const cJSON *Engine::player_of(const cJSON *favorites) const {
    shown -- playing at once, with the station's name until it tells a title. */
 void Engine::favorites_event(const cJSON *page, int index) {
   const std::vector<Station> list = stations_of(page);
-  const int i = station_sheet_ * kTilesPerSheet + index;
+  const int i = station_sheet_ * tiles_per_sheet() + index;
   if (index < 0 || i >= static_cast<int>(list.size()))
     return;
   const cJSON *player = player_of(page);

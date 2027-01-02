@@ -148,9 +148,46 @@ class Engine {
   void set_relay(int index, bool on);
   void draw_wifi();
 
+  /* Home's buttons as a display that shows them as buttons to touch draws them (home.relay_style, as the NSPanel
+     Pro's; board::HAS_SCREEN_BUTTONS): what each says, whether it is on, and the colours of the background. */
+  struct ScreenButton {
+    bool shown = false, on = false;
+    bool toggles = false;   // a press switches it: on or off as asked for until openHAB says so
+    std::string label, info, icon;   // icon: its glyph
+    bool operator==(const ScreenButton &) const = default;
+  };
+  struct ScreenButtons {
+    static constexpr int kCount = 2;
+    std::string style;
+    bool low = false;
+    bool everywhere = false;   // home.relays_on "all"
+    ScreenButton button[kCount];
+    int accent = 0, text = 0, dim = 0, tile = 0, tile_text = 0, tile_dim = 0, tile_on = 0, tile_on_text = 0, pill = 0, track = 0;
+    bool ring = false, light = false;
+    bool any() const { return button[0].shown || button[1].shown; }
+    int room() const;   // what they take at the bottom of the screen, in px
+    bool operator==(const ScreenButtons &) const = default;
+  };
+  ScreenButtons screen_buttons() const;
+  bool screen_buttons_here(const ScreenButtons &b) const;   // the page on show has them
+  /* The room at the bottom that the buttons of `config` take on home and on the other pages: before set_config, which
+     draws the page. */
+  void rooms_of(const std::string &config, int &home, int &others) const;
+  std::string on_off(bool on) const;   // in the display language
+  void touch_tone();   // of a touch on them
+  /* A page's parts as its content needs them, as it is drawn: the rows of a list (`count` lines, the cards and the list
+     as high as there is room), a cover group's (one sheet: in the middle), a few stations' tiles larger, a caption
+     under its code (`count`: where that ends). Only a display that lays its pages out itself. */
+  static void on_arrange(std::function<void(const std::string &page, int count, bool spread)> how);
+  static void arrange(const std::string &page, int count, bool spread);
+  int rows_fit(const std::string &style) const;   // an entity page's rows to a sheet
+  void lay_out(int others, int tiles);   // the room those buttons take on the other pages; a button page's tiles there
+  void place_box(const std::string &page, const std::string &field, int x, int y, int w, int h);   // a page laid out anew
+
   /* What the display sends (its touches, the pages it loaded) -- while the
      link is up (Display.cpp keeps its own startup messages from here). */
   void on_message(const nextion::Message &message);
+  void finger_lost();   // a drag told with "tdrw" ends without "tdru"
 
   /* The link to the display (Display.cpp): up -- what the display shows is
      not known, the theme and the background are sent and the page drawn,
@@ -436,8 +473,8 @@ class Engine {
   std::string expected_;                   // physical page asked for, waiting for its load event
   std::string shown_;                      // physical page on screen
   bool building_buttons_ = false;          // draw_buttons shows the buttons itself, all at once
-  bool bar_[8] = {};                       // the tiles with a bar (a value in %), for draw_buttons to show
-  bool ring_[8] = {};                      // the tiles with a ring (on, a background with one), for it to draw
+  bool bar_[board::BUTTON_TILES] = {};                       // the tiles with a bar (a value in %), for draw_buttons to show
+  bool ring_[board::BUTTON_TILES] = {};                      // the tiles with a ring (on, a background with one), for it to draw
   void button_rings(const cJSON *page, int only = -1);   // the rings of the tiles that have one (draw_ring)
   int sheet_ = 0;                          // entity pages: which eight rows
   int dots_max_ = 8;                       // how many page dots fit in their field (manifest "dots")
@@ -531,7 +568,21 @@ class Engine {
      state (OhIcons.h); "" while not known or not in the table; any other name as it is. */
   std::string icon_name(const cJSON *ref, const std::string &name) const;
   const cJSON *button_raw(const cJSON *page, int i);
-  bool tile_shown_[8] = {};
+  bool tile_shown_[board::BUTTON_TILES] = {};
+  int tiles_ = board::BUTTON_TILES;        // a button page's as laid out (lay_out)
+  int tiles_per_sheet() const {
+    if constexpr (board::HAS_SCREEN_BUTTONS)
+      return tiles_;
+    else
+      return board::BUTTON_TILES;
+  }
+  int cover_rows_most() const {   // a cover group's rows to a sheet (layout.py COVERS_ROWS_N)
+    if constexpr (board::HAS_SCREEN_BUTTONS)
+      return others_room_ ? 4 : 5;
+    else
+      return 4;
+  }
+  int others_room_ = 0;                    // at the bottom of every page but home, for home's buttons (lay_out)
   std::string toggle_command(const cJSON *ref) const;
   int picture(const std::string &slot, const std::string &name) const;
   int weather_pic(const cJSON *ref, const char *slot) const;

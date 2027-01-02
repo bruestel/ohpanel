@@ -75,6 +75,13 @@ struct LayoutObject {
   int16_t f = 0;                         // font ID for text objects
   uint16_t bco1 = 0;                     // slider accent colour
   bool visible = true;
+  int16_t radius = -1, inset = 0;        // its picture is a box of one colour: the corners, how far in it is; -1: a picture
+  uint8_t pco_theme = 0, bco_theme = 0;  // the background's colour it takes when its page loads (S3Renderer.cpp kThemeVars), 0: its own
+  int16_t places = -1;                   // its places at the other heights of the page (S3Renderer::places_)
+};
+
+struct Place {
+  int16_t x = 0, y = 0, w = 0, h = 0;
 };
 
 struct DirtyRect {
@@ -117,7 +124,9 @@ struct TouchEvent {
   Type type = Type::Release;
   int16_t x = 0, y = 0;
   std::string component; // touch area name from layout
+  std::string name;      // ... of the area itself (a keypad's keys are all "key")
   std::string value;     // e.g. "release", "pressed", or slider Value name
+  int16_t area_x = 0, area_y = 0, area_w = 0, area_h = 0;   // where the touch area is
 };
 
 // Slider value name convention: for tags >4 chars, "tag+s" while moving,
@@ -252,6 +261,13 @@ class S3Renderer {
   // Returns and clears the pending panel-update regions. Call while holding
   // the display framebuffer lock.
   size_t take_dirty_rects(DirtyRect *rects, size_t capacity);
+  // The pages laid out anew for the room home's relay buttons take: on home, on the others (px at the bottom). Each
+  // object of theirs that has other places then: `moved`. The page shown is to be loaded again.
+  void lay_out(int home_room, int others_room,
+               const std::function<void(const std::string &page, const LayoutObject &object)> &moved);
+  // The page shown as what is on it needs it (Engine::arrange): the same objects, elsewhere, of another size.
+  void arrange(const std::string &page, int count, bool spread,
+               const std::function<void(const std::string &page, const LayoutObject &object)> &moved);
   const Manifest &manifest() const { return manifest_; }
   const std::unordered_map<std::string, LayoutObject> &objects() const { return objects_; }
   const std::unordered_map<std::string, LayoutObject> &visible_objects() const { return visible_objects_; }
@@ -336,6 +352,7 @@ class S3Renderer {
   // Theme application: set th_* colours from manifest theme_vars and
   // per-background theme data. Called at page load.
   void apply_theme();
+  void theme_page();
 
   // Visibility defaults from HMI page-load rules (hidden_until_drawn, no_close_on_start, etc.).
   // After page load, objects visible according to these rules.
@@ -365,6 +382,9 @@ class S3Renderer {
   // Layout objects and page metadata (geometry already transformed by gen_s3.py).
   std::unordered_map<std::string, LayoutObject> objects_;
   std::unordered_map<std::string, PageLayout> page_layout_;
+  int others_height_ = 480;     // of the pages but home
+  std::vector<int> heights_;    // the heights of a page there are places for (gen_s3.py), the display's first
+  std::vector<Place> places_;   // of each object that moves (LayoutObject::places) one for each height
   // Which objects are currently visible on the displayed page.
   std::unordered_map<std::string, LayoutObject> visible_objects_;
   // Current page name.

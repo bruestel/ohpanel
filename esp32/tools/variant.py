@@ -4,7 +4,7 @@ The panel variant a firmware is built for, and the files that differ by it:
     eu            the NSPanel EU (landscape, its frame hiding the rightmost 30 px), PlatformIO environment nspanel
     us            the NSPanel US (portrait), environment nspanel-us
     us-landscape  the NSPanel US mounted on its side, its buttons on the right, environment nspanel-us-landscape
-    s3-4848s040   the ESP32-S3-4848S040 4.0" 480x480 panel, environment s3-4848s040
+    s3-4848s040   the ESP32-S3-4848S040 (Guition, Sunton, JCZN), 480x480, environment s3-4848s040
 
 A build hook takes it from its PlatformIO environment (custom_variant, platformio.ini), everything else from
 OHPANEL_VARIANT (eu when unset) -- as boards/nspanel/nextion/build.sh hands it to the design's scripts

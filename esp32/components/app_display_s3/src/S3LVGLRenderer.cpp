@@ -1,6 +1,7 @@
 #include "appdisplay/S3LVGLRenderer.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <utility>
@@ -264,6 +265,9 @@ lv_obj_t *S3LVGLRenderer::create_label(lv_obj_t *parent, int16_t x, int16_t y,
   }
   lv_obj_t *label = lv_label_create(parent);
   style_box(label, background, false);
+  // a text too wide for its field in the next smaller font, if it fits then (as the NSPanel Pro's fitEm)
+  if (font_id >= 1 && font_id <= 3 && !fits(font_id, text, w) && fits(font_id - 1, text, w))
+    font_id--;
   FontView *font_view = font(font_id);
   if (font_view)
     lv_obj_set_style_text_font(label, &font_view->font, 0);
@@ -280,6 +284,49 @@ lv_obj_t *S3LVGLRenderer::create_label(lv_obj_t *parent, int16_t x, int16_t y,
   return label;
 }
 
+bool S3LVGLRenderer::fits(int font_id, const std::string &text, int width) {
+  const FontView *view = font(font_id);
+  if (!view)
+    return false;
+  lv_point_t size;
+  lv_text_get_size(&size, text.c_str(), &view->font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+  return size.x <= width;
+}
+
+// The page dots, one a sheet, the one shown larger (EntitiesPage.kt SheetDots).
+// How many dots a text of them is, and which is lit (-1: none).
+int S3LVGLRenderer::dots_in(const std::string &text, int &lit) {
+  static const std::string on = icon_glyph("circle-medium");
+  int n = 0;
+  lit = -1;
+  for (size_t at = 0; !on.empty() && at + on.size() <= text.size(); at += on.size(), n++)   // three bytes each
+    if (text.compare(at, on.size(), on) == 0)
+      lit = n;
+  return n;
+}
+
+Dots S3LVGLRenderer::dots() const {
+  const auto it = model_.visible_objects().find(model_.current_page() + "_dots");
+  Dots d;
+  if (it == model_.visible_objects().end() || !it->second.visible)
+    return d;
+  const LayoutObject &o = it->second;
+  d.count = dots_in(o.txt, d.lit);
+  if (d.lit < 0)
+    d.count = 0;
+  d.cx = o.x + o.w / 2;
+  d.cy = o.y + o.h / 2;
+  d.colour = o.pco;
+  const std::string &page = model_.current_page();
+  if (page == "buttons" || page == "covers" || page.starts_with("entities"))   // not weather: the title is the day's
+    d.top = 42;   // the title and the cross; what is below begins at 43
+  if (page == "covers")   // the whole group and its presets too
+    for (const char *name : {"covers_all_hs", "covers_preset1_hs"})
+      if (const auto at = model_.visible_objects().find(name); at != model_.visible_objects().end() && at->second.visible)
+        d.top = std::max(d.top, at->second.y + at->second.h + 2);
+  return d;
+}
+
 void S3LVGLRenderer::create_picture(lv_obj_t *parent, int16_t x, int16_t y,
                                      int16_t w, int16_t h, int pic_id,
                                      int src_x, int src_y) {
@@ -292,6 +339,43 @@ void S3LVGLRenderer::create_picture(lv_obj_t *parent, int16_t x, int16_t y,
   lv_obj_set_size(img, source->descriptor.header.w, source->descriptor.header.h);
 }
 
+void S3LVGLRenderer::create_picture(lv_obj_t *parent, const LayoutObject &obj, int pic_id) {
+  if (obj.radius < 0) {
+    create_picture(parent, obj.x, obj.y, obj.w, obj.h, pic_id);
+    if (model_.has_animation(pic_id)) {
+      if (lv_obj_t *img = lv_obj_get_child(parent, -1); img && unseen_) {
+        const int w = lv_obj_get_style_width(img, 0), h = lv_obj_get_style_height(img, 0);
+        std::vector<uint8_t> frame;
+        bool missing = false;
+        if (weather_still(pic_id, w, h, model_.current_page() != "weather", frame, missing,
+                          [&](std::vector<uint8_t> &json) { return model_.animation(pic_id, json); }))
+        {
+          if (const Image *const still = store("still", std::move(frame), w, h, true))
+            lv_image_set_src(img, &still->descriptor);
+        } else if (missing) {
+          lv_obj_add_flag(img, LV_OBJ_FLAG_HIDDEN);   // it comes in a moment; the still one looks another way: it would jump
+        }
+      } else if (img)
+        weather_show(img, pic_id, lv_obj_get_style_width(img, 0), lv_obj_get_style_height(img, 0), model_.current_page() != "weather",
+                     [&](std::vector<uint8_t> &json) { return model_.animation(pic_id, json); });
+    }
+    return;
+  }
+  const Image *colour = image(pic_id, 0, 0, 1, 1);
+  if (!colour)
+    return;
+  uint16_t rgb = 0;
+  std::memcpy(&rgb, colour->data.data(), 2);
+  lv_obj_t *box = lv_obj_create(parent);
+  style_box(box, rgb, true);
+  const int w = obj.w - 2 * obj.inset, h = obj.h - 2 * obj.inset;
+  lv_obj_set_style_radius(box, std::min<int>(obj.radius, std::min(w, h) / 2), 0);
+  if (colour->descriptor.header.cf == LV_COLOR_FORMAT_RGB565A8)
+    lv_obj_set_style_bg_opa(box, colour->data[2], 0);
+  lv_obj_set_pos(box, obj.x + obj.inset, obj.y + obj.inset);
+  lv_obj_set_size(box, w, h);
+}
+
 void S3LVGLRenderer::create_object(lv_obj_t *parent, const LayoutObject &obj) {
   if (!obj.visible || obj.w <= 0 || obj.h <= 0)
     return;
@@ -299,12 +383,16 @@ void S3LVGLRenderer::create_object(lv_obj_t *parent, const LayoutObject &obj) {
   switch (obj.type) {
     case ObjectType::ValueText:
     case ObjectType::ScrollText:
+      if (obj.name == "dots")
+        return;   // dots()
+      if (obj.sta == 2 && obj.pic >= 0)   // on a picture (home's badges)
+        create_picture(parent, obj.x, obj.y, obj.w, obj.h, obj.pic);
       create_label(parent, obj.x, obj.y, obj.w, obj.h, obj.f, obj.pco,
                    obj.xc, obj.yc, obj.txt, obj.sta, obj.bco);
       break;
 
     case ObjectType::Picture:
-      create_picture(parent, obj.x, obj.y, obj.w, obj.h, obj.pic);
+      create_picture(parent, obj, obj.pic);
       break;
 
     case ObjectType::Button: {
@@ -315,7 +403,7 @@ void S3LVGLRenderer::create_object(lv_obj_t *parent, const LayoutObject &obj) {
         lv_obj_set_pos(box, obj.x, obj.y);
         lv_obj_set_size(box, obj.w, obj.h);
       }
-      create_picture(parent, obj.x, obj.y, obj.w, obj.h, picture_id);
+      create_picture(parent, obj, picture_id);
       if (!obj.txt.empty())
         create_label(parent, obj.x, obj.y, obj.w, obj.h, obj.f, obj.pco,
                      obj.xc, obj.yc, obj.txt);
@@ -533,7 +621,7 @@ bool S3LVGLRenderer::sync() {
 
   const PageLayout *layout = model_.current_layout();
   if (page_changed && layout && layout->background)
-    create_picture(screen_, 0, 0, 480, 480, layout->pic);
+    create_picture(screen_, 0, 0, 480, 480, model_.background_picture(*layout));
   if (layout) {
     const auto &objects = model_.visible_objects();
     for (const std::string &key : layout->order) {
@@ -568,6 +656,74 @@ bool S3LVGLRenderer::sync() {
     lv_obj_invalidate(screen_);
   }
   rendered_revision_ = model_.revision();
+  const bool loaded = rendered_loads_ != model_.loads();
+  rendered_loads_ = model_.loads();
+  return loaded;
+}
+
+bool S3LVGLRenderer::press(const TouchEvent &area, uint16_t light) {
+  press_end();
+  const PageLayout *layout = model_.current_layout();
+  if (!layout || rendered_page_ != model_.current_page())
+    return false;
+  // a picture in the area (a tile, the cross in its corner): it is what is pressed
+  LayoutBox at{area.area_x, area.area_y, area.area_w, area.area_h};
+  for (const std::string &key : layout->order) {
+    const auto it = rendered_objects_.find(key);
+    if (it == rendered_objects_.end())
+      continue;
+    const LayoutObject &obj = it->second;
+    if (!obj.visible || (obj.type != ObjectType::Picture && obj.type != ObjectType::Button) || obj.x < area.area_x ||
+        obj.y < area.area_y || obj.x + obj.w > area.area_x + area.area_w || obj.y + obj.h > area.area_y + area.area_h)
+      continue;
+    if (obj.radius >= 0) {
+      const auto group = object_groups_.find(key);
+      lv_obj_t *box = group == object_groups_.end() ? nullptr : lv_obj_get_child(group->second, 0);
+      if (!box)
+        return true;
+      const int w = obj.w - 2 * obj.inset, h = obj.h - 2 * obj.inset, by = std::max(2, std::min(w, h) * 3 / 100);
+      lv_obj_set_pos(box, obj.x + obj.inset + by, obj.y + obj.inset + by);
+      lv_obj_set_size(box, w - 2 * by, h - 2 * by);
+      if (std::min(w, h) > 2 * obj.radius + 2 * by)   // a field near a corner still lies on it
+        lv_obj_set_style_radius(box, std::max(0, obj.radius - 2 * by), 0);
+      pressed_ = key;
+      return true;
+    }
+    at = {obj.x, obj.y, obj.w, obj.h};
+    break;
+  }
+  press_light_ = lv_obj_create(lv_display_get_layer_top(lv_obj_get_display(screen_)));
+  style_box(press_light_, light, true);
+  lv_obj_set_style_bg_opa(press_light_, 44, 0);
+  lv_obj_set_style_radius(press_light_, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_pos(press_light_, at.x, at.y);
+  lv_obj_set_size(press_light_, at.w, at.h);
+  return true;
+}
+
+void S3LVGLRenderer::press_end() {
+  if (press_light_) {
+    lv_obj_delete(press_light_);
+    press_light_ = nullptr;
+  }
+  const auto it = pressed_.empty() ? rendered_objects_.end() : rendered_objects_.find(pressed_);
+  const auto group = pressed_.empty() ? object_groups_.end() : object_groups_.find(pressed_);
+  pressed_.clear();
+  if (it == rendered_objects_.end() || group == object_groups_.end())   // another page
+    return;
+  const LayoutObject &obj = it->second;
+  if (lv_obj_t *box = lv_obj_get_child(group->second, 0)) {
+    lv_obj_set_pos(box, obj.x + obj.inset, obj.y + obj.inset);
+    lv_obj_set_size(box, obj.w - 2 * obj.inset, obj.h - 2 * obj.inset);
+    lv_obj_set_style_radius(box, std::min<int>(obj.radius, std::min(obj.w, obj.h) / 2 - obj.inset), 0);
+  }
+}
+
+void S3LVGLRenderer::raise(const std::string &key) {
+  ImmediateOp op;
+  op.kind = ImmediateOp::Kind::Raise;
+  op.text = key;
+  add_immediate(std::move(op));
 }
 
 void S3LVGLRenderer::immediate_fill(int16_t x, int16_t y, int16_t w, int16_t h,
@@ -575,8 +731,166 @@ void S3LVGLRenderer::immediate_fill(int16_t x, int16_t y, int16_t w, int16_t h,
   ImmediateOp op;
   op.kind = ImmediateOp::Kind::Fill;
   op.x = x; op.y = y; op.w = w; op.h = h; op.colour = colour;
-  immediate_ops_.push_back(op);
-  create_immediate(immediate_ops_.back());
+  add_immediate(std::move(op));
+}
+
+/* The ring's picture, a square around it: each pixel by its distance from the arc, so that edges and ends are smooth. */
+lv_area_t S3LVGLRenderer::draw_ring(const Ring &ring, int side, std::vector<uint8_t> &data, const Ring *from) {
+  constexpr float kPi = 3.14159265f, kSweep = 1.5f * kPi;   // from the lower left, clockwise
+  struct Rgb {
+    float r, g, b;
+  };
+  const auto rgb = [](uint16_t c) {
+    return Rgb{(c >> 11) * 255 / 31.f, (c >> 5 & 63) * 255 / 63.f, (c & 31) * 255 / 31.f};
+  };
+  const float scale = ring.r / 112.f, half = 7 * scale, knob = 11 * scale;   // as in the app
+  const float middle = side / 2, reach = knob + 3 * scale + 1;
+  const float inner = std::max(0.f, ring.r - reach), outer = ring.r + reach;
+  const auto end_of = [&](float angle, float &x, float &y) {   // an angle from the ring's start
+    x = ring.r * std::cos(0.75f * kPi + angle);
+    y = ring.r * std::sin(0.75f * kPi + angle);
+  };
+  const float filled = kSweep * std::clamp(ring.share, 0.f, 1.f);
+  float start_x, start_y, stop_x, stop_y, fill_x, fill_y;
+  end_of(0, start_x, start_y);
+  end_of(kSweep, stop_x, stop_y);
+  end_of(filled, fill_x, fill_y);
+  const auto distance = [](float x, float y, float to_x, float to_y) {
+    return std::sqrt((x - to_x) * (x - to_x) + (y - to_y) * (y - to_y));
+  };
+  const Rgb track = rgb(ring.track), fill = rgb(ring.fill), knob_colour = rgb(ring.knob);
+  Rgb blend[65];
+  for (int i = 0; ring.gradient && i <= 64; ++i) {   // #00a0ff to #ff2828
+    const float f = std::pow(i / 64.f, ring.curve);
+    blend[i] = {255 * f, 160 - 120 * f, 255 - 215 * f};
+  }
+
+  const size_t pixels = static_cast<size_t>(side) * side;
+  lv_area_t part{0, 0, side - 1, side - 1};
+  if (from && from->share >= 0 && ring.share >= 0 && from->r == ring.r && from->locked == ring.locked &&
+      from->gradient == ring.gradient && from->curve == ring.curve && from->track == ring.track && from->fill == ring.fill &&
+      from->knob == ring.knob) {
+    // it follows a finger: the square around the way from the end before to this one
+    const float was = kSweep * std::clamp(from->share, 0.f, 1.f);
+    float left = side, top = side, right = 0, bottom = 0;
+    for (int i = 0; i <= 32; ++i) {
+      float x, y;
+      end_of(was + (filled - was) * i / 32, x, y);
+      left = std::min(left, middle + x);
+      right = std::max(right, middle + x);
+      top = std::min(top, middle + y);
+      bottom = std::max(bottom, middle + y);
+    }
+    const float room = reach + 2;   // the knob with its shadow, and the arc between two of these points
+    part = {std::max<int32_t>(0, left - room), std::max<int32_t>(0, top - room),
+            std::min<int32_t>(side - 1, right + room), std::min<int32_t>(side - 1, bottom + room)};
+    for (int y = part.y1; y <= part.y2; ++y) {
+      const size_t at = static_cast<size_t>(y) * side + part.x1, n = part.x2 - part.x1 + 1;
+      std::memset(&data[at * 2], 0, n * 2);
+      std::memset(&data[pixels * 2 + at], 0, n);
+    }
+  } else {
+    data.assign(pixels * 3, 0);
+  }
+  for (int py = part.y1; py <= part.y2; ++py)
+    for (int px = part.x1; px <= part.x2; ++px) {
+      const float x = px - middle, y = py - middle, square = x * x + y * y;
+      if (square < inner * inner || square > outer * outer)
+        continue;
+      Rgb c{0, 0, 0};
+      float a = 0;
+      const auto over = [&](const Rgb &top, float alpha) {
+        if (alpha <= 0)
+          return;
+        const float sum = alpha + a * (1 - alpha), t = alpha / sum;
+        c = {c.r + (top.r - c.r) * t, c.g + (top.g - c.g) * t, c.b + (top.b - c.b) * t};
+        a = sum;
+      };
+      const auto cover = [](float radius, float d) { return std::clamp(radius + 0.5f - d, 0.f, 1.f); };
+      const float beside = std::fabs(std::sqrt(square) - ring.r);
+      float angle = std::atan2(y, x) - 0.75f * kPi;
+      if (angle < 0)
+        angle += 2 * kPi;
+      const float ends = std::min(distance(x, y, start_x, start_y), distance(x, y, stop_x, stop_y));
+      over(track, cover(half, angle <= kSweep ? beside : ends));
+      if (ring.share >= 0) {
+        const float round = std::min(distance(x, y, start_x, start_y), distance(x, y, fill_x, fill_y));
+        const float part = angle <= kSweep ? angle / kSweep : angle < 1.75f * kPi ? 1.f : 0.f;   // below: the nearer end's
+        over(ring.gradient ? blend[static_cast<int>(part * 64 + 0.5f)] : fill, cover(half, angle <= filled ? beside : round));
+        if (!ring.locked) {
+          over({0, 0, 0}, 0.28f * cover(knob + 1.5f * scale, distance(x, y, fill_x, fill_y + 1.5f * scale)));
+          over(knob_colour, cover(knob, distance(x, y, fill_x, fill_y)));
+        }
+      }
+      const size_t at = static_cast<size_t>(py) * side + px;
+      const uint16_t v = static_cast<uint16_t>(static_cast<int>(c.r * 31 / 255 + 0.5f) << 11 |
+                                               static_cast<int>(c.g * 63 / 255 + 0.5f) << 5 |
+                                               static_cast<int>(c.b * 31 / 255 + 0.5f));
+      std::memcpy(&data[at * 2], &v, 2);
+      data[pixels * 2 + at] = static_cast<uint8_t>(a * 255 + 0.5f);
+    }
+  return part;
+}
+
+void S3LVGLRenderer::immediate_ring(const Ring &ring) {
+  const int side = 2 * static_cast<int>(std::ceil(ring.r * (1 + 15 / 112.f) + 2));
+  const auto x = static_cast<int16_t>(ring.cx - side / 2), y = static_cast<int16_t>(ring.cy - side / 2);
+  for (ImmediateOp &op : immediate_ops_)   // it moves under a finger: the same picture drawn anew
+    if (op.kind == ImmediateOp::Kind::Ring && op.w == side && op.x == x && op.y == y)
+      if (const auto it = images_.find(op.text); it != images_.end()) {
+        const lv_area_t part = draw_ring(ring, side, it->second->data, &it->second->ring);
+        it->second->ring = ring;
+        it->second->descriptor.data = it->second->data.data();
+        for (lv_obj_t *object : op.objects) {
+          lv_area_t at;
+          lv_obj_get_coords(object, &at);
+          at = {at.x1 + part.x1, at.y1 + part.y1, at.x1 + part.x2, at.y1 + part.y2};
+          lv_obj_invalidate_area(object, &at);
+        }
+        return;
+      }
+  auto made = std::make_shared<Image>();
+  draw_ring(ring, side, made->data);
+  made->ring = ring;
+  made->page = page_count_;
+  auto &header = made->descriptor.header;
+  header.magic = LV_IMAGE_HEADER_MAGIC;
+  header.cf = LV_COLOR_FORMAT_RGB565A8;
+  header.w = header.h = static_cast<uint16_t>(side);
+  header.stride = static_cast<uint16_t>(side * 2);
+  made->descriptor.data_size = static_cast<uint32_t>(made->data.size());
+  made->descriptor.data = made->data.data();
+  ImmediateOp op;
+  op.kind = ImmediateOp::Kind::Ring;
+  op.x = x; op.y = y; op.w = op.h = static_cast<int16_t>(side);
+  op.text = "ring" + std::to_string(++ring_count_);   // its own: the page before may still show one
+  op.held = images_[op.text] = std::move(made);
+  add_immediate(std::move(op));
+}
+
+void S3LVGLRenderer::immediate_cover(int16_t x, int16_t y, const std::shared_ptr<Cover> &cover) {
+  if (!cover || cover->strips.empty())
+    return;
+  auto made = std::make_shared<Image>();
+  made->cover = cover;
+  made->page = page_count_;
+  for (const std::vector<uint8_t> &strip : cover->strips) {
+    lv_image_dsc_t &d = made->strips.emplace_back();
+    d.header.magic = LV_IMAGE_HEADER_MAGIC;
+    d.header.cf = LV_COLOR_FORMAT_RGB565A8;
+    d.header.w = static_cast<uint16_t>(cover->w);
+    d.header.h = static_cast<uint16_t>(strip.size() / 3 / cover->w);
+    d.header.stride = static_cast<uint16_t>(cover->w * 2);
+    d.data_size = static_cast<uint32_t>(strip.size());
+    d.data = strip.data();
+  }
+  ImmediateOp op;
+  op.kind = ImmediateOp::Kind::Cover;
+  op.x = x; op.y = y; op.w = static_cast<int16_t>(cover->w); op.h = static_cast<int16_t>(cover->h);
+  op.text = "cover" + std::to_string(++ring_count_);
+  op.fade = rendered_page_ == model_.current_page();
+  op.held = images_[op.text] = std::move(made);
+  add_immediate(std::move(op));
 }
 
 void S3LVGLRenderer::immediate_cir(int16_t x, int16_t y, int16_t r,

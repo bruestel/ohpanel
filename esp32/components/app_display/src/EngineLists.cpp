@@ -42,7 +42,7 @@ std::vector<std::string> button_parts(bool centred) {
    members of the sheet shown. */
 const cJSON *Engine::button_raw(const cJSON *page, int i) {
   if (!member(page, "group"))
-    return slot(page, "buttons", i);
+    return slot(page, "buttons", board::HAS_SCREEN_BUTTONS ? sheet_ * tiles_per_sheet() + i : i);
   const cJSON *row = cJSON_GetArrayItem(rows_of(page), sheet_ * rows_per_sheet(page) + i);
   return cJSON_IsObject(row) ? row : nullptr;
 }
@@ -150,8 +150,15 @@ void Engine::draw_buttons(const cJSON *page) {
     if (const int sheets = sheets_of(page); !in_swipe_row())   // in the swipe row its dots instead (draw_dots)
       txt("dots", sheets > 1 ? sheet_dots(sheets, sheet_) : "");
   }
+  if constexpr (board::HAS_SCREEN_BUTTONS)
+    if (!member(page, "group") && !in_swipe_row()) {
+      const int sheets = sheets_of(page);
+      txt("dots", sheets > 1 ? sheet_dots(sheets, sheet_) : "");
+    }
+  if constexpr (board::HAS_SCREEN_BUTTONS)
+    arrange("buttons", 0, false);
   building_buttons_ = true;
-  for (int i = 0; i < 8; i++) {
+  for (int i = 0; i < tiles_per_sheet(); i++) {
     const cJSON *b = button_raw(page, i);
     tile_shown_[i] = b && visible(b);
     if (b && (member(b, "item") || member(b, "visible") || member(b, "value_style")))
@@ -172,7 +179,7 @@ void Engine::draw_buttons(const cJSON *page) {
   }
   building_buttons_ = false;
   send("ref_stop");
-  for (int i = 0; i < 8; i++)
+  for (int i = 0; i < tiles_per_sheet(); i++)
     if (const cJSON *b = button_at(page, i)) {
       const std::string n = "tile" + std::to_string(i + 1);
       for (const std::string &part : button_parts(centred(b, style_of(b))))
@@ -189,7 +196,7 @@ void Engine::draw_buttons(const cJSON *page) {
 void Engine::button_rings(const cJSON *page, int only) {
   if (!theme_.ring || shown_ != "buttons" || type_of(page) != PageType::Buttons)
     return;
-  for (int i = only < 0 ? 0 : only; i < (only < 0 ? 8 : only + 1); i++)
+  for (int i = only < 0 ? 0 : only; i < (only < 0 ? tiles_per_sheet() : only + 1); i++)
     if (button_at(page, i))   // an empty slot's ring is forgotten (draw_button), not painted over on the background
       ring_at("buttons", "tile" + std::to_string(i + 1) + "_pic", ring_[i], 20);   // the tiles' corners: 20 px
 }
@@ -197,6 +204,8 @@ void Engine::button_rings(const cJSON *page, int only) {
 /* An entity page's style ("style": list, cards, rows): the cards hold eight a
    sheet, the list and the rows seven. A group's button page: its eight tiles. */
 int Engine::rows_per_sheet(const cJSON *page) const {
+  if constexpr (board::HAS_SCREEN_BUTTONS)
+    return type_of(page) == PageType::Buttons ? tiles_per_sheet() : rows_fit(str(page, "style"));
   return type_of(page) == PageType::Buttons || str(page, "style") == "cards" ? 8 : 7;
 }
 
@@ -315,7 +324,8 @@ void Engine::ask_group(const cJSON *page) {
 void Engine::redraw_rows(const cJSON *page) {
   const cJSON *rows = rows_of(page);
   const int count = cJSON_IsArray(rows) ? cJSON_GetArraySize(rows) : 0;
-  sheet_ = std::min(sheet_, std::max(0, (count - 1) / rows_per_sheet(page)));
+  const int last = board::HAS_SCREEN_BUTTONS ? sheets_of(page) - 1 : (count - 1) / rows_per_sheet(page);   // (there buttons of its own on several, too)
+  sheet_ = std::min(sheet_, std::max(0, last));
   bindings_.clear();
   if (type_of(page) == PageType::Buttons)
     draw_buttons(page);
@@ -464,6 +474,8 @@ void Engine::draw_entities(const cJSON *page, const std::string &physical) {
         cb_.label(str(r, "item"), label, kLabelAgeS);
   }
   const int sheets = sheets_of(page);
+  if constexpr (board::HAS_SCREEN_BUTTONS)
+    arrange(physical, cJSON_GetArraySize(all), sheets == 1 && !member(page, "group") && !member(page, "feed"));
   // the sheets as dots at the bottom, the one shown full -- in the swipe row its dots instead (draw_dots), not these
   // first
   if (!in_swipe_row()) {

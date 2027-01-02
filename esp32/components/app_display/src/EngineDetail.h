@@ -15,12 +15,13 @@ namespace detail {
 
 
 // Colours of the Arduino firmware, RGB565.
+// the font a pill's label is cut in: the smallest it is drawn in (Engine::pill)
+inline constexpr int kPillCut = board::HAS_SCREEN_BUTTONS ? 1 : 2;
 inline constexpr int kWhite = 65535;
 inline constexpr int kBlack = 0;
 inline constexpr int kBlue = 1055;
 inline constexpr int kDarkGrey = 10597;
 inline constexpr int kLightGrey = 52857;
-inline constexpr int kCoverRowsPerSheet = 4;   // the cover group page's member rows (layout.py COVERS_ROWS_N)
 
 // Pictures of the design.
 

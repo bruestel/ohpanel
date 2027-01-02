@@ -289,12 +289,73 @@ bool S3Renderer::init(const uint8_t *manifest_json_z, size_t manifest_z_size,
     ESP_LOGE("s3_display", "Layout decode failed");
     return false;
   }
-  // gen_s3.py already emits the 480x480 geometry (x += 15, y = round(y * 1.5));
-  // do not transform the coordinates a second time here.
   ESP_LOGI("s3_display", "Building renderer lookups");
   build();  // build lookups, resolve picture IDs, etc.
   ESP_LOGI("s3_display", "S3Renderer initialized successfully");
   return true;
+}
+
+void S3Renderer::lay_out(int home_room, int others_room,
+                         const std::function<void(const std::string &, const LayoutObject &)> &moved) {
+  if (heights_.empty())
+    return;
+  others_height_ = heights_.front() - others_room;
+  for (const auto &[page, layout] : page_layout_) {
+    const int height = heights_.front() - (page == "home" || page == "home_clock" ? home_room : others_room);
+    // the highest that fits over them
+    size_t k = 0;
+    while (k + 1 < heights_.size() && heights_[k] > height)
+      k++;
+    for (const auto *keys : {&layout.order, &layout.touch})
+      for (const std::string &key : *keys)
+        if (const auto it = objects_.find(key); it != objects_.end() && it->second.places >= 0) {
+          LayoutObject &obj = it->second;
+          const Place &at = places_[obj.places + k];
+          obj.x = at.x, obj.y = at.y, obj.w = at.w, obj.h = at.h;
+          if (obj.type == ObjectType::Slider && obj.h > obj.w)   // an upright one's handle, across it
+            obj.wid = obj.w;
+          moved(page, obj);
+        }
+  }
+}
+
+/* The design's fixed colours, by where they sit: what boards/nspanel/nextion/ohpanel_hmi.py fixed_colours() has the
+   pages take from the background's variables as they load. */
+namespace {
+constexpr const char *kThemeVars[] = {"", "th_text", "th_dim", "th_title", "th_ttext", "th_tdim", "th_tile", "th_pill"};
+constexpr int kWhite = 65535, kLightGrey = 52857, kTitleGrey = 50712, kWifiGrey = 33808, kTile = 10597, kPill = 14855;
+
+void theme_roles(LayoutObject &obj) {
+  if (obj.type != ObjectType::ValueText && obj.type != ObjectType::ScrollText && obj.type != ObjectType::Button)
+    return;
+  const bool tile = (obj.sta == 1 && (obj.bco == kTile || obj.bco == kPill)) ||
+                    (obj.sta == 2 && obj.type == ObjectType::Button);
+  if (obj.sta == 1 && tile)
+    obj.bco_theme = obj.bco == kTile ? 6 : 7;
+  if (!tile && obj.sta != 0)
+    return;
+  if (obj.pco == kWhite)
+    obj.pco_theme = tile ? 4 : 1;
+  else if (obj.pco == kTitleGrey && !tile)
+    obj.pco_theme = 3;
+  else if (obj.pco == kLightGrey || obj.pco == kTitleGrey || obj.pco == kWifiGrey)
+    obj.pco_theme = tile ? 5 : 2;
+}
+}  // namespace
+
+void S3Renderer::theme_page() {
+  const auto take = [this](uint8_t role, uint16_t &colour) {
+    if (const auto it = role ? theme_.find(kThemeVars[role]) : theme_.end(); it != theme_.end())
+      colour = clip_colour(it->second);
+  };
+  for (auto &[key, obj] : visible_objects_) {
+    take(obj.pco_theme, obj.pco);
+    take(obj.bco_theme, obj.bco);
+    if (obj.name == "close" && bg_close_ >= 0)
+      obj.pic = resolve_picture_id(bg_close_);
+    if (no_close_ && (obj.name == "close" || obj.name == "close_hs"))
+      obj.visible = false;
+  }
 }
 
 void S3Renderer::build() {
@@ -306,6 +367,7 @@ void S3Renderer::build() {
     if (obj.pic2 >= 0) {
       obj.pic2 = resolve_picture_id(obj.pic2);
     }
+    theme_roles(obj);
     // Make every object initially visible; visibility defaults applied at page load.
     obj.visible = true;
     visible_objects_[name] = obj;
@@ -356,6 +418,7 @@ void S3Renderer::load_page(const std::string &layout_page,
 
   // Apply visibility defaults (hidden_until_drawn, etc.)
   apply_visibility_defaults();
+  theme_page();
 
   bg_colour_ = 0;
   if (!native_backend_) {
@@ -439,7 +502,7 @@ void S3Renderer::redraw_page() {
   if (pl != page_layout_.end()) {
     // The page's background picture (e.g. aurora, picture 48) covers the screen.
     if (pl->second.background && pl->second.pic >= 0) {
-      draw_picture(resolve_picture_id(pl->second.pic), 0, 0, fw_, fh_);
+      draw_picture(resolve_picture_id(background_picture(pl->second)), 0, 0, fw_, fh_);
     }
 
     // Draw in layout order so later objects sit on top of earlier ones.
@@ -465,7 +528,7 @@ void S3Renderer::redraw_region(const DirtyRect &rect) {
   const auto pl = page_layout_.find(current_page_);
   if (pl != page_layout_.end()) {
     if (pl->second.background && pl->second.pic >= 0)
-      draw_picture(resolve_picture_id(pl->second.pic), 0, 0, fw_, fh_);
+      draw_picture(resolve_picture_id(background_picture(pl->second)), 0, 0, fw_, fh_);
 
     const int32_t x2 = static_cast<int32_t>(rect.x) + rect.w;
     const int32_t y2 = static_cast<int32_t>(rect.y) + rect.h;
@@ -760,6 +823,8 @@ bool S3Renderer::hit_test(int16_t x, int16_t y, TouchEvent &out) {
         out.y = y;
         // Use component field (from touch "c") if available, otherwise fall back to name
         out.component = obj.component.empty() ? obj.name : obj.component;
+        out.name = obj.name;
+        out.area_x = obj.x, out.area_y = obj.y, out.area_w = obj.w, out.area_h = obj.h;
         out.value =
             event_type == TouchEvent::Type::Press
                 ? "press"
@@ -1026,6 +1091,31 @@ bool S3Renderer::decode_layout(const uint8_t *data, size_t size) {
   if (cJSON_IsObject(pages)) {
     objects_.clear();
     page_layout_.clear();
+    places_.clear();
+    heights_.clear();
+    const cJSON *height = nullptr;
+    cJSON_ArrayForEach(height, cJSON_GetObjectItem(root, "heights"))
+      heights_.push_back(height->valueint);
+    // an object's places at the other heights ("v"), after the one it is at
+    const auto other_places = [this](const cJSON *from, LayoutObject &lo) {
+      const cJSON *list = cJSON_GetObjectItem(from, "v");
+      if (cJSON_GetArraySize(list) + 1 != static_cast<int>(heights_.size()))
+        return;
+      lo.places = static_cast<int16_t>(places_.size());
+      places_.push_back({lo.x, lo.y, lo.w, lo.h});
+      const cJSON *at = nullptr;
+      cJSON_ArrayForEach(at, list) {
+        Place place;
+        int k = 0;
+        const cJSON *v = nullptr;
+        cJSON_ArrayForEach(v, at) {
+          const auto n = static_cast<int16_t>(v->valueint);
+          (k == 0 ? place.x : k == 1 ? place.y : k == 2 ? place.w : place.h) = n;
+          k++;
+        }
+        places_.push_back(place);
+      }
+    };
     for (cJSON *page = pages->child; page; page = page->next) {
       if (!cJSON_IsObject(page) || !page->string) continue;
       const std::string page_name = page->string;
@@ -1095,6 +1185,12 @@ bool S3Renderer::decode_layout(const uint8_t *data, size_t size) {
           if (cJSON_IsString(txt) && txt->valuestring) {
             lo.txt = txt->valuestring;
           }
+
+          if (const cJSON *box = cJSON_GetObjectItem(obj, "r"); cJSON_GetArraySize(box) == 2) {
+            lo.radius = static_cast<int16_t>(cJSON_GetArrayItem(box, 0)->valueint);
+            lo.inset = static_cast<int16_t>(cJSON_GetArrayItem(box, 1)->valueint);
+          }
+          other_places(obj, lo);
 
           // Use page_name + "_" + object_name as unique key
           std::string key = page_name + "_" + lo.name;

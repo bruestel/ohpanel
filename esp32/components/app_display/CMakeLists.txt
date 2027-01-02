@@ -16,7 +16,7 @@ set(COMMON_SRCS
     "src/Format.cpp" "src/Icons.cpp" "src/Logo.cpp" "src/Cover.cpp" "src/CoverLoad.cpp" "src/Png.cpp"
     "src/Engine.cpp"
     "src/EngineHome.cpp" "src/EngineLists.cpp" "src/EngineFeed.cpp" "src/EngineLight.cpp" "src/EngineCover.cpp"
-    "src/EngineThermostat.cpp" "src/EngineKeypad.cpp" "src/EngineMedia.cpp" "src/EngineInfo.cpp" "src/EngineImage.cpp" "src/EngineConfirm.cpp" "src/OhIcons.cpp"
+    "src/EngineThermostat.cpp" "src/EngineKeypad.cpp" "src/EngineMedia.cpp" "src/EngineInfo.cpp" "src/EngineImage.cpp" "src/EngineConfirm.cpp" "src/EngineButtons.cpp" "src/OhIcons.cpp"
     "src/display_assets.c"
 )
 set(DISPLAY_INCLUDES "include")

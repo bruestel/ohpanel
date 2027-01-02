@@ -452,7 +452,7 @@ void Engine::cover_refresh(const cJSON *page) {
                     (preset_tapped_.live(now_ms_) && preset_tapped_.value == k);
     const int colour = at ? theme_.accent : theme_.tile, ink = at ? kWhite : theme_.tile_dim;
     const Box &bx = pg->second.at(n + "_hs");
-    const std::string label = shorten(2, look.presets[k].first, bx.w - 12, false);
+    const std::string label = shorten(kPillCut, look.presets[k].first, bx.w - 12, false);
     const std::string key = std::to_string(colour) + "|" + label;
     if (drawn_[n] == key)
       continue;
@@ -692,7 +692,8 @@ void Engine::cover2_refresh(const cJSON *page) {
     const int colour = at ? theme_.accent : theme_.tile, ink = at ? kWhite : theme_.tile_dim;
     const Box &bx = pg->second.at(n + "_hs");
     const std::string label =
-        shorten(2, k == 1 ? settings_.texts.cover_both : pair_label(page, k / 2), bx.w - 12, false);
+        shorten(kPillCut, k == 1 ? settings_.texts.cover_both : pair_label(page, k / 2),
+                bx.w - 12, false);
     const std::string key = std::to_string(colour) + "|" + label;
     if (drawn_["cover2_" + n] == key)
       continue;
@@ -822,7 +823,7 @@ std::vector<std::pair<std::string, appoh::Member>> Engine::cover_rows(const cJSO
 
 /* The rows a sheet of a cover group page: four, three when the group's presets take the first row's place. */
 int Engine::cover_rows_per_sheet(const cJSON *page) const {
-  return cover_look(page).presets.empty() ? kCoverRowsPerSheet : kCoverRowsPerSheet - 1;
+  return cover_look(page).presets.empty() ? cover_rows_most() : cover_rows_most() - 1;
 }
 
 void Engine::draw_covers(const cJSON *page) {
@@ -835,8 +836,10 @@ void Engine::draw_covers(const cJSON *page) {
   const CoverLook look = cover_look(page);
   covers_drawn_key_ = cover_look_key(look);
   const int first = look.presets.empty() ? 0 : 1;   // the presets in the first row's place
-  const int per = kCoverRowsPerSheet - first, sheets = std::max(1, (static_cast<int>(rows.size()) + per - 1) / per);
+  const int per = cover_rows_most() - first, sheets = std::max(1, (static_cast<int>(rows.size()) + per - 1) / per);
   sheet_ = std::clamp(sheet_, 0, sheets - 1);
+  if constexpr (board::HAS_SCREEN_BUTTONS)
+    arrange("covers", first + static_cast<int>(rows.size()), sheets == 1);
   txt("dots", sheets > 1 ? sheet_dots(sheets, sheet_) : "");
   vis("dots", sheets > 1);
   // the whole group, at the top of every sheet
@@ -846,7 +849,7 @@ void Engine::draw_covers(const cJSON *page) {
   draw_cover_row(page, "all", str(page, "group"), all, true);
   for (const char *part : {"_text", "_up", "_stop", "_down", "_hs", "_up_hs", "_stop_hs", "_down_hs"})
     vis(std::string("all") + part, true);
-  for (int r = 0; r < kCoverRowsPerSheet; r++) {
+  for (int r = 0; r < cover_rows_most(); r++) {
     const int i = sheet_ * per + r - first;
     const std::string n = "row" + std::to_string(r + 1);
     const bool on = r >= first && i < static_cast<int>(rows.size());
@@ -885,7 +888,7 @@ void Engine::draw_cover_presets(const cJSON *page) {
                     (preset_tapped_.live(now_ms_) && preset_tapped_.value == k);
     const int colour = at ? theme_.accent : theme_.tile, ink = at ? kWhite : theme_.tile_dim;
     const Box &bx = pg->second.at(n + "_hs");
-    const std::string label = shorten(2, look.presets[k].first, bx.w - 12, false);
+    const std::string label = shorten(kPillCut, look.presets[k].first, bx.w - 12, false);
     const std::string key = std::to_string(colour) + "|" + label;
     if (drawn_["covers_" + n] == key)
       continue;
@@ -946,9 +949,9 @@ void Engine::covers_event(const cJSON *page, const std::string &component) {
   const bool all = component.rfind("all", 0) == 0;
   if (!all && (component.size() < 4 || component.rfind("row", 0) != 0))
     return;
-  const int first = cover_look(page).presets.empty() ? 0 : 1, per = kCoverRowsPerSheet - first;
+  const int first = cover_look(page).presets.empty() ? 0 : 1, per = cover_rows_most() - first;
   const int r = all ? -1 : component[3] - '1', i = sheet_ * per + r - first;
-  if (!all && (r < first || r >= kCoverRowsPerSheet || i >= static_cast<int>(rows.size())))
+  if (!all && (r < first || r >= cover_rows_most() || i >= static_cast<int>(rows.size())))
     return;
   const CoverLook look = all ? CoverLook{} : member_look(page, rows[i].second);
   const std::string item = all ? str(page, "group") : rows[i].second.name, part = component.substr(all ? 3 : 4);

@@ -3,6 +3,7 @@
 */
 
 #include "appdisplay/S3EngineSink.h"
+#include "appdisplay/Icons.h"
 
 #include "appdisplay/S3Renderer.h"
 #include "appdisplay/DisplayS3Hardware.h"
@@ -92,6 +93,21 @@ void S3EngineSink::execute_command(const std::string &command) {
     if (*p == ',') p++;
     int colour = std::atoi(p);
     handle_cir(x, y, r, colour);
+    return;
+  }
+
+  if (command.rfind("ring ", 0) == 0) {
+    // ring cx,cy,r,share (of 10000, below 0: none),locked,gradient,curve (times 4),track,fill,knob
+    int v[10] = {};
+    const char *p = command.c_str() + 5;
+    for (int &n : v) {
+      char *end = nullptr;
+      n = static_cast<int>(std::strtol(p, &end, 10));
+      p = *end == ',' ? end + 1 : end;
+    }
+    if (lvgl_renderer_)
+      lvgl_renderer_->immediate_ring({v[0], v[1], v[2], v[3] / 10000.f, v[4] != 0, v[5] != 0, v[6] / 4.f,
+                                      static_cast<uint16_t>(v[7]), static_cast<uint16_t>(v[8]), static_cast<uint16_t>(v[9])});
     return;
   }
 
@@ -280,36 +296,6 @@ void S3EngineSink::execute_command(const std::string &command) {
     return;
   }
 
-  if (command.rfind("typed.txt=", 0) == 0) {
-    const char *p = command.c_str() + 10;
-    std::string text;
-    if (*p == '"') {
-      p++;
-      while (*p && *p != '"') {
-        if (*p == '\\' && *(p + 1)) {
-          p++;
-          text += *p++;
-        } else {
-          text += *p++;
-        }
-      }
-    }
-    handle_typed_txt(text);
-    return;
-  }
-
-  if (command.rfind("vis typed,", 0) == 0) {
-    bool visible = std::atoi(command.c_str() + 10) != 0;
-    handle_vis_typed(visible);
-    return;
-  }
-
-  if (command.rfind("vis message,", 0) == 0) {
-    bool visible = std::atoi(command.c_str() + 12) != 0;
-    handle_vis_message(visible);
-    return;
-  }
-
   if (command.rfind("ref ", 0) == 0) {
     handle_ref(command.substr(4));
     return;
@@ -372,6 +358,13 @@ void S3EngineSink::handle_txt(const std::string &obj, const std::string &text) {
 void S3EngineSink::handle_num(const std::string &obj, const char *attr, int value) {
   if (!renderer_)
     return;
+  if (std::strcmp(attr, "val") == 0 && renderer_->current_page() == "keypad")   // the keypad's variables
+    if (int *known = obj == "places" ? &places_ : obj == "longest" ? &longest_ : obj == "phone" ? &phone_ : nullptr) {
+      *known = value;
+      if (known == &places_)   // eight of the larger icons are wider than the field
+        renderer_->update_object("keypad_typed", "font", value > 7 || value == 0 ? 7 : 8);
+      return;
+    }
   const std::string &page = renderer_->current_page();
   if (page.empty())
     return;
@@ -392,6 +385,7 @@ void S3EngineSink::handle_vis(const std::string &obj, bool visible) {
 }
 
 void S3EngineSink::handle_page(int page_id) {
+  code_.clear();
   // The Engine sends page <id> to switch pages.
   if (!renderer_)
     return;
@@ -482,16 +476,18 @@ void S3EngineSink::handle_th_vars(const std::string &var, int value) {
 }
 
 void S3EngineSink::handle_bg_pic(int pic_id) {
-  // Background picture change - would require page reload
-  ESP_LOGD("s3_sink", "Background picture change to %d", pic_id);
+  if (renderer_)
+    renderer_->set_background(pic_id);
 }
 
 void S3EngineSink::handle_bg_close(int pic_id) {
-  ESP_LOGD("s3_sink", "Background close picture %d", pic_id);
+  if (renderer_)
+    renderer_->set_close_picture(pic_id);
 }
 
 void S3EngineSink::handle_no_close(bool on) {
-  ESP_LOGD("s3_sink", "No close: %d", on);
+  if (renderer_)
+    renderer_->set_no_close(on);
 }
 
 void S3EngineSink::handle_busy_tm_en(bool on) {
@@ -507,16 +503,50 @@ void S3EngineSink::handle_tsw(int page, int mode) {
   ESP_LOGD("s3_sink", "TSW page=%d mode=%d", page, mode);
 }
 
-void S3EngineSink::handle_code_txt(const std::string &text) {
-  ESP_LOGD("s3_sink", "Code text: %s", text.c_str());
+void S3EngineSink::handle_code_txt(const std::string &text) { code_ = text; }
+
+// What the display's own page does with a key (boards/nspanel/nextion/ohpanel_hmi.py keypad_page): the code is kept
+// here until a button takes it.
+void S3EngineSink::keypad_key(const std::string &area) {
+  const auto add = [this](char c) {
+    if (static_cast<int>(code_.size()) < longest_)
+      code_ += c;
+  };
+  const int key = area.size() > 1 && area[0] == 'k' ? std::atoi(area.c_str() + 1) : 0;
+  if (area == "back_hs" || (key == 10 && !phone_)) {
+    if (!code_.empty())
+      code_.pop_back();
+  } else if (key >= 1 && key <= 9) {
+    add(static_cast<char>('0' + key));
+  } else if (key == 10) {
+    add('*');
+  } else if (key == 11) {
+    add('0');
+  } else if (key == 12 && phone_) {
+    add('#');
+  } else if (key == 12) {
+    code_.clear();
+  }
+  keypad_places();
 }
 
-void S3EngineSink::handle_typed_txt(const std::string &text) {
-  ESP_LOGD("s3_sink", "Typed text: %s", text.c_str());
+std::string S3EngineSink::keypad_take() {
+  std::string code = std::move(code_);
+  code_.clear();
+  keypad_places();
+  return code;
 }
 
-void S3EngineSink::handle_vis_typed(bool visible) {
-  ESP_LOGD("s3_sink", "Vis typed: %d", visible);
+void S3EngineSink::keypad_places() {
+  if (!renderer_ || renderer_->current_page() != "keypad")
+    return;
+  std::string dots;
+  const int typed = static_cast<int>(code_.size());
+  for (int k = 0; k < (places_ ? places_ : typed); k++)
+    dots += icon_glyph(k < typed ? "ohpanel-code-typed" : "ohpanel-code-empty");
+  handle_txt("typed", dots);
+  handle_vis("message", false);
+  handle_vis("typed", true);
 }
 
 void S3EngineSink::handle_ref(const std::string &obj) {

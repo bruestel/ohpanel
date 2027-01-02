@@ -9,6 +9,10 @@
 #include "appdisplay/S3Assets.h"
 #include "appdisplay/DisplayS3Hardware.h"
 #include "appdisplay/S3EngineSink.h"
+#include "appdisplay/S3Buttons.h"
+#include "appdisplay/S3Start.h"
+#include "appdisplay/S3Update.h"
+#include "appdisplay/S3Unseen.h"
 #include "appdisplay/ButtonGesture.h"
 #include "appoh/OpenHab.h"
 #include "sound/Sound.h"
@@ -53,6 +57,7 @@ static QueueHandle_t g_queue = nullptr;
 static TaskHandle_t g_display_task_handle = nullptr;
 static std::atomic<bool> g_states_lost{false};
 static appdisplay::DisplaySettings g_settings;
+static std::string g_language = "en";
 static appdisplay::PanelStatus g_status;
 static appdisplay::Hooks g_hooks;
 static std::string g_design_version;
@@ -148,7 +153,7 @@ static void drain_sink_events() {
         g_sink->take_pending(msgs);
         if (msgs.empty()) break;
         for (const auto &msg : msgs) {
-            ESP_LOGD("s3_sink", "Draining event to engine: %s", msg.text.c_str());
+            ESP_LOGD("s3_sink", "Draining event to engine");
             g_engine->on_message(msg);
         }
     }
@@ -183,8 +188,7 @@ static void send_touch_event(const std::string &page, const std::string &compone
         cJSON_free(encoded);
         post(new Job{JobKind::Message, {}, {}, 0, false,
                      appdisplay::Gesture::Single, std::move(msg)});
-        ESP_LOGD("s3_display", "TOUCH_EVENT page=%s component=%s value=%s",
-                 page.c_str(), component.c_str(), value.c_str());
+        ESP_LOGD("s3_display", "TOUCH_EVENT page=%s component=%s", page.c_str(), component.c_str());
     }
     cJSON_Delete(json);
 }
@@ -459,6 +463,21 @@ static void display_task(void *) {
     };
 
     bool pressed_before = false;
+    bool pressed_shown = false, press_due = false;   // a touch area shown as pressed; once its page is drawn
+    appdisplay::s3::TouchEvent press_area;
+    int64_t clean_from = 0;       // from when on the picture of the page has nothing pressed on it any more
+    int64_t change_ms = 0;        // when the page on show was last drawn anew, in part or whole
+    bool keep_due = false;        // since then its picture was not kept
+    uint32_t drawn_revision = 0, animated = 0;   // the renderer's as last drawn; so much of it since only an icon's frames
+    time_t minute = 0;
+    int day = -1;
+    const auto press_end = [&](int64_t now) {
+        if (!pressed_shown)
+            return;
+        pressed_shown = press_due = false;
+        g_lvgl_renderer->press_end();
+        clean_from = now + 50;
+    };
     int16_t down_x = 0, down_y = 0;
     int16_t last_x = 0, last_y = 0;
     int max_motion_x = 0, max_motion_y = 0;
@@ -653,6 +672,54 @@ static void display_task(void *) {
             const int16_t hit_x = static_cast<int16_t>(480 - touch_y);
             const int16_t hit_y = touch_x;
 
+            if (touch_pressed && !pressed_before && button < 0 && !g_sink->sendxy_on() && !g_engine->asleep()) {
+                // not home's while the page after it still glides in
+                button = g_engine->screen_buttons_here(g_engine->screen_buttons()) && g_engine->going_to().empty()
+                             ? buttons.at(hit_x, hit_y) : -1;
+                if (button >= 0) {
+                    down_x = last_x = touch_x;
+                    down_y = last_y = touch_y;
+                    down_ms = touch_ms;
+                    nextion::Message at{};   // someone is at the panel
+                    at.kind = nextion::Message::Kind::Point;
+                    at.x = hit_x;
+                    at.y = hit_y;
+                    at.press = true;
+                    g_engine->on_message(at);
+                    presses[button].down(touch_ms);
+                    buttons.press(button, true);
+                    continue;
+                }
+            }
+            if (button >= 0) {
+                auto &p = presses[button];
+                if (!touch_pressed) {
+                    if (!p.held())
+                        g_engine->touch_tone();
+                    clean_from = now_ms + 260;   // it springs back
+                    pressed_as(button, p.up(touch_ms, g_engine->button_wants(button).presses > 1), now_ms);
+                } else {
+                    last_x = touch_x;
+                    last_y = touch_y;
+                    const int pull = std::abs(down_y - touch_y), across = std::abs(touch_x - down_x);
+                    if (p.held() || (pull <= PULL_START && across <= TAP_TOLERANCE))
+                        continue;
+                    // the finger moves on: no press, but it may pull the page
+                    p.cancel();
+                    pressed_before = true;
+                    max_motion_x = across;
+                    max_motion_y = pull;
+                    pull_tried = false;
+                    drag = {};
+                    down_component.clear();
+                    down_page = g_renderer->current_page();
+                    appdisplay::s3::display_touched();
+                }
+                buttons.press(button, false);
+                button = -1;
+                continue;
+            }
+
             if (g_sink && g_sink->sendxy_on()) {
                 // sendxy=1 active: report touch transitions as raw Point messages,
                 // exactly as a Nextion display does. The confirmation screen relies
@@ -716,6 +783,9 @@ static void display_task(void *) {
                     if (g_renderer->hit_test(hit_x, hit_y, ev)) {
                         down_component = base_component(down_page, ev.component);
                         g_renderer->handle_touch(ev);
+                        press_area = ev;
+                        pressed_shown = press_due = true;
+                        pressed_ms = now_ms;
                         ESP_LOGD("s3_display", "TOUCH_DOWN renderer=(%d,%d) component=%s page=%s",
                                  hit_x, hit_y, down_component.c_str(), down_page.c_str());
                     } else {
@@ -755,6 +825,7 @@ static void display_task(void *) {
                     if ((pull > 0) != (pull_far > 0) || std::abs(pull) > std::abs(pull_far))
                         pull_far = pull;
                 } else if (!touch_pressed && pressed_before) {
+                    press_end(now_ms);
                     // The coordinates returned on release may be stale/zero.
                     // Use the last sample obtained while the finger was pressed.
                     if (!drag.object.empty()) {
@@ -813,7 +884,13 @@ static void display_task(void *) {
                             ESP_LOGD("s3_display", "BUTTON_CLICK component=%s renderer=(%d,%d)",
                                      down_component.c_str(), release_x, release_y);
                             g_renderer->handle_touch(ev);
-                            send_touch_event(down_page, down_component, "release");
+                            if (down_page == "keypad" && down_component == "key")
+                                g_sink->keypad_key(ev.name);
+                            if (down_page == "keypad" && down_component.starts_with("button")) {
+                                g_engine->touch_tone();
+                                send_touch_event(down_page, down_component, g_sink->keypad_take());
+                            } else
+                                send_touch_event(down_page, down_component, "release");
                         } else {
                             ESP_LOGD("s3_display", "BUTTON_CANCEL down=%s up=%s",
                                      down_component.c_str(), up_component.c_str());

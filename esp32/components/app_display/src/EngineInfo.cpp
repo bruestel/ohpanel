@@ -420,6 +420,8 @@ void Engine::draw_code(const std::string &field, const std::string &text, const 
   const int m = std::max(1, (std::min(area.w, area.h) - 2 * pad) / n);
   const int card = n * m + 2 * pad;
   const int cx = area.x + (area.w - card) / 2, cy = area.y + (area.h - card) / 2;
+  if constexpr (board::HAS_SCREEN_BUTTONS)
+    arrange(shown_, cy + card, false);
   const int x0 = cx + pad, y0 = cy + pad;
   // the card: its rows shortened at the corners (a quarter circle), the middle at once
   fill(cx, cy + kRadius, card, card - 2 * kRadius, kWhite);

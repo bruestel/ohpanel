@@ -102,7 +102,7 @@ std::vector<std::pair<std::string, std::string>> Engine::thermo_modes(const cJSO
 }
 
 double Engine::thermo_target(const cJSON *page) const {
-  if (thermo_drag_.live(now_ms_))
+  if (thermo_drag_.live(now_ms_) && !thermo_locked(page))
     return thermo_drag_.value;
   if (thermo_sent_.live(now_ms_))
     return thermo_sent_.value;
@@ -187,8 +187,8 @@ void Engine::thermo_refresh(const cJSON *page) {
     const std::string text = !known ? t.undefined : unit.empty() || unit == "°" ? " " + number + "°" : number + unit;
     // a unit wider than that ("56,7%"): in font 5 rather than cut; the page's own font is 6
     const bool wide = known && !fits("thermostat", "now", text);
-    if (wide || sent_.count("now.font"))
-      num("now", "font", wide ? 5 : 6);
+    if (board::HAS_SCREEN_BUTTONS || wide || sent_.count("now.font"))
+      num("now", "font", board::HAS_SCREEN_BUTTONS ? (wide || others_room_ ? 6 : 15) : wide ? 5 : 6);
     txt("now", text, wide ? 5 : -1);
   } else {
     txt("now", "");
@@ -213,14 +213,15 @@ void Engine::thermo_refresh(const cJSON *page) {
       restore(b.x, b.y, b.w, b.h);
       if (!word.empty()) {
         const int colour = heating ? kHeating : kCooling, icon_w = 24, gap = 4;
-        const int tw = std::min(text_width(1, word), b.w - icon_w - gap);
+        constexpr int kWordFont = board::HAS_SCREEN_BUTTONS ? 2 : 1, kBase = board::HAS_SCREEN_BUTTONS ? 18 : 15;
+        const int tw = std::min(text_width(kWordFont, word), b.w - icon_w - gap);
         const int x = b.x + (b.w - (icon_w + gap + tw)) / 2;
         send("xstr " + std::to_string(x) + "," + std::to_string(b.y) + "," + std::to_string(icon_w) + "," +
              std::to_string(b.h) + "," + std::to_string(kIconFont) + "," + std::to_string(colour) + ",0,1,1,3,\"" +
              nextion::quote(icon_glyph(heating ? "fire" : "snowflake")) + "\"");
         // the word on the icon's bottom: the icon font's ink ends 22 px down its 24, font 1's baseline is 15 down its 18
-        send("xstr " + std::to_string(x + icon_w + gap) + "," + std::to_string(b.y + 22 - 15) + "," +
-             std::to_string(tw + 2) + ",18,1," + std::to_string(colour) + ",0,0,0,3,\"" + nextion::quote(word) + "\"");
+        send("xstr " + std::to_string(x + icon_w + gap) + "," + std::to_string(b.y + 22 - kBase) + "," +
+             std::to_string(tw + 2) + (kWordFont == 2 ? ",22,2," : ",18,1,") + std::to_string(colour) + ",0,0,0,3,\"" + nextion::quote(word) + "\"");
       }
     }
   }
@@ -267,7 +268,7 @@ void Engine::thermo_refresh(const cJSON *page) {
                     (mode_tapped_.live(now_ms_) && mode_tapped_.value == static_cast<int>(k));
     const int colour = at ? theme_.accent : theme_.tile, ink = at ? kWhite : theme_.tile_dim;
     const Box &bx = pg->second.at(n + "_hs");
-    const std::string label = shorten(2, modes[k].first, bx.w - 12, false);
+    const std::string label = shorten(kPillCut, modes[k].first, bx.w - 12, false);
     const std::string key = std::to_string(colour) + "|" + label;
     if (drawn_[n] == key)
       continue;
@@ -286,6 +287,20 @@ void Engine::thermo_ring(const cJSON *page, double share, bool locked) {
     return;
   const Box &rb = pg->second.at("ring_hs");
   const Ring g = ring_of(rb.x, rb.y, rb.w, rb.h);
+  if constexpr (board::HAS_SCREEN_BUTTONS) {   // drawn in one, with smooth edges and round ends, as in the app
+    const bool blend = str(page, "style") == "gradient";
+    const decltype(thermo_beads_) now = {static_cast<int>(std::lround(share * 10000)), locked, blend,
+                                         static_cast<int>(std::lround(num_of(page, "curve", 0.5) * 4)), theme_.track,
+                                         theme_.accent, theme_.tile_text};
+    if (now == thermo_beads_)
+      return;
+    thermo_beads_ = now;
+    std::string command = "ring " + std::to_string(g.cx) + "," + std::to_string(g.cy) + "," + std::to_string(g.r);
+    for (const int v : now)
+      command += "," + std::to_string(v);
+    send(command);
+    return;
+  }
   if (static_cast<int>(thermo_beads_.size()) != g.beads)
     thermo_beads_.assign(g.beads, -1);
   const bool gradient = str(page, "style") == "gradient";
@@ -388,8 +403,11 @@ void Engine::thermo_value(const std::string &name, int value) {
   const auto pg = boxes_.find("thermostat");
   if (!page || pg == boxes_.end() || !pg->second.count("ring_hs") || (name != "tdrw" && name != "tdru"))
     return;
-  if (thermo_locked(page))
-    return;   // the mode keeps the target
+  if (thermo_locked(page)) {   // the mode keeps the target, from now on perhaps
+    thermo_drag_.clear();
+    thermo_touching_ = false;
+    return;
+  }
   const Box &rb = pg->second.at("ring_hs");
   const Ring g = ring_of(rb.x, rb.y, rb.w, rb.h);
   const double dx = value / 1000 - g.cx, dy = value % 1000 - g.cy;
@@ -406,7 +424,15 @@ void Engine::thermo_value(const std::string &name, int value) {
     return;
   }
   const int mx = std::abs(value / 1000 - thermo_from_ / 1000), my = std::abs(value % 1000 - thermo_from_ % 1000);
-  if (mx >= 40 && mx > 2 * my && std::fabs(std::hypot(dx, dy) - g.r) > 2.5 * kThermoBead) {
+  const double off = std::fabs(std::hypot(dx, dy) - g.r);
+  bool away = off > kThermoOff;
+  if (board::HAS_SCREEN_BUTTONS && !away && name == "tdru" && off > 2.5 * kThermoBead) {
+    // let go off the ring, but not far: a short swipe if it went further from the ring rather than along it
+    const double fx = thermo_from_ / 1000 - g.cx, fy = thermo_from_ % 1000 - g.cy;
+    const double further = off - std::fabs(std::hypot(fx, fy) - g.r);   // it may have come down beside the ring
+    away = further > g.r * std::fabs(std::atan2(fx * dy - fy * dx, fx * dx + fy * dy)) / 2;
+  }
+  if (mx >= 40 && mx > 2 * my && away) {
     thermo_swiped_ = true;
     thermo_touching_ = name != "tdru";
     thermo_drag_.clear();
@@ -430,6 +456,16 @@ void Engine::thermo_value(const std::string &name, int value) {
     return;
   }
   thermo_refresh(page);
+}
+
+/* The finger's way ends without its being let go (a question over the page): what it was setting is not sent. */
+void Engine::finger_lost() {
+  if (!thermo_touching_)
+    return;
+  thermo_touching_ = false;
+  thermo_drag_.clear();
+  if (const cJSON *page = current_ == "home" ? nullptr : page_config(current_); page && shown_ == "thermostat")
+    thermo_refresh(page);
 }
 
 /* A target sent, a mode tapped: once the item says so (or a while has passed), what it says. */

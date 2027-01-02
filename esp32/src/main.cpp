@@ -357,8 +357,7 @@ extern "C" void app_main() {
                 vTaskDelay(pdMS_TO_TICKS(1500));   // its boot, until it listens
               },
       });
-
-  // Initialize temperature/humidity AFTER display hardware (I2C bus is ready)
+  // after the display: on the ESP32-S3-4848S040 they share its touch's I2C bus
   temperature::begin();
   humidity::begin();
 #else

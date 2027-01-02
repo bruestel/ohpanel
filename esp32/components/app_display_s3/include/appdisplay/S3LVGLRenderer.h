@@ -1,5 +1,7 @@
 #pragma once
 
+#include "appdisplay/DisplayS3Hardware.h"
+#include "appdisplay/Cover.h"
 #include "appdisplay/S3Renderer.h"
 
 #include <lvgl.h>
@@ -23,9 +25,39 @@ class S3LVGLRenderer {
   S3LVGLRenderer(S3Renderer &model, lv_obj_t *screen, const S3LVGLRenderer &seen);
 
   void clear_scene();
-  void sync();
+  std::shared_ptr<const uint16_t> background();   // the 480x480 pixels behind the page, null: none
+  const lv_font_t *text_font(int id) {   // one of the design's, null: there is none
+    const FontView *view = font(id);
+    return view ? &view->font : nullptr;
+  }
+  bool sync();
+  // Those of the pictures kept for other pages given up that are beyond so many bytes, the ones not used for longest first.
+  void trim_images(size_t keep);
+  void picture_waits(int16_t x, int16_t y, uint16_t colour, bool on);   // a ring that turns, its middle at x, y
+  void turn(int64_t now_ms);   // ... a step further
+  void drop_photos();   // those of this page, off it and out of the memory
+  // The dots are not in the page's picture but stand over all of them (display_dots); what they are now.
+  Dots dots() const;   // true when a page was loaded since the last time
 
+  // A touch area of the page under the finger, seen at once: the box in it a little smaller, else a light on it.
+  // False: the page it is on is not drawn yet.
+  bool press(const TouchEvent &area, uint16_t light);
+  void press_end();
+
+  // One of the page's objects drawn again: over what was drawn on it since (an icon on its button).
+  void raise(const std::string &key);
   void immediate_fill(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t colour);
+  /* The thermostat's ring, open below: `share` of it filled (below 0: none), the knob at the end unless it is locked. */
+  struct Ring {
+    int cx, cy, r;
+    float share;
+    bool locked, gradient;
+    float curve;   // the gradient's
+    uint16_t track, fill, knob;
+  };
+  void immediate_ring(const Ring &ring);
+  /* A cover, a camera's picture: fading in, but at once in place of the one before there. */
+  void immediate_cover(int16_t x, int16_t y, const std::shared_ptr<Cover> &cover);
   void immediate_cir(int16_t x, int16_t y, int16_t r, uint16_t colour);
   void immediate_xpic(int16_t x, int16_t y, int16_t w, int16_t h,
                       int16_t src_x, int16_t src_y, int pic_id);
@@ -65,6 +97,8 @@ class S3LVGLRenderer {
   static const void *get_glyph_bitmap(lv_font_glyph_dsc_t *dsc, lv_draw_buf_t *draw_buf);
 
   FontView *font(int id);
+  // `from`: the ring the picture shows, only what differs is drawn then. Returns the part drawn, in the picture.
+  static lv_area_t draw_ring(const Ring &ring, int side, std::vector<uint8_t> &data, const Ring *from = nullptr);
   Image *image(int id, int src_x, int src_y, int width, int height);
   Image *use(const std::string &key);   // one of images_, held as long as this page is shown; null: not there
   Image *store(const std::string &key, std::vector<uint8_t> data, int w, int h, bool alpha);
@@ -74,6 +108,9 @@ class S3LVGLRenderer {
                          uint16_t background = 0);
   void create_picture(lv_obj_t *parent, int16_t x, int16_t y, int16_t w, int16_t h,
                       int pic_id, int src_x = 0, int src_y = 0);
+  void create_picture(lv_obj_t *parent, const LayoutObject &object, int pic_id);   // an object's, a box or a picture
+  static int dots_in(const std::string &text, int &lit);
+  bool fits(int font_id, const std::string &text, int width);
   void create_object(lv_obj_t *parent, const LayoutObject &object);
   void replay_immediate();
   void add_immediate(ImmediateOp op);
@@ -99,6 +136,8 @@ class S3LVGLRenderer {
   std::unordered_map<std::string, lv_obj_t *> object_groups_;
   std::unordered_map<std::string, LayoutObject> rendered_objects_;
   std::vector<ImmediateOp> immediate_ops_;
+  std::string pressed_;            // the box made smaller (press): the key of its object
+  lv_obj_t *press_light_ = nullptr;
 };
 
 }  // namespace appdisplay::s3

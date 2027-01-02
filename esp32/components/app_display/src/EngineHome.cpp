@@ -45,9 +45,16 @@ void Engine::draw_boot() {
     txt("info_text", "");
     txt("info_value", "");   // the code speaks for itself
     // scanned with a phone, joins the hotspot; the setup page is then at http://192.168.4.1
-    // drawn by the firmware as on the QR page (draw_code): dots in the accent, small error correction --
-    // the fewest modules, as large as fit
-    draw_code("qr_area", wifi_qr_text(status_.hotspot_ssid, ""), "low", true, theme_.accent, 5);
+    // drawn by the firmware as on the QR page (draw_code): black, small error correction -- the fewest modules, as
+    // large as fit
+    draw_code("qr_area", wifi_qr_text(status_.hotspot_ssid, ""), "low", false, 0, 5);
+  } else if constexpr (board::HAS_START_VIEW) {
+    show_frames("status", {""}, 0);
+    for (const char *row : {"firmware", "device", "ip", "ipv6", "info"})
+      for (const char *part : {"_text", "_value"})
+        txt(std::string(row) + part, "");
+    if (const auto it = drawn_.find("qr_area"); it != drawn_.end() && !it->second.empty())
+      show_physical("boot");
   } else {
     txt("device_text", t.boot_device);
     txt("device_value", status_.device);
@@ -186,6 +193,8 @@ void Engine::draw_clock() {
 void Engine::draw_relays() {
   if (!expected_.empty())
     return;   // a page on its way: home's labels drawn as it loads (upright ones would land on the next page)
+  if constexpr (board::HAS_SCREEN_BUTTONS)
+    return;   // EngineButtons.cpp
   const cJSON *home = member(config_, "home");
   // upright labels (the NSPanel US on its side: the design marks where, the manifest's "boxes")
   const auto pg = boxes_.find(shown_);   // home's, or the clock style's

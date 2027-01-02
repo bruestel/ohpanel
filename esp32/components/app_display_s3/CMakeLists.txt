@@ -30,7 +30,7 @@ endif()
 idf_component_register(
     SRCS ${S3_SRCS}
     INCLUDE_DIRS "include"
-    REQUIRES app_display app_openhab nextion_protocol qrcodegen esp_rom heap sound cjson esp_lcd esp_mm
+    REQUIRES app_config app_display app_files app_openhab nextion_protocol qrcodegen esp_rom heap sound cjson esp_lcd esp_mm
              esp_driver_spi esp_driver_i2c esp_driver_gpio esp_driver_ledc esp_hal_lcd esp_hal_i2c
              ${S3_REQUIRES}
              esp_hal_gpspi esp_hal_parlio hal esp_driver_parlio esp_hal_ledc spi_flash
