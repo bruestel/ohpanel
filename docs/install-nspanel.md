@@ -4,6 +4,10 @@ From the box to the first page of your own, for the Sonoff NSPanel with an ESP32
 cable once; everything after that, the updates of the firmware and of the display's design, comes over WiFi from the
 panel's web interface.
 
+OHpanel needs the ESP32 in its revision 3 or later, which every NSPanel we know of has. Look before you erase anything:
+`esptool --chip esp32 chip_id` names it ("ESP32-D0WD-V3 (revision v3.0)"). On an older one the panel does not start with
+OHpanel, and its firmware from before is gone unless you have a backup. An update from the web interface is refused there.
+
 > [!IMPORTANT]
 > The **NSPanel Pro** is a different device with an installation of its own, without opening it:
 > [Installation: NSPanel Pro](install-nspanel-pro.md).

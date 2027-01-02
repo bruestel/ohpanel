@@ -6,6 +6,7 @@ Which panel do you have?
 | :--- | :--- |
 | **Sonoff NSPanel**, EU or US: two hardware buttons, an ESP32 inside | [Installation: NSPanel](install-nspanel.md) |
 | **Sonoff NSPanel Pro**, "86" or "120": Android, no opening needed | [Installation: NSPanel Pro](install-nspanel-pro.md) |
+| **ESP32-S3-4848S040** by Guition, Sunton or JCZN: a 4-inch square screen, USB-C on the back | [Installation: ESP32-S3-4848S040](esp32-s3-4848s040.md#installation) |
 
 Not sure? [The panels compared](../README.md#supported-panels).
 

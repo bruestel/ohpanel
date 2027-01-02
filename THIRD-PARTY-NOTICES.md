@@ -72,6 +72,15 @@ platform pinned in `esp32/platformio.ini`) and components the IDF component mana
 | mDNS | 1.14.0 | Apache 2.0 | [espressif/mdns](https://components.espressif.com/components/espressif/mdns) |
 | QR Code generator library (C), Copyright Project Nayuki | in `esp32/components/qrcodegen` | MIT (`LICENSE` there) | [nayuki/QR-Code-generator](https://github.com/nayuki/QR-Code-generator) |
 
+Only in the ESP32-S3-4848S040's (pinned in `esp32/dependencies-s3.lock`):
+
+| Component | Version | Licence | Source |
+| :--- | :--- | :--- | :--- |
+| LVGL, Copyright 2021 LVGL Kft | 9.2.2 | MIT | [lvgl/lvgl](https://github.com/lvgl/lvgl) |
+| esp_lvgl_port | 2.9.3 | Apache 2.0 | [espressif/esp_lvgl_port](https://components.espressif.com/components/espressif/esp_lvgl_port) |
+| ThorVG, Copyright the ThorVG project, with RapidJSON, Copyright 2015 THL A29 Limited, a Tencent company, and Milo Yip | 0.13.5, bundled with LVGL | MIT (`esp32/components/app_display_s3/THORVG-LICENSE.txt`) | [thorvg/thorvg](https://github.com/thorvg/thorvg) |
+| Meteocons' Lottie animations, the moving weather icons | see [Weather animations](#weather-animations) | MIT | [basmilius/meteocons](https://github.com/basmilius/meteocons) |
+
 ### Web interface
 
 `esp32/www/index.html`, embedded in the firmware, is OHpanel's own and loads nothing from elsewhere. In it from others:

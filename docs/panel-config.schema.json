@@ -1569,7 +1569,8 @@
             "pl",
             "ro",
             "sk",
-            "sl"
+            "sl",
+            "uk"
           ]
         },
         "date_format": {
@@ -1586,7 +1587,7 @@
         "background_picture": {
           "$ref": "#/$defs/slug",
           "x-nspanel-pro": true,
-          "description": "a picture of your own behind the pages in place of the theme's, whichever theme is chosen: its id, as the web interface sets it"
+          "description": "a picture of your own behind the pages in place of the theme's, whichever theme is chosen: its id, as the web interface sets it. The ESP32-S3-4848S040 has it too"
         },
         "background_dim": {
           "type": "integer",
@@ -1703,7 +1704,7 @@
           "minimum": 0,
           "maximum": 100,
           "x-nspanel-pro": true,
-          "description": "the weather icons moving (Meteocons' animations): how fast, in % of Meteocons' own pace (default 15); 0: still"
+          "description": "the weather icons moving (Meteocons' animations): how fast, in % of Meteocons' own pace (default 15); 0: still. The ESP32-S3-4848S040 has it too"
         }
       },
       "additionalProperties": false
@@ -1713,7 +1714,7 @@
       "properties": {
         "relays": {
           "type": "array",
-          "maxItems": 2,
+          "maxItems": 3,
           "items": {
             "anyOf": [
               {
@@ -1936,7 +1937,7 @@
             "none"
           ],
           "x-nspanel-pro": true,
-          "description": "how the relays show on home, on a panel without buttons of its own to switch them: label a label with a bar under it, as the ESP32's; pills, tiles, switches, framed, stacked, gradient, gradient_info, glass (default), fill, outline, round, neon, app_icon, dock, ring: buttons to touch; none: nothing"
+          "description": "how the relays show on home, on a panel without buttons of its own to switch them: label a label with a bar under it, as the NSPanel's; pills, tiles, switches, framed, stacked, gradient, gradient_info, glass (default), fill, outline, round, neon, app_icon, dock, ring: buttons to touch; none: nothing"
         },
         "relay_height": {
           "enum": [
@@ -1944,7 +1945,7 @@
             "low"
           ],
           "x-nspanel-pro": true,
-          "description": "NSPanel Pro only: the relays' buttons high (default, 84 px) or low (60 px), every look alike; label and none ignore it. The ESP32 ignores it."
+          "description": "NSPanel Pro and ESP32-S3-4848S040: the relays' buttons high (default, 84 px) or low (60 px), every look alike; label and none ignore it. The NSPanel ignores it."
         },
         "relays_on": {
           "enum": [
@@ -1952,7 +1953,7 @@
             "all"
           ],
           "x-nspanel-pro": true,
-          "description": "NSPanel Pro only: where the relays' buttons show -- home (default) only, or all: on every page too, at the bottom, the page above them smaller. The ESP32 ignores it."
+          "description": "NSPanel Pro and ESP32-S3-4848S040: where the relays' buttons show -- home (default) only, or all: on every page too, at the bottom, the page above them smaller. The NSPanel ignores it."
         }
       },
       "additionalProperties": false
@@ -3822,9 +3823,10 @@
     "relayNumber": {
       "enum": [
         1,
-        2
+        2,
+        3
       ],
-      "description": "the relay switched, 1 or 2 (the ESP32's, the NSPanel Pro Gen2's)"
+      "description": "the relay switched, 1 or 2 (the ESP32's, the NSPanel Pro Gen2's), 3 on the ESP32-S3-4848S040"
     }
   }
 }

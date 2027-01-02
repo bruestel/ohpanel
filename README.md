@@ -6,21 +6,22 @@
 </p>
 
 <p align="center">
-  Turns the Sonoff NSPanel and NSPanel Pro into a panel for <a href="https://www.openhab.org">openHAB</a>, with nothing in between.<br>
+  Turns the Sonoff NSPanel, the NSPanel Pro and the ESP32-S3-4848S040 into a panel for <a href="https://www.openhab.org">openHAB</a>, with nothing in between.<br>
   <b><a href="https://bruestel.github.io/ohpanel/demo/">Try the demo</a></b> ·
   <a href="#supported-panels">Supported panels</a> ·
   <a href="#installation">Install</a> ·
   <a href="docs/panel-config.md">Configure</a>
 </p>
 
-<p align="center"><img src="docs/images/hero.png" alt="The panel's home screen and the web interface" width="900"></p>
+<p align="center"><img src="docs/images/hero.png" alt="The home screen on the NSPanel and the ESP32-S3-4848S040, and the web interface" width="900"></p>
 
 Item states arrive over openHAB's event stream, commands go to its REST API. No MQTT broker, no rules to keep the
 panel in sync, no Home Assistant. The panel is set up in its own web interface, which shows a live preview of the
 display: what you change there is what the panel shows.
 
 OHpanel comes in two forms, with the same pages and the same configuration: a **firmware** for the
-NSPanel (ESP32), in place of Sonoff's, and an **Android app** for the NSPanel Pro, beside the eWeLink app.
+NSPanel (ESP32) and the ESP32-S3-4848S040, in place of the manufacturer's, and an **Android app** for the NSPanel Pro,
+beside the eWeLink app.
 
 ## Supported panels
 
@@ -31,11 +32,12 @@ NSPanel (ESP32), in place of Sonoff's, and an **Android app** for the NSPanel Pr
 | **NSPanel US** on its side, buttons on the right | 480 x 320 | the firmware | ✅ Stable | [Guide](docs/install-nspanel.md#nspanel-us-landscape) |
 | **NSPanel Pro Gen2** (86 type, two relays) | 480 x 480 | an Android app | 🧪 Experimental, tested | [Guide](docs/install-nspanel-pro.md#nspanel-pro-gen2) |
 | **NSPanel Pro 120** (first generation), lying or upright | 1334 x 750 | an Android app | 🧪 Experimental, tested | [Guide](docs/install-nspanel-pro.md#nspanel-pro-120) |
+| **ESP32-S3-4848S040** (Guition, Sunton, JCZN) | 480 x 480 | the firmware | 🧪 Experimental, new | [Guide](docs/esp32-s3-4848s040.md#installation) |
 | **NSPanel Pro 86** (first generation) | 480 x 480 | an Android app | ❔ Should run, not tested | [Guide](docs/install-nspanel-pro.md#nspanel-pro-86-first-generation) |
 
 - **Stable:** in every [release](https://github.com/bruestel/ohpanel/releases/latest), with updates from the web interface.
-- **Experimental:** runs on the author's panels and changes often. In every release since 0.29.0, with updates from the web
-  interface.
+- **Experimental:** runs on the author's panels and changes often. The NSPanel Pro is in every release since 0.29.0, the
+  ESP32-S3-4848S040 from the next one on, both with updates from the web interface.
 - **Not tested:** nobody has tried it yet. [Tell us](https://github.com/bruestel/ohpanel/issues) if you do.
 
 ## What it does
@@ -46,13 +48,14 @@ NSPanel (ESP32), in place of Sonoff's, and an **Android app** for the NSPanel Pr
   station list, the weather forecast, QR codes, a picture (a camera's snapshot)
 - **A home screen** with the weather, temperatures, status icons and shortcuts (animated, e.g. a turning
   washing machine), two info lines (the next bus, say) and the panel's two relays, which openHAB can switch too: on
-  the NSPanel with its two hardware buttons, on the NSPanel Pro Gen2 with buttons on the screen
+  the NSPanel with its two hardware buttons, on the NSPanel Pro Gen2 and the ESP32-S3-4848S040 (with a relay module)
+  with buttons on the screen
 - **openHAB in charge**: notifications as cards over the page (a warning, an alert), and a page opened by an
   item, e.g. the alarm's keypad when the door opens
-- **Sound** from the panel's buzzer (on the NSPanel Pro its speaker): a tone for touches and one per notification level, their
+- **Sound** from the panel's buzzer (on the NSPanel Pro its speaker, on the ESP32-S3-4848S040 one you connect): a tone for touches and one per notification level, their
   volumes and a tone or a melody (RTTTL) to play set by items (the doorbell on the panel)
 - **Setup and updates over WiFi:** the panel finds openHAB in the network and is updated from its web interface; only
-  the NSPanel's first installation needs a cable
+  the first installation of a firmware needs a cable
 - **Themes**: five backgrounds (Aurora, Black, Dunes, Forest and White, a light one: black on white, a ring
   marks what is on), each with its own accent and text colours; any of the three colours can be set to one of your
   own
@@ -61,17 +64,22 @@ NSPanel (ESP32), in place of Sonoff's, and an **Android app** for the NSPanel Pr
 - **Backups** of everything, to move a configuration to another panel, also between NSPanel and NSPanel Pro
 
 Only on the **NSPanel Pro**: a [Spotify player](docs/panel-config.md#spotify) for Sonos speakers and Spotify Connect devices
-(playlists, albums, search; each of the family with an account of their own), a camera's stream or a video as a page, moving weather icons, a background picture of your
-own, starting other apps, brightness by the light sensor and waking as someone comes close
+(playlists, albums, search; each of the family with an account of their own), a camera's stream or a video as a page,
+starting other apps, brightness by the light sensor and waking as someone comes close
 ([all differences](docs/panel-config.md#nspanel-pro)).
+
+On the **NSPanel Pro** and the **ESP32-S3-4848S040**: moving weather icons, a background picture of your own, covers and
+camera pictures shown as they are, and pages that follow the finger. The ESP32-S3-4848S040 also takes a
+[relay module, a temperature and humidity sensor or a speaker](docs/esp32-s3-4848s040.md#connections).
 
 ## Screens
 
-The home screen on the NSPanel Pro 120 and Gen2:
+The home screen on the NSPanel Pro 120 and Gen2 and on the ESP32-S3-4848S040:
 
 <p>
 <img src="docs/images/nspanel-pro/home-120.png" alt="NSPanel Pro 120" height="250">
 <img src="docs/images/nspanel-pro/home-gen2.png" alt="NSPanel Pro Gen2" height="250">
+<img src="docs/images/s3-4848s040/display-home.png" alt="ESP32-S3-4848S040" height="250">
 </p>
 
 The pages, on the NSPanel EU; the other panels show the same ones at their own size:
@@ -158,9 +166,21 @@ You need nothing but the panel. It stays on the wall, and Sonoff's firmware and 
 Every step with pictures, the commands and what is special about each model:
 **[Installation: NSPanel Pro](docs/install-nspanel-pro.md)**.
 
+### ESP32-S3-4848S040
+
+You need a **USB-C cable** that carries data and a computer, for the first installation only. The panel stays closed.
+
+1. Connect the panel's USB-C port to the computer.
+2. Flash OHpanel in the [browser](https://bruestel.github.io/ohpanel/flash/), or with esptool.
+3. Join the panel's open WiFi `ohpanel-xxxxxx` and choose your own on the setup page (`http://192.168.4.1`).
+4. In the web interface: connect openHAB, then build your pages. There is no display design to write.
+
+Every step, and connecting relays, a sensor or a speaker: **[ESP32-S3-4848S040](docs/esp32-s3-4848s040.md)**.
+
 ## Documentation
 
-- Installation: [NSPanel](docs/install-nspanel.md) and [NSPanel Pro](docs/install-nspanel-pro.md), from the box to the first page
+- Installation: [NSPanel](docs/install-nspanel.md), [NSPanel Pro](docs/install-nspanel-pro.md) and
+  [ESP32-S3-4848S040](docs/esp32-s3-4848s040.md#installation), from the box to the first page
 - [Panel configuration](docs/panel-config.md): every page type and option with pictures and examples, and what works on
   which panel
 - [openHAB items for the example](docs/openhab-items.md): the items of the example configuration, as an `.items` file
@@ -169,6 +189,7 @@ Every step with pictures, the commands and what is special about each model:
 - [Development](docs/development.md): building, the layout of the repository, the demo and the screenshots
 - NSPanel: [Flashing in detail](docs/flashing-nspanel.md) (what is on the flash, esptool and PlatformIO, migrating),
   [Crash analysis](docs/crash-analysis-nspanel.md) (core dumps)
+- ESP32-S3-4848S040: [Connections, relays, sensor, speaker](docs/esp32-s3-4848s040.md)
 - NSPanel Pro: [The Android app](android/README.md) (how it runs, building, updates),
   [Inside the NSPanel Pro](docs/nspanel-pro-gen2.md) (its hardware, the eWeLink app, ADB, the relays)
 

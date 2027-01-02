@@ -16,6 +16,10 @@ In `esp32/`:
     node tools/check_ui.js             # the web interface starts on every entry point
     boards/nspanel/nextion/build.sh eu # the display design (needs the Nextion Editor under wine, ~25 min)
 
+The web interface is packed with zopfli, 11 KB smaller than with zlib (`esp32/tools/pack.py`): install it once in PlatformIO's
+Python (`~/.platformio/penv/bin/pip install zopfli==0.4.3`). Without it the build packs with zlib and says so; the NSPanel's
+firmware may then be too large for its slot.
+
 A build writes, in `esp32/.pio/build/nspanel/`:
 
 | File | For |
@@ -49,8 +53,8 @@ variant that has one (`pio run $(python3 tools/variant.py)`).
 
 The words the panel writes, in every display language, are in `shared/texts/texts.json` (with each
 language's number separators and default date format). `esp32/tools/gen_texts.py` writes them into the firmware
-(`Format.cpp`: tables of C strings in flash), the web interface's preview (`esp32/www/index.html`) and the schema's list
-of languages; edit the JSON, then run it. `esp32/tools/gen_texts.py --check` (in `ci.yml`) fails when they differ.
+(`Format.cpp`: tables of C strings in flash), the web interface's preview (`esp32/www/index.html` and the app's
+`android/panel-editor/index.html`) and the schema's list of languages; edit the JSON, then run it. `esp32/tools/gen_texts.py --check` (in `ci.yml`) fails when they differ.
 
 ## Layout
 

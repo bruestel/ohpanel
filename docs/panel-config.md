@@ -17,45 +17,46 @@ written can be set as well, see [Formatting values](#formatting-values).
 
 <table>
 <tr>
-<td width="25%" valign="top"><a href="#home-screen"><img src="images/screens/display-home.png" alt="Home screen" width="200"></a><br><b><a href="#home-screen">Home screen</a></b><br>clock, weather, values, shortcuts<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
-<td width="25%" valign="top"><a href="#buttons-up-to-12-buttons"><img src="images/screens/display-buttons.png" alt="Buttons" width="200"></a><br><b><a href="#buttons-up-to-12-buttons">Buttons</a></b><br>switch, open pages, start something<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
-<td width="25%" valign="top"><a href="#light"><img src="images/screens/display-light.png" alt="Light" width="200"></a><br><b><a href="#light">Light</a></b><br>brightness, white, colour<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
-<td width="25%" valign="top"><a href="#cover"><img src="images/screens/display-cover.png" alt="Cover" width="200"></a><br><b><a href="#cover">Cover</a></b><br>blinds and awnings, alone or a group<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
+<td width="25%" valign="top"><a href="#home-screen"><img src="images/screens/display-home.png" alt="Home screen" width="200"></a><br><b><a href="#home-screen">Home screen</a></b><br>clock, weather, values, shortcuts<br><sub>NSPanel · Pro Gen2 · Pro 1st gen · S3-4848S040</sub></td>
+<td width="25%" valign="top"><a href="#buttons-up-to-12-buttons"><img src="images/screens/display-buttons.png" alt="Buttons" width="200"></a><br><b><a href="#buttons-up-to-12-buttons">Buttons</a></b><br>switch, open pages, start something<br><sub>NSPanel · Pro Gen2 · Pro 1st gen · S3-4848S040</sub></td>
+<td width="25%" valign="top"><a href="#light"><img src="images/screens/display-light.png" alt="Light" width="200"></a><br><b><a href="#light">Light</a></b><br>brightness, white, colour<br><sub>NSPanel · Pro Gen2 · Pro 1st gen · S3-4848S040</sub></td>
+<td width="25%" valign="top"><a href="#cover"><img src="images/screens/display-cover.png" alt="Cover" width="200"></a><br><b><a href="#cover">Cover</a></b><br>blinds and awnings, alone or a group<br><sub>NSPanel · Pro Gen2 · Pro 1st gen · S3-4848S040</sub></td>
 </tr>
 <tr>
-<td width="25%" valign="top"><a href="#thermostat"><img src="images/screens/display-thermostat.png" alt="Thermostat" width="200"></a><br><b><a href="#thermostat">Thermostat</a></b><br>the target temperature on a ring<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
-<td width="25%" valign="top"><a href="#media"><img src="images/screens/display-media.png" alt="Media player" width="200"></a><br><b><a href="#media">Media player</a></b><br>what plays, its cover, the volume<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
-<td width="25%" valign="top"><a href="#media_favorites-stations-to-choose-from"><img src="images/screens/display-favorites.png" alt="Stations" width="200"></a><br><b><a href="#media_favorites-stations-to-choose-from">Stations</a></b><br>stations and playlists to choose from<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
-<td width="25%" valign="top"><a href="#entities-a-list-of-states"><img src="images/screens/display-entities-cards.png" alt="List of values" width="200"></a><br><b><a href="#entities-a-list-of-states">List of values</a></b><br>as a list, cards or rows<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
+<td width="25%" valign="top"><a href="#thermostat"><img src="images/screens/display-thermostat.png" alt="Thermostat" width="200"></a><br><b><a href="#thermostat">Thermostat</a></b><br>the target temperature on a ring<br><sub>NSPanel · Pro Gen2 · Pro 1st gen · S3-4848S040</sub></td>
+<td width="25%" valign="top"><a href="#media"><img src="images/screens/display-media.png" alt="Media player" width="200"></a><br><b><a href="#media">Media player</a></b><br>what plays, its cover, the volume<br><sub>NSPanel · Pro Gen2 · Pro 1st gen · S3-4848S040</sub></td>
+<td width="25%" valign="top"><a href="#media_favorites-stations-to-choose-from"><img src="images/screens/display-favorites.png" alt="Stations" width="200"></a><br><b><a href="#media_favorites-stations-to-choose-from">Stations</a></b><br>stations and playlists to choose from<br><sub>NSPanel · Pro Gen2 · Pro 1st gen · S3-4848S040</sub></td>
+<td width="25%" valign="top"><a href="#entities-a-list-of-states"><img src="images/screens/display-entities-cards.png" alt="List of values" width="200"></a><br><b><a href="#entities-a-list-of-states">List of values</a></b><br>as a list, cards or rows<br><sub>NSPanel · Pro Gen2 · Pro 1st gen · S3-4848S040</sub></td>
 </tr>
 <tr>
-<td width="25%" valign="top"><a href="#weather"><img src="images/screens/display-weather.png" alt="Weather" width="200"></a><br><b><a href="#weather">Weather</a></b><br>the forecast, a day a sheet<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
-<td width="25%" valign="top"><a href="#keypad"><img src="images/screens/display-keypad.png" alt="Keypad" width="200"></a><br><b><a href="#keypad">Keypad</a></b><br>an alarm system, a door code<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
-<td width="25%" valign="top"><a href="#qr"><img src="images/screens/display-qr.png" alt="QR code" width="200"></a><br><b><a href="#qr">QR code</a></b><br>the guest WiFi to scan<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
-<td width="25%" valign="top"><a href="#image"><img src="images/screens/camera.svg" alt="Image" width="200"></a><br><b><a href="#image">Image</a></b><br>a camera's snapshot<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
+<td width="25%" valign="top"><a href="#weather"><img src="images/screens/display-weather.png" alt="Weather" width="200"></a><br><b><a href="#weather">Weather</a></b><br>the forecast, a day a sheet<br><sub>NSPanel · Pro Gen2 · Pro 1st gen · S3-4848S040</sub></td>
+<td width="25%" valign="top"><a href="#keypad"><img src="images/screens/display-keypad.png" alt="Keypad" width="200"></a><br><b><a href="#keypad">Keypad</a></b><br>an alarm system, a door code<br><sub>NSPanel · Pro Gen2 · Pro 1st gen · S3-4848S040</sub></td>
+<td width="25%" valign="top"><a href="#qr"><img src="images/screens/display-qr.png" alt="QR code" width="200"></a><br><b><a href="#qr">QR code</a></b><br>the guest WiFi to scan<br><sub>NSPanel · Pro Gen2 · Pro 1st gen · S3-4848S040</sub></td>
+<td width="25%" valign="top"><a href="#image"><img src="images/screens/camera.svg" alt="Image" width="200"></a><br><b><a href="#image">Image</a></b><br>a camera's snapshot<br><sub>NSPanel · Pro Gen2 · Pro 1st gen · S3-4848S040</sub></td>
 </tr>
 <tr>
-<td width="25%" valign="top"><a href="#video"><img src="images/screens/camera.svg" alt="Video" width="200"></a><br><b><a href="#video">Video</a></b><br>a camera's stream, a clip<br><sub><del>NSPanel</del> · Pro Gen2 · Pro 1st gen</sub></td>
-<td width="25%" valign="top"><a href="#spotify"><img src="images/screens/pro-120/spotify.jpg" alt="Spotify" width="200"></a><br><b><a href="#spotify">Spotify</a></b><br>playlists, albums and search, on Sonos and Connect<br><sub><del>NSPanel</del> · Pro Gen2 · Pro 1st gen</sub></td>
-<td width="25%" valign="top"><a href="#system"><img src="images/screens/display-info.png" alt="Info" width="200"></a><br><b><a href="#system">Info</a></b><br>network, versions, memory<br><sub>NSPanel · Pro Gen2 · Pro 1st gen</sub></td>
+<td width="25%" valign="top"><a href="#video"><img src="images/screens/camera.svg" alt="Video" width="200"></a><br><b><a href="#video">Video</a></b><br>a camera's stream, a clip<br><sub><del>NSPanel</del> · Pro Gen2 · Pro 1st gen · <del>S3-4848S040</del></sub></td>
+<td width="25%" valign="top"><a href="#spotify"><img src="images/screens/pro-120/spotify.jpg" alt="Spotify" width="200"></a><br><b><a href="#spotify">Spotify</a></b><br>playlists, albums and search, on Sonos and Connect<br><sub><del>NSPanel</del> · Pro Gen2 · Pro 1st gen · <del>S3-4848S040</del></sub></td>
+<td width="25%" valign="top"><a href="#system"><img src="images/screens/display-info.png" alt="Info" width="200"></a><br><b><a href="#system">Info</a></b><br>network, versions, memory<br><sub>NSPanel · Pro Gen2 · Pro 1st gen · S3-4848S040</sub></td>
 </tr>
 </table>
 
-Struck through: not on that panel. The *Pro 1st gen* is the NSPanel Pro 120 and the NSPanel Pro 86.
+Struck through: not on that panel. The *Pro 1st gen* is the NSPanel Pro 120 and the NSPanel Pro 86,
+the *S3-4848S040* the [ESP32-S3-4848S040](esp32-s3-4848s040.md) (Guition, Sunton, JCZN).
 
 ## What works on which panel
 
-| | NSPanel | Pro Gen2 | Pro 1st gen |
-|---|:---:|:---:|:---:|
-| Pages: [buttons](#buttons-up-to-12-buttons), [entities](#entities-a-list-of-states), [cover](#cover), [light](#light), [thermostat](#thermostat), [keypad](#keypad), [media](#media), [stations](#media_favorites-stations-to-choose-from), [weather](#weather), [QR code](#qr), [image](#image), [info](#system) | ✓ | ✓ | ✓ |
-| Page: [video](#video), a camera's stream | – | ✓ | ✓ |
-| Page: [spotify](#spotify), a player for Sonos and Spotify Connect with the playlists of your accounts | – | ✓ | ✓ |
-| [Home screen](#home-screen), swipe row, notifications, sounds | ✓ | ✓ | ✓ |
-| Relays | two, with hardware buttons | two, with buttons on the screen | none |
-| A picture of your own as the [background](#display) | – | ✓ | ✓ |
-| Moving weather icons | – | ✓ | ✓ |
-| Tiles that start an app | – | ✓ | ✓ |
-| Brightness by the light sensor, waking as someone comes close | – | ✓ | ✓ |
+| | NSPanel | Pro Gen2 | Pro 1st gen | S3-4848S040 |
+|---|:---:|:---:|:---:|:---:|
+| Pages: [buttons](#buttons-up-to-12-buttons), [entities](#entities-a-list-of-states), [cover](#cover), [light](#light), [thermostat](#thermostat), [keypad](#keypad), [media](#media), [stations](#media_favorites-stations-to-choose-from), [weather](#weather), [QR code](#qr), [image](#image), [info](#system) | ✓ | ✓ | ✓ | ✓ |
+| Page: [video](#video), a camera's stream | – | ✓ | ✓ | – |
+| Page: [spotify](#spotify), a player for Sonos and Spotify Connect with the playlists of your accounts | – | ✓ | ✓ | – |
+| [Home screen](#home-screen), swipe row, notifications, sounds | ✓ | ✓ | ✓ | ✓, sounds with a [speaker](esp32-s3-4848s040.md#speaker) |
+| Relays | two, with hardware buttons | two, with buttons on the screen | none | none to [three](esp32-s3-4848s040.md#relays), buttons on the screen for two |
+| A picture of your own as the [background](#display) | – | ✓ | ✓ | ✓ |
+| Moving weather icons | – | ✓ | ✓ | ✓ |
+| Tiles that start an app | – | ✓ | ✓ | – |
+| Brightness by the light sensor, waking as someone comes close | – | ✓ | ✓ | – |
 
 ## Conventions
 
@@ -118,11 +119,11 @@ The NSPanel Pro takes the same configuration. Where it can do more or does it ot
 | `display.screen.wake_on_approach` | someone coming close counts as a touch (the proximity sensor; default `true`): a dimmed or dark screen wakes and its time to dim starts anew; `false` keeps it dark until touched, for a panel that would light up at everyone passing by |
 | `home.relay_style` | how home shows the relays (the Gen2 has two and no buttons for them): `label` the ESP32's label with a bar under it, a touch on it switching; `pills`, `tiles` (icon, state and name), `switches` (a row with a switch), `framed` (a key in a dark frame with a bar lit in the accent, after the eWeLink app's), `stacked` (a key without a frame, its icon above the name, a bar across), `gradient` (a card filled with a gradient from the accent while on, its icon large and faint), `gradient_info` (the same, its icon in a disc, under the name on or off and the value of the relay's `info` item), `glass` (default: a frosted card, tinted in the accent while on), `fill` (a tile filled from the accent while on, fading to the right), `outline` (an edge only, filled while on), `round` (a disc with the icon at the screen's edge, the name and on or off beside it), `neon` (a thin edge, glowing in the accent while on), `app_icon` (the icon in a rounded square, filled in the accent while on, the name and on or off beside it), `dock` (both buttons one translucent bar, a mark at the top of each lit while on), `ring` (the icon in a ring, filled in the accent while on): buttons to touch, lit while on; `home.relay_height` `low` draws each of them lower; `none`: nothing, no label, no bar. A relay without an entry in `relays` shows as a button too, named by its number. The web interface's Panel page chooses it |
 | `home.relays[].icon` | the relay's icon on its pill, tile or row (default `power`) |
-| `display.background_picture` | a picture of your own behind the pages in place of the theme's; it stays when the theme (`background`) is changed, which then sets the colours only. Its id: the web interface sends the picture (Panel page, "Own background picture…") and sets it. A backup with the panel configuration holds the picture too. It fills the screen, its middle showing: best in the screen's own size (480 x 480 on the square panels, 1334 x 750 on the wide ones, 750 x 1334 upright); a larger one is made smaller |
+| `display.background_picture` | a picture of your own behind the pages in place of the theme's; it stays when the theme (`background`) is changed, which then sets the colours only. Its id: the web interface sends the picture (Panel page, "Own background picture…") and sets it. A backup with the panel configuration holds the picture too. It fills the screen, its middle showing: best in the screen's own size (480 x 480 on the square panels, 1334 x 750 on the wide ones, 750 x 1334 upright); a larger one is made smaller. The NSPanel Pro and the [ESP32-S3-4848S040](esp32-s3-4848s040.md#background-pictures) have it, the NSPanel ignores it |
 | `display.background_dim` | that picture darkened by so many % (0 to 90, default 0), lightened with a light theme (White), so the text on it reads well |
-| `display.weather_animation` | the weather icons moving, home's and the weather page's (Meteocons' animations, drawn as vectors): how fast, in % of Meteocons' own pace (1 to 100, default 15: calm); `0`: still. The web interface's Panel page has a slider for it. The White background keeps the design's still pictures |
+| `display.weather_animation` | the weather icons moving, home's and the weather page's (Meteocons' animations, drawn as vectors): how fast, in % of Meteocons' own pace (1 to 100, default 15: calm); `0`: still. The web interface's Panel page has a slider for it. The White background keeps the design's still pictures. The ESP32-S3-4848S040 has them too |
 
-These are marked `"x-nspanel-pro"` in the schema; the ESP32 takes them and ignores them. Those only the ESP32 reads
+These are marked `"x-nspanel-pro"` in the schema; the ESP32 takes them and ignores them, but for the relays' buttons (`relay_style`, `relay_height`, `relays_on`, a relay's `icon` and `info`), which the ESP32-S3-4848S040 shows the same way. Those only the ESP32 reads
 are marked `"x-esp32"`: `display.page_fade`, `display.cover_reveal`, `home.weather_feed` and an image
 page's `pixel`; the NSPanel Pro takes them and ignores them.
 
@@ -215,9 +216,9 @@ with a `format` it shows the whole text instead.
 | `time_format` | all | string | e.g. `%H:%M` (default, "09:35"), `%-H:%M` ("9:35"), `%I:%M %p` ("01:35 PM") or `%-I:%M %p` ("1:35 PM"); with `%p` the display shows AM/PM small above the minutes |
 | `home_after` | all | number | seconds without a touch (on the screen or a button) after which another page goes back to the start page (the swipe row's first, home unless the row begins with another one); not a media or Spotify page while its player plays (paused, it counts from then), a [video](#video) with `keep_on` or a clip while it plays, nor a keypad with `stay`; default 60, 0: never; at most 3600 |
 | `page_fade` | NSPanel | number | a swipe to another page fades the screen out and in again, that many ms each way (in 4 steps), hiding how the display draws the new page; default 0 (not), at most 1000 |
-| `background_picture` | NSPanel Pro | string | a picture of your own in place of the background's, by its id |
-| `background_dim` | NSPanel Pro | number | that picture darkened by so many %, 0 to 90 (default 0) |
-| `weather_animation` | NSPanel Pro | number | the weather icons moving, in % of Meteocons' own pace (default 15; 0: still) |
+| `background_picture` | NSPanel Pro | string | a picture of your own in place of the background's, by its id; the ESP32-S3-4848S040 too |
+| `background_dim` | NSPanel Pro | number | that picture darkened by so many %, 0 to 90 (default 0); the ESP32-S3-4848S040 too |
+| `weather_animation` | NSPanel Pro | number | the weather icons moving, in % of Meteocons' own pace (default 15; 0: still); the ESP32-S3-4848S040 too |
 | `cover_reveal` | NSPanel | string | how the media page's cover appears: `dissolve` (in a random order, the default), `center` (from the middle outwards), `sharpen` (blurred first, 8 x 8 and then 4 x 4 points averaged, then sharp; a third more to draw), `wipe` (row by row from the top) |
 | `screen` | all | object | the screen's brightness, see below |
 | `sound` | all | object | the buzzer: a tone for touches and notifications, their volumes, an item that plays one, see below |
@@ -460,10 +461,10 @@ weather, status icons and info lines do not show; the hardware buttons still swi
 | Member | Panel | Type | |
 |---|---|---|---|
 | `style` | all | `normal`, `clock` | `normal` (default): the clock top right, the weather, value rows, info lines, the shortcuts in three rows of four. `clock`: the clock large across the width (to read from across the room), the date and the weather (an icon and the temperature) in one line under it, the shortcuts in one row, each at a place of its own (shortcuts 1 to 7, upright 1 to 5; those after them do not show in this style); the status icons and the relays as before, no value rows and no info lines. Needs the display design of 0.27.0 |
-| `relays` | all | up to 2 relays | what the two hardware buttons do, see below |
-| `relay_style` | NSPanel Pro | `label`, `pills`, `tiles`, `switches`, `framed`, `stacked`, `gradient`, `gradient_info`, `glass`, `fill`, `outline`, `round`, `neon`, `app_icon`, `dock`, `ring`, `none` | how the relays' buttons show on its screen (default `glass`; `glass` a frosted card tinted in the accent while on, `fill` filled from the accent while on, `outline` an edge only, filled while on, `round` a disc at the screen's edge, the name beside it); a label that does not fit is drawn up to a fifth smaller, only then cut |
-| `relay_height` | NSPanel Pro | `high`, `low` | the buttons' height: every look alike: `high` (default) 84 px, `low` 60 px, the page above it that much more room; `label` and `none` ignore it |
-| `relays_on` | NSPanel Pro | `home`, `all` | where the relays' buttons show: `home` (default) on home only, `all` on every page too, at the bottom (the page above them that much smaller); a Gen2 set up anew (no configuration yet) starts with `all` |
+| `relays` | all | up to 3 relays | what the two hardware buttons do, see below; the third is the ESP32-S3-4848S040's: home does not show it, the others leave it out |
+| `relay_style` | NSPanel Pro | `label`, `pills`, `tiles`, `switches`, `framed`, `stacked`, `gradient`, `gradient_info`, `glass`, `fill`, `outline`, `round`, `neon`, `app_icon`, `dock`, `ring`, `none` | how the relays' buttons show on its screen, the ESP32-S3-4848S040's too (default `glass`; `glass` a frosted card tinted in the accent while on, `fill` filled from the accent while on, `outline` an edge only, filled while on, `round` a disc at the screen's edge, the name beside it); a label that does not fit is drawn up to a fifth smaller, only then cut |
+| `relay_height` | NSPanel Pro | `high`, `low` | the buttons' height (the ESP32-S3-4848S040's too): every look alike: `high` (default) 84 px, `low` 60 px, the page above it that much more room; `label` and `none` ignore it |
+| `relays_on` | NSPanel Pro | `home`, `all` | where the relays' buttons show (the ESP32-S3-4848S040's too): `home` (default) on home only, `all` on every page too, at the bottom (the page above them that much smaller); a Gen2 set up anew (no configuration yet) starts with `all` |
 | `values` | all | up to 2 value rows | below the weather: an icon and a value each, `{"item", "icon"?, "color"?, "format"?, "factor"?, "decimals"?, "value_style"?}` (`indoor_temperature: {item}` is the older name of the first, with a house as its icon) |
 | `outdoor_temperature` | all | `{item, decimals?}` | beside the weather icon, large, on the clock's line; a temperature as weather apps show it (`17°`) |
 | `outdoor_high`, `outdoor_low` | all | `{item, decimals?}` | today's high and low under it, on the date's line, each after an arrow (`↑22° ↓9°`, the high first as on the weather page; up to `-12°` each), e.g. items linked to a weather add-on's daily forecast for today (OpenWeatherMap: `forecastToday#max-temperature` / `#min-temperature`); not in the style `clock` (its items are not subscribed then) |
@@ -479,7 +480,7 @@ A **relay** is `{"label", "text"?, "item"?, "relay"?, "hidden"?, "open"?, "doubl
 hardware buttons with the relay next to it. `text` (`{item, format?, factor?}`, in the web interface under
 *Advanced*) takes the label from an item's state, e.g. a String item a rule writes; while that item is NULL, UNDEF
 or empty, `label` shows.
-On the NSPanel Pro a relay has an `icon` too (its button's, default `power`) and `info`
+On the NSPanel Pro and the ESP32-S3-4848S040 a relay has an `icon` too (its button's, default `power`) and `info`
 (`{item}`: a value beside on or off, `relay_style` `gradient_info`); on its first generation, without relays, a
 button acts on its `item` only and `relay` does nothing.
 
@@ -644,7 +645,7 @@ they fit, else the ninth on a second sheet.
 | `command` | all | string | sent to the item for `action: command`, e.g. `dock`, `ON`, `50` |
 | `open` | all | page id | opened by the button (cover, light, media, entities, qr ...) |
 | `app` | NSPanel Pro | Android package | the app `action: app` starts, e.g. `com.spotify.music` (the web interface lists the panel's apps); without `icon` the tile shows the app's own icon, in colour |
-| `relay` | NSPanel, Pro Gen2 | `1`, `2` | the relay `action: relay` switches (the ESP32's and the NSPanel Pro Gen2's; the first generation has none), as its home button's `"relay": true` does (one following an item of its own: that item is sent `ON` / `OFF`); the tile is lit while the relay is on, its state line on / off; `confirm` asks first; not a relay whose home button leaves it alone (`"relay": false`): a tap does nothing then |
+| `relay` | NSPanel, Pro Gen2 | `1`, `2`, `3` | the relay `action: relay` switches (the ESP32's and the NSPanel Pro Gen2's; the first generation has none), as its home button's `"relay": true` does (one following an item of its own: that item is sent `ON` / `OFF`); the tile is lit while the relay is on, its state line on / off; `confirm` asks first; not a relay whose home button leaves it alone (`"relay": false`): a tap does nothing then |
 | `value` | all | `on_off`, `percent`, `none` | what the state line above the name shows (`percent` with a bar); default by the item, whatever the button does: `percent` for one in % (a dimmer, a rollershutter), `on_off` for a switch or a contact, else `none` |
 | `always_active` | all | bool | draw the button active regardless of the item's state |
 | `value_style` | all | rules (see below) | by the item's state: `"active": true / false` draws the button active or not (else its state decides: `on`, else ON / OPEN / above 0), `"layout": "corner" / "center"` places its icon (else its own `layout`), `color` the icon's colour, `blink`, `icon` another icon, e.g. `[{"above": 65, "active": true, "color": "red"}]`; `always_active` still wins |
@@ -1508,7 +1509,7 @@ A QR code on a white card, drawn by the panel itself, with a caption of up to tw
 |---|---|---|
 | `text` | up to 200 characters | what the code holds: a link, a text, or a Wi-Fi login (`WIFI:T:WPA;S:guest;P:secret;;`; the web interface writes it from the network's name and password) |
 | `caption` | text, or a list of 2 texts | under the code, one line or two, e.g. `["Wi-Fi: {ssid}", "Password: {password}"]`; `{ssid}` and `{password}` show the network and password of a Wi-Fi login |
-| `color` | a colour (see above) | the code's colour (default: the theme's accent; dark colours scan best) |
+| `color` | a colour (see above) | the code's colour (default: the theme's accent); a light one is darkened, so that a phone reads the code |
 | `style` | `solid` (default), `dots` | `dots`: the modules apart (the three corner squares stay whole) |
 | `ecc` | `low`, `medium` (default), `quartile`, `high` | error correction: higher survives more damage, with smaller modules |
 

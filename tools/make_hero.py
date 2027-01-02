@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
-The README's title picture from the screenshots (esp32/tools/screenshots.mjs): the panel, drawn as the
-NSPanel's white square with its two buttons, the home screen on it, in front of the web interface.
+The README's title picture from the screenshots (esp32/tools/screenshots.mjs): the NSPanel, drawn as a white square
+with its two buttons, and the ESP32-S3-4848S040, all screen in a black frame, their home screens on them, in front of
+the web interface.
 
     tools/make_hero.py [screens] [out]    # default: docs/images/screens, docs/images/hero.png
 """
@@ -63,6 +64,16 @@ def main():
     px, py = 40, H - side - 30
     hero.alpha_composite(shadow(panel.size, 46, 22, 110), (px - 44, py - 30))
     hero.alpha_composite(panel, (px, py))
+    # the ESP32-S3-4848S040: its screen (docs/images/s3-4848s040/display-home.png) in a black frame
+    side, frame = 430, 20
+    square = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    ImageDraw.Draw(square).rounded_rectangle((0, 0, side - 1, side - 1), 26, fill=(14, 14, 16), outline=(70, 70, 76), width=2)
+    screen = Image.open(ROOT / "docs" / "images" / "s3-4848s040" / "display-home.png").convert("RGB")
+    screen = screen.resize((side - 2 * frame, side - 2 * frame), Image.LANCZOS)
+    square.alpha_composite(rounded(screen, 8), (frame, frame))
+    px, py = W - side - 50, H - side - 30
+    hero.alpha_composite(shadow(square.size, 26, 20, 120), (px - 40, py - 28))
+    hero.alpha_composite(square, (px, py))
     hero.save(out, optimize=True)
     print(f"hero: {out} ({W} x {H})")
 
