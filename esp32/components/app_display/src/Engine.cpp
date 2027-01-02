@@ -1333,6 +1333,141 @@ void Engine::back() {
   open(target, false);
 }
 
+std::string Engine::picture_key() const {
+  const cJSON *page = current_ == "home" ? nullptr : page_config(current_);
+  if (asleep_ || confirm_ || note_drawn_ || shown_ != (page ? template_of(page) : home_page()))
+    return "";
+  return current_ + "#" + std::to_string(type_of(page) == PageType::MediaFavorites ? station_sheet_ : sheet_);
+}
+
+std::string Engine::going_to() const {
+  const cJSON *page = current_ == "home" ? nullptr : page_config(current_);
+  if (asleep_ || confirm_ || note_ || expected_.empty() || expected_ != (page ? template_of(page) : home_page()))
+    return "";
+  return current_ + "#" + std::to_string(type_of(page) == PageType::MediaFavorites ? station_sheet_ : sheet_);
+}
+
+bool Engine::row_has(const std::string &key) const {
+  const std::vector<std::string> &row = swipe_row();
+  return std::find(row.begin(), row.end(), key.substr(0, key.rfind('#'))) != row.end();
+}
+
+std::string Engine::group_of(const std::string &key) const {
+  return str(page_config(key.substr(0, key.rfind('#'))), "group");
+}
+
+std::string Engine::beside(bool forward) {   // as swipe() goes
+  if (picture_key().empty() || (shown_ == "thermostat" && !thermo_swiped_ && now_ms_ - thermo_drag_.since_ms < 1000) ||
+      ((shown_ == "cover" || shown_ == "cover2") && now_ms_ - cover_drag_.since_ms < 1000))
+    return "";
+  return next_to(picture_key(), forward);
+}
+
+std::string Engine::next_to(const std::string &key, bool forward) {
+  const size_t mark = key.rfind('#');
+  const std::string from = key.substr(0, mark);
+  const cJSON *page = from == "home" ? nullptr : page_config(from);
+  const bool stations = type_of(page) == PageType::MediaFavorites;
+  const int sheets = stations ? (static_cast<int>(stations_of(page).size()) + tiles_per_sheet() - 1) / tiles_per_sheet() : sheets_of(page);
+  const int next = (mark == std::string::npos ? 0 : std::atoi(key.c_str() + mark + 1)) + (forward ? 1 : -1);
+  if (next >= 0 && next < sheets)
+    return from + "#" + std::to_string(next);
+  const std::vector<std::string> &row = swipe_row();
+  const auto it = std::find(row.begin(), row.end(), from);
+  if (stations || it == row.end() || row.size() < 2)
+    return "";
+  const size_t n = row.size(), at = static_cast<size_t>(it - row.begin());
+  const std::string &id = row[(at + (forward ? 1 : n - 1)) % n];
+  const int last = forward || id == "home" ? 0 : std::max(0, sheets_of(page_config(id)) - 1);
+  return id + "#" + std::to_string(last);
+}
+
+/* The pages a page's tiles, buttons and icons lead to. */
+static void links_of(const cJSON *at, std::vector<std::string> &out) {
+  for (const cJSON *e = at ? at->child : nullptr; e; e = e->next) {
+    if (cJSON_IsString(e) && e->string && (!std::strcmp(e->string, "open") || !std::strcmp(e->string, "weather_page")))
+      out.push_back(e->valuestring);
+    links_of(e, out);
+  }
+}
+
+std::vector<std::string> Engine::around(const std::string &key, size_t &near, size_t &links) {
+  std::vector<std::string> out;
+  const auto add = [&](const std::string &other) {
+    if (!other.empty() && other != key && std::find(out.begin(), out.end(), other) == out.end())
+      out.push_back(other);
+  };
+  add(next_to(key, true));
+  add(next_to(key, false));
+  const size_t mark = key.rfind('#');
+  const std::string from = key.substr(0, mark);
+  const int sheet = mark == std::string::npos ? 0 : std::atoi(key.c_str() + mark + 1);
+  const std::vector<std::string> &row = swipe_row();
+  const auto it = std::find(row.begin(), row.end(), from);
+  if (it == row.end())
+    add((history_.empty() ? start_page() : history_.back()) + "#0");   // as back() goes
+  const cJSON *page = from == "home" ? nullptr : page_config(from);
+  if (type_of(page) != PageType::MediaFavorites)
+    for (int d = 1, n = sheets_of(page); d < n; d++)
+      for (const int other : {sheet + d, sheet - d})
+        if (other >= 0 && other < n)
+          add(from + "#" + std::to_string(other));
+  near = out.size();
+  const size_t n = row.size(), at = it == row.end() ? 0 : static_cast<size_t>(it - row.begin());
+  for (size_t d = 1; d <= n / 2; d++) {
+    const std::string &back = row[(at + n - d) % n];
+    add(row[(at + d) % n] + "#0");
+    add(back + "#" + std::to_string(back == "home" ? 0 : sheets_of(page_config(back)) - 1));   // where a swipe back ends
+  }
+  links = out.size();
+  std::vector<std::string> ids;
+  links_of(from == "home" ? member(config_, "home") : page, ids);
+  for (const std::string &id : ids)
+    if (page_config(id))
+      add(id + "#0");
+  return out;
+}
+
+void Engine::take_over(const Engine &seen) {
+  std::copy(std::begin(seen.relays_), std::end(seen.relays_), relays_);
+  hint_ = seen.hint_;
+  stations_heard_ = seen.stations_heard_;
+  station_logos_ = seen.station_logos_;
+  cover_ = seen.cover_;   // the photo itself is shared
+  cover_before_ = seen.cover_before_;
+  cover_asked_ = seen.cover_asked_;
+  cover_asked_reveal_ = seen.cover_asked_reveal_;
+  image_gen_ = seen.image_gen_;
+  image_loaded_ms_ = now_ms_;   // the one there is, however old
+  bindings_.clear();   // they hold the rows
+  forget_group_rows();
+  weather_feeds_reset();
+}
+
+void Engine::finish_unseen() {
+  meridiem_tick();
+  for (int guard = 0; guard < 500 && !logo_queue_.empty(); guard++)
+    draw_next_logo();
+  draw_art_step();
+  draw_image_step();
+}
+
+uint32_t Engine::relays_on() const {
+  uint32_t on = 0;
+  for (size_t i = 0; i < std::size(relays_); i++)
+    on |= static_cast<uint32_t>(relays_[i]) << i;
+  return on;
+}
+
+void Engine::show_unseen(const std::string &key) {
+  const size_t mark = key.rfind('#');
+  const std::string id = key.substr(0, mark);
+  start_over_ = start_state_id();   // the start page has no close cross
+  open(id, false);
+  if (current_ == id && mark != std::string::npos)   // drawn once the display reports the page
+    (type_of(page_config(id)) == PageType::MediaFavorites ? station_sheet_ : sheet_) = std::atoi(key.c_str() + mark + 1);
+}
+
 /* left/right walk the configured row -- or the sheets of a long entity list (not in the row). */
 void Engine::swipe(const std::string &direction) {
   const cJSON *page = current_ == "home" ? nullptr : page_config(current_);
@@ -1814,6 +1949,33 @@ void Engine::on_options(const std::string &item) {
 }
 
 /* A weather page's days: its "days", or the page itself (a page of one day, as before "days" came). */
+/* The dots of a page's sheet, and which is lit: in the swipe row one for every sheet of the row's pages, as one row of
+   screens -- more than the field takes: a dot a page. Out of the row its own sheets. */
+void Engine::dots_of(const std::string &key, int &count, int &lit) {
+  const size_t mark = key.rfind('#');
+  const std::string page = key.substr(0, mark);
+  const int sheet = mark == std::string::npos ? 0 : std::atoi(key.c_str() + mark + 1);
+  count = lit = 0;
+  if (!row_has(key)) {
+    const cJSON *cfg = page_config(page);
+    count = type_of(cfg) == PageType::MediaFavorites
+                ? (static_cast<int>(stations_of(cfg).size()) + tiles_per_sheet() - 1) / tiles_per_sheet() : sheets_of(cfg);
+    lit = sheet;
+    return;
+  }
+  int at = 0, page_at = 0;
+  for (size_t i = 0; i < swipe_row_.size(); i++) {
+    const std::string &id = swipe_row_[i];
+    const int n = id == "home" ? 1 : sheets_of(page_config(id));
+    if (id == page)
+      at = count + (n > 1 ? sheet : 0), page_at = static_cast<int>(i);
+    count += n;
+  }
+  lit = at;
+  if (count > dots_max_)
+    count = static_cast<int>(swipe_row_.size()), lit = page_at;
+}
+
 void Engine::draw_dots() {
   const cJSON *cfg = current_ == "home" ? nullptr : page_config(current_);
   const bool in_row = in_swipe_row();
@@ -1823,17 +1985,10 @@ void Engine::draw_dots() {
   if (page == pages_.end() || std::find(page->second.crop.begin(), page->second.crop.end(), "dots") ==
                                   page->second.crop.end())
     return;
-  // a dot for every sheet of the row's pages, as one row of screens, the one shown full -- more than the field
-  // takes: a dot a page
-  std::string sheets, pages;
-  int count = 0;
-  for (const std::string &id : swipe_row_) {
-    const int n = id == "home" ? 1 : sheets_of(page_config(id));
-    sheets += sheet_dots(n, id == current_ ? (n > 1 ? sheet_ : 0) : -1);
-    pages += sheet_dots(1, id == current_ ? 0 : -1);
-    count += n;
-  }
-  txt("dots", !in_row ? "" : count <= dots_max_ ? sheets : pages);
+  int count = 0, lit = 0;
+  if (in_row)
+    dots_of(current_ + "#" + std::to_string(sheet_), count, lit);
+  txt("dots", sheet_dots(count, lit));
   vis("dots", in_row);   // (a page that hides everything as it loads: the info page, a list)
 }
 

@@ -586,7 +586,19 @@ DesignCheck design_check() {
 
 int link_baud() { return g_display.baud(); }
 
+void updating(int) {}
+
 const char *variant() { return display_variant; }
+
+void display_json(cJSON *out) {
+  DeviceInfo d;
+  display_info(d);
+  cJSON_AddStringToObject(out, "model", d.model.c_str());
+  cJSON_AddStringToObject(out, "firmware", d.firmware.c_str());
+  cJSON_AddStringToObject(out, "mcu", d.mcu.c_str());
+  cJSON_AddStringToObject(out, "serial", d.serial.c_str());
+  cJSON_AddNumberToObject(out, "flash", d.flash);
+}
 
 bool display_info(DeviceInfo &out) {
   std::lock_guard<std::mutex> lock(g_info_mx);

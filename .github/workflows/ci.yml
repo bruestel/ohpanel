@@ -27,7 +27,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.platformio
-          key: pio-${{ hashFiles('esp32/platformio.ini', 'esp32/dependencies.lock', 'esp32/sdkconfig.defaults') }}
+          key: pio-${{ hashFiles('esp32/platformio.ini', 'esp32/dependencies*.lock', 'esp32/sdkconfig.defaults') }}
       - name: PlatformIO, and rsvg-convert for OHpanel's own icons
         run: |
           sudo apt-get install -y librsvg2-bin zlib1g-dev   # zlib: the host test of the PNG decoder

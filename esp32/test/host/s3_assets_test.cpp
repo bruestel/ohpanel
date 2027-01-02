@@ -85,10 +85,8 @@ int main(int argc, char **argv) {
   for (int i = 0; i < font_count; i++) {
     const cJSON *entry = cJSON_GetArrayItem(fonts, i);
     const cJSON *height = cJSON_GetObjectItem(entry, "height");
-    std::vector<uint8_t> raw;
-    CHECK(package.font_data(i, raw));
     appdisplay::s3::Font font;
-    CHECK(package.parse_font(std::move(raw), font));
+    CHECK(package.font(i, font));
     CHECK(font.height == cJSON_GetNumberValue(height));
     CHECK(font.glyph_count > 0);
     // The design's text fonts carry the whole of ASCII; the icon and the symbol
@@ -106,8 +104,8 @@ int main(int argc, char **argv) {
 
   // A font the package does not have is refused rather than guessed.
   {
-    std::vector<uint8_t> raw;
-    CHECK(!package.font_data(99, raw));
+    appdisplay::s3::Font font;
+    CHECK(!package.font(99, font));
   }
 
   // Every picture id the layout names resolves (65535 is Nextion's "no picture");

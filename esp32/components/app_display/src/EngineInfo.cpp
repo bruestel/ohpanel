@@ -169,6 +169,23 @@ std::string uptime(int64_t s) {
 }
 }  // namespace
 
+/* An IPv6 address too long for `field`: its start and its last group, "…" between them
+   ("2003:d6:470e:4000:…:d4e0"), groups dropped from the start's end until it fits. */
+std::string Engine::shortened_v6(const std::string &field, const std::string &a) const {
+  if (fits(shown_, field, a))
+    return a;
+  const size_t last = a.rfind(':');
+  std::string head = a.substr(0, last);
+  while (!head.empty()) {
+    const std::string s = head + ":…" + a.substr(last);
+    if (fits(shown_, field, s))
+      return s;
+    const size_t cut = head.rfind(':');
+    head = cut == std::string::npos ? "" : head.substr(0, cut);
+  }
+  return a;
+}
+
 /* The panel's own values (boards/nspanel/nextion/ohpanel_hmi.py system_page): eight
    cards, an icon, a label and the value each -- a value too long for its line
    in two smaller lines under a higher label. Redrawn on every tick while
@@ -182,22 +199,6 @@ void Engine::draw_system(const cJSON *page) {
     for (const auto &[k, a] : i.ipv6)
       if (v6.empty() && k == kind)
         v6 = a;
-  /* An IPv6 address too long for `field`: its start and its last group, "…" between them
-     ("2003:d6:470e:4000:…:d4e0"), groups dropped from the start's end until it fits. */
-  const auto shortened_v6 = [this](const std::string &field, const std::string &a) {
-    if (fits(shown_, field, a))
-      return a;
-    const size_t last = a.rfind(':');
-    std::string head = a.substr(0, last);
-    while (!head.empty()) {
-      const std::string s = head + ":…" + a.substr(last);
-      if (fits(shown_, field, s))
-        return s;
-      const size_t cut = head.rfind(':');
-      head = cut == std::string::npos ? "" : head.substr(0, cut);
-    }
-    return a;
-  };
   const std::string none = t.undefined;
   // openHAB: its host as the value, the protocol and the port with the label
   std::string oh_host = i.openhab, oh_label = t.system[7];

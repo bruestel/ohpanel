@@ -177,6 +177,30 @@ class Engine {
      may move). */
   void idle(int64_t now_ms);
   bool asleep() const { return asleep_; }
+  /* What is on show, as a name for its picture: the page and its sheet; "" with something over it, or asleep. And
+     what a swipe would bring, "" for nothing. The ESP32-S3-4848S040's display pulls it in with the finger. */
+  std::string picture_key() const;
+  std::string going_to() const;   // the same of a page asked for and not there yet, else ""
+  std::string beside(bool forward);
+  std::string next_to(const std::string &key, bool forward);   // the page a swipe brings from there
+  std::string group_of(const std::string &key) const;   // whose members the page shows, if it does
+  void dots_of(const std::string &key, int &count, int &lit);   // ... and the dots it will have
+  bool row_has(const std::string &key) const;   // a picture_key's page is in the swipe row
+  /* The pictures a swipe may ask for from `key`, as picture_key names them: the two beside it first, then where its
+     close cross leads and its other sheets (`near`: so many up to here) and the row's pages, the nearest first. */
+  std::vector<std::string> around(const std::string &key, size_t &near, size_t &links);   // from `links` on: where its tiles lead
+  std::string start_key() const { return start_page() + "#0"; }
+  /* Page `key` drawn anew. For an engine of its own whose display nobody sees (S3Unseen), one that is started and told
+     of no touch. */
+  void show_unseen(const std::string &key);
+  /* For the engine of the pages nobody sees, which none of the above reaches: what the one on show knows besides its
+     items, before show_unseen(); what idle() draws little by little, all of it, after it. */
+  void take_over(const Engine &seen);
+  void finish_unseen();
+  // photos taken over for the page just drawn: their memory is wanted elsewhere
+  void photo_done() { cover_.reset(); cover_before_.reset(); }
+  void photo_before_done() { cover_before_.reset(); }
+  uint32_t relays_on() const;   // a bit for each
   int brightness() const { return level_; }  // -1: not sent yet
   bool animating() const { return !anims_.empty(); }
   /* A touch's release waits a moment (release_wait) in case it ended a swipe:
@@ -284,6 +308,7 @@ class Engine {
   int text_width(int font, const std::string &text) const;
   /* Whether `text` fits field `obj` of page `page` (its font and width, the manifest's "fit"). */
   bool fits(const std::string &page, const std::string &obj, const std::string &text) const;
+  std::string shortened_v6(const std::string &field, const std::string &a) const;
   /* `text` in two lines for fields `first` and `second` of `page`: broken between words, within a word only where
      one does not fit the first; the second is cut short by txt() where it is too long. */
   std::pair<std::string, std::string> two_lines(const std::string &page, const std::string &first,
@@ -854,6 +879,8 @@ class Engine {
   static constexpr int kSliderOff = 0x632C;      // a light's brightness slider filled while it is off: grey (100, 100, 100)
   static constexpr int kSymbol = 0x10C3;         // the play/pause symbol on its disc: near black (20, 24, 28)
   void draw_art_step();
+  void cover_forget(const std::string &drawn);
+  bool cover_again(const std::string &source, const std::string &as);
   std::string cover_asked_, cover_asked_reveal_;
   struct LoadedCover {
     std::string source, reveal;   // ... and the order its rectangles are in (display.cover_reveal)

@@ -1,0 +1,19 @@
+# OHpanel partition table -- 16 MB flash, two OTA slots (rollback requires both).
+#
+# As the NSPanel's (boards/nspanel/partitions.csv), nvs, otadata and panel at the same sizes. The OTA slots take 7.4 MB
+# each: this firmware draws the display itself, so every font and picture is in it (about 6.3 MB). An app partition
+# starts on a 64 KB boundary. "files" (1 MB, FAT with wear levelling, components/app_files) holds the
+# background picture of one's own, 450 KB, and a new one beside it until the configuration names that. The core dump is larger than the NSPanel's 32 KB: the display's task alone has
+# a stack of 24 KB, and a dump that does not fit is not written at all; here every task fits
+# (CONFIG_ESP_COREDUMP_MAX_TASKS_NUM).
+#
+# OTA cannot change the table: a panel with an older one is flashed over serial once.
+#
+# Name,     Type, SubType,  Offset,   Size,     Flags
+nvs,        data, nvs,      0x9000,   0x5000,
+otadata,    data, ota,      0xe000,   0x2000,
+ota_0,      app,  ota_0,    0x10000,  0x760000,
+ota_1,      app,  ota_1,    0x770000, 0x760000,
+files,      data, fat,      0xED0000, 0x100000,
+panel,      data, nvs,      0xFD0000, 0x8000,
+coredump,   data, coredump, 0xFD8000, 0x28000,

@@ -938,6 +938,21 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
         <div class="stat"><b id="sDLink">–</b><span>Link</span></div>
       </div>
     </div>
+<!-- end: nspanel -->
+<!-- only: s3-4848s040 -->
+    <div class="card">
+      <h2>Display</h2>
+      <p class="sub">The screen and its touch, driven by the panel itself.</p>
+      <div class="stats">
+        <div class="stat"><b id="sDSize">–</b><span>Resolution</span></div>
+        <div class="stat"><b>ST7701S (RGB, 16 bit)</b><span>Controller</span></div>
+        <div class="stat"><b id="sDRate">–</b><span>Refresh rate</span></div>
+        <div class="stat"><b id="sDTouch">–</b><span>Touch</span></div>
+        <div class="stat"><b id="sDLight">–</b><span>Brightness</span></div>
+        <div class="stat"><b id="sDLvgl">–</b><span>Graphics</span></div>
+      </div>
+    </div>
+<!-- end: s3-4848s040 -->
     <div class="card">
       <h2>Network</h2>
       <p class="sub" id="sNetHint">&nbsp;</p>
@@ -2447,6 +2462,16 @@ async function refreshInfo() {
     : 'outdated (' + (dp.design || 'no version') + ')';
   $('sDLink').textContent = dp && dp.link_baud ? dp.link_baud + ' baud' : '–';
   showDesign();
+/* end: nspanel */
+/* only: s3-4848s040 */
+  const screen = info.display;
+  $('sDSize').textContent = screen.width + ' × ' + screen.height + ', 65,536 colours';
+  $('sDRate').textContent = Math.round(screen.refresh) + ' Hz (' + screen.pixel_clock / 1e6 + ' MHz pixel clock)';
+  $('sDTouch').textContent = !screen.touch ? 'not answering'
+    : 'GT911' + (screen.touch_firmware ? ', firmware ' + screen.touch_firmware : '');
+  $('sDLight').textContent = screen.brightness ? screen.brightness + ' %' : 'off';
+  $('sDLvgl').textContent = 'LVGL ' + screen.lvgl;
+/* end: s3-4848s040 */
   $('tsNow').textContent = tp.raw !== undefined
     ? 'Measured ' + tp.raw.toFixed(1) + ' °C, shown ' + tp.celsius.toFixed(1) + ' °C.' : 'No reading from the sensor.';
   if (!$('tsOffset').dataset.touched) $('tsOffset').value = ((tp.offset_tenths || 0) / 10).toFixed(1);

@@ -14,6 +14,7 @@
 #include <esp_timer.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <functional>
 #include <mutex>
 
@@ -41,7 +42,10 @@ bool make_room(std::string &body, size_t more, size_t limit, int64_t announced) 
   if (announced > 0 && static_cast<size_t>(announced) >= need)
     want = static_cast<size_t>(announced);
   want = std::min(want, limit);
-  if (heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) < want + 64) {
+  // tried, not asked for the largest free block: that goes through the whole heap with the interrupts off
+  void *const room = std::malloc(want + 64);
+  std::free(room);
+  if (!room) {
     ESP_LOGW(TAG, "No %u bytes in one piece for a response", static_cast<unsigned>(want));
     return false;
   }

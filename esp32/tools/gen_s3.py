@@ -47,7 +47,7 @@ LAYOUT = ROOT / "www" / f"layout-{VARIANT}.json"
 MANIFEST = S3 / f"display-manifest-{VARIANT}.json"
 BIN = ROOT / "components" / "app_display_s3" / "src" / "s3_assets.bin"
 FONTS = ROOT / "build" / "s3-fonts"
-MAGIC = b"OHS3A2\0\0"
+MAGIC = b"OHS3A3\0\0"
 
 
 def _shift(v):
@@ -367,7 +367,27 @@ def _fonts():
     sys.path.insert(0, str(NEXTION))
     sys.path.insert(0, str(NEXTION / "tools"))
     import fonts
-    return fonts.build(str(FONTS))
+    built = fonts.build(str(FONTS))
+    # the thermostat's temperature 1.3 times as large, as the ring is
+    path, stamp = FONTS / "now.zi", FONTS / "now.stamp"
+    made_from = fonts.fingerprint() + "84"
+    if not path.exists() or not stamp.exists() or stamp.read_text() != made_from:
+        path.write_bytes(fonts.make(fonts.UBUNTU_NAME + " now", 94, [(fonts.UBUNTU, 84, 78, "latin1")]))
+        stamp.write_text(made_from)
+    return built + [path.read_bytes()]
+
+
+FONT_BLOCK = 8192
+
+
+def _font_blocks(raw):
+    """A font in blocks packed one by one: a page needs a few glyphs of an icon font of up to 1.8 MB, and unpacks
+    the blocks they are in. Before them the block size, their number and where each starts (and the last ends)."""
+    blocks = [zlib.compress(raw[at:at + FONT_BLOCK], 9) for at in range(0, len(raw), FONT_BLOCK)]
+    starts = [8 + 4 * (len(blocks) + 1)]
+    for block in blocks:
+        starts.append(starts[-1] + len(block))
+    return struct.pack(f"<{len(starts) + 2}I", FONT_BLOCK, len(blocks), *starts) + b"".join(blocks)
 
 
 def build_binary():
@@ -399,7 +419,7 @@ def build_binary():
 
     font_entries, font_data = [], bytearray()
     for fid, raw in enumerate(fonts):
-        comp = zlib.compress(raw, 9)
+        comp = _font_blocks(raw)
         font_entries.append((fid, 0, len(raw), len(comp), cursor))
         font_data += comp
         cursor += len(comp)
@@ -431,23 +451,15 @@ def build_binary():
 def ensure(project_root=None):
     """Regenerate S3 assets only when inputs change."""
     root = pathlib.Path(project_root) if project_root else ROOT
-    inputs = [ROOT / "www" / "layout-eu.json", NEXTION / "display-manifest-eu.json",
-              ROOT / "tools" / "gen_s3.py", NEXTION / "layout.py", NEXTION / "layout_eu.py",
-              NEXTION / "fonts.py", NEXTION / "tools" / "zifont.py", NEXTION / "own_icons.py",
-             NEXTION / "assets" / "compose.py", NEXTION / "assets" / "generate.py"]
+    design = ROOT.parent / "shared" / "design"
+    inputs = [ROOT / "www" / "layout-eu.json", NEXTION / "display-manifest-eu.json", ROOT / "tools" / "gen_s3.py",
+              ROOT / "tools" / "s3_places.py", *NEXTION.glob("*.py"), *(NEXTION / "tools").glob("*.py"),
+              *ASSETS.glob("*.py"), *(ASSETS / "eu").rglob("*"), *LOTTIE.glob("*.json"),
+              *(p for p in design.rglob("*") if "__pycache__" not in p.parts)]
     h = hashlib.sha256()
-    for p in inputs:
-        h.update(str(p.relative_to(ROOT)).encode())
-        if p.exists():
-            h.update(p.read_bytes())
-    for p in sorted((ASSETS / "fonts").glob("*")):
-        if p.is_file():
-            h.update(p.name.encode())
-            h.update(p.read_bytes())
-    for d in ("meteocons", "meteocons-line"):
-        for p in sorted((ASSETS / d).glob("*.svg")):
-            h.update(p.name.encode())
-            h.update(p.read_bytes())
+    for p in sorted(p for p in inputs if p.is_file()):
+        h.update(str(p.relative_to(ROOT.parent)).encode())
+        h.update(p.read_bytes())
     stamp = root / ".pio" / "s3-assets-cache" / "fingerprint"
     expected = h.hexdigest()
     outputs = [LAYOUT, MANIFEST, BIN]

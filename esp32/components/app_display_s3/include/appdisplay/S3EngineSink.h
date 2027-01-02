@@ -17,7 +17,7 @@ namespace appdisplay::s3 {
 
 class S3EngineSink : public appdisplay::Sink {
  public:
-  S3EngineSink(S3Renderer *renderer, S3LVGLRenderer *lvgl_renderer);
+  S3EngineSink(S3Renderer *renderer, S3LVGLRenderer *lvgl_renderer, bool unseen = false);   // unseen: the screen's light is another's
   ~S3EngineSink() override = default;
 
   void send(const std::string &command) override;
@@ -32,6 +32,7 @@ class S3EngineSink : public appdisplay::Sink {
  private:
   S3Renderer *renderer_;
   S3LVGLRenderer *lvgl_renderer_;
+  const bool unseen_;
   std::vector<nextion::Message> pending_;
   bool sendxy_on_ = false;  // sendxy=1 active: report raw touch points (confirmation screen)
 

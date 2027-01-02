@@ -6,6 +6,7 @@
 #include "Tls.h"
 #include "abilities.h"
 #include "appcfg/Config.h"
+#include "appcfg/Memory.h"
 #include "appnet/Net.h"
 #include "appoh/OpenHab.h"
 
@@ -72,9 +73,9 @@ DiagnosticsApi g_diag;
 DisplayApi g_display;
 
 /* Lets the application signal an update without this component knowing how. */
-void indicator_hook(bool active) {
+void indicator_hook(int percent) {
   if (g_ota_hook)
-    g_ota_hook(active);
+    g_ota_hook(percent);
 }
 
 /* The server's sockets (max_open_sockets below). */
@@ -474,7 +475,7 @@ esp_err_t get_info(httpd_req_t *req) {
   cJSON_AddNumberToObject(root, "heap_min", heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
   cJSON_AddNumberToObject(root, "heap_total", heap_caps_get_total_size(MALLOC_CAP_INTERNAL));
   // in pieces, a task stack or a TLS record may not fit although enough is free
-  cJSON_AddNumberToObject(root, "heap_largest", heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+  cJSON_AddNumberToObject(root, "heap_largest", appcfg::largest_block(MALLOC_CAP_INTERNAL));
   /* The CPU: its clock, and per core the microseconds its idle task ran
      against the time since the start -- the load over a while is the
      difference of two looks (FreeRTOS run-time stats, sdkconfig.defaults). */
@@ -492,7 +493,7 @@ esp_err_t get_info(httpd_req_t *req) {
   cJSON_AddNumberToObject(root, "psram", heap_caps_get_total_size(MALLOC_CAP_SPIRAM));
   cJSON_AddNumberToObject(root, "psram_free", heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
   // the largest piece: a response or a picture that must be in one may not fit although enough is free
-  cJSON_AddNumberToObject(root, "psram_largest", heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM));
+  cJSON_AddNumberToObject(root, "psram_largest", appcfg::largest_block(MALLOC_CAP_SPIRAM));
   cJSON_AddStringToObject(root, "version", esp_app_get_description()->version);
   // the relays as they are switched (the web preview's buttons on home); not named by a panel without any
   if constexpr (board::HAS_RELAYS) {

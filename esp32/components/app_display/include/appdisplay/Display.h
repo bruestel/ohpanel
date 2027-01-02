@@ -43,10 +43,15 @@ void hardware_button(int index, Gesture gesture = Gesture::Single);
 /* What a front button listens for in the configuration now (Engine::button_wants): read from any task. */
 GestureWants button_wants(int index);
 void relay_state(int index, bool on);
+/* A firmware is being uploaded: how far, in percent; -1: no longer, it failed. Returns once the display is ready for it.
+   The NSPanel's display has a processor of its own and needs nothing. */
+void updating(int percent);
 
 /* What the display said about itself (answer to "connect", asked each time
    the link finds it, Display.cpp); false until it has answered. */
 bool display_info(DeviceInfo &out);
+/* The display for GET /info ("display"): what there is to say of it depends on its driver. */
+void display_json(cJSON *out);
 
 /* The panel variant this firmware is built for, its display design with it (tools/variant.py): "eu" (the NSPanel
    EU), "us" (the NSPanel US). */

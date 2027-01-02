@@ -99,6 +99,7 @@ void Engine::draw_image(const cJSON *page) {
   }
   if (cover_asked_ == key || !cb_.cover)
     return;
+  cover_forget(drawn);
   cover_asked_ = key;
   cover_asked_reveal_ = reveal;
   const Box a = image_area();

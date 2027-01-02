@@ -18,8 +18,8 @@
 
 namespace appdisplay::s3 {
 
-S3EngineSink::S3EngineSink(S3Renderer *renderer, S3LVGLRenderer *lvgl_renderer)
-    : renderer_(renderer), lvgl_renderer_(lvgl_renderer) {}
+S3EngineSink::S3EngineSink(S3Renderer *renderer, S3LVGLRenderer *lvgl_renderer, bool unseen)
+    : renderer_(renderer), lvgl_renderer_(lvgl_renderer), unseen_(unseen) {}
 
 void S3EngineSink::take_pending(std::vector<nextion::Message> &out) {
   out.swap(pending_);
@@ -311,8 +311,7 @@ void S3EngineSink::execute_command(const std::string &command) {
   }
 
   if (command.rfind("ref ", 0) == 0) {
-    int page_id = std::atoi(command.c_str() + 4);
-    handle_ref(page_id);
+    handle_ref(command.substr(4));
     return;
   }
 
@@ -400,7 +399,8 @@ void S3EngineSink::handle_page(int page_id) {
   const auto &manifest = renderer_->manifest();
   for (const auto &[name, page] : manifest.pages) {
     if (page.id == page_id) {
-      ESP_LOGI("s3_sink", "Page id %d -> %s", page_id, name.c_str());
+      if (!unseen_)
+        ESP_LOGI("s3_sink", "Page id %d -> %s", page_id, name.c_str());
       if (lvgl_renderer_)
         lvgl_renderer_->clear_scene();
       renderer_->load_page(name, page);
@@ -410,6 +410,7 @@ void S3EngineSink::handle_page(int page_id) {
       msg.kind = nextion::Message::Kind::Event;
       msg.name = "nspanelevent";
       msg.text = "{\"page\": \"" + name + "\", \"component\": \"currentpage\", \"value\": \"pagechange\"}";
+      pending_.clear();   // of a page not on show any more: the Engine would take it for the one that is
       pending_.push_back(std::move(msg));
       return;
     }
@@ -419,9 +420,9 @@ void S3EngineSink::handle_page(int page_id) {
 
 void S3EngineSink::handle_dim(int level) {
   // Brightness control - forward to hardware
-  ESP_LOGI("s3_sink", "dim=%d", level);
-  if (!renderer_)
+  if (!renderer_ || unseen_)
     return;
+  ESP_LOGI("s3_sink", "dim=%d", level);
   // The display hardware handles brightness
   appdisplay::s3::display_set_backlight(static_cast<uint8_t>(level));
 }
@@ -477,9 +478,7 @@ void S3EngineSink::handle_th_vars(const std::string &var, int value) {
   if (!renderer_)
     return;
 
-  // The renderer's apply_theme() sets defaults; these commands override
-  // For now, we just track them. The renderer would need to apply them.
-  ESP_LOGD("s3_sink", "Theme var %s = %d", var.c_str(), value);
+  renderer_->set_theme(var, value);   // taken by the pages as they load
 }
 
 void S3EngineSink::handle_bg_pic(int pic_id) {
@@ -520,12 +519,9 @@ void S3EngineSink::handle_vis_typed(bool visible) {
   ESP_LOGD("s3_sink", "Vis typed: %d", visible);
 }
 
-void S3EngineSink::handle_vis_message(bool visible) {
-  ESP_LOGD("s3_sink", "Vis message: %d", visible);
-}
-
-void S3EngineSink::handle_ref(int page_id) {
-  ESP_LOGD("s3_sink", "Ref page %d", page_id);
+void S3EngineSink::handle_ref(const std::string &obj) {
+  if (renderer_ && lvgl_renderer_)
+    lvgl_renderer_->raise(renderer_->current_page() + "_" + obj);
 }
 
 }  // namespace appdisplay::s3

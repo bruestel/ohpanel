@@ -57,16 +57,19 @@ esp_err_t post_ota(httpd_req_t *req) {   // in_own_task: the password checked al
 
   const bool any_variant = query_param(req, "any_variant") == "1";   // see the project name's check below
 
+  indicator_hook(0);   // before the flash is erased, which takes long
   esp_ota_handle_t handle = 0;
   esp_err_t err = esp_ota_begin(target, total, &handle);
-  if (err != ESP_OK)
+  if (err != ESP_OK) {
+    indicator_hook(-1);
     return ota_fail(req, 0, esp_err_to_name(err));
+  }
 
   ESP_LOGW(TAG, "OTA started: %u bytes into %s", static_cast<unsigned>(total), target->label);
   tx_begin(kTxFirmware, total);
-  indicator_hook(true);
 
   size_t written = 0;
+  int percent = 0;
   bool checked = false;
 
   /* The image header, the first segment header and the application descriptor,
@@ -135,23 +138,25 @@ esp_err_t post_ota(httpd_req_t *req) {   // in_own_task: the password checked al
     }
     written += len;
     tx_progress(written);
+    if (const int now = static_cast<int>(static_cast<uint64_t>(written) * 100 / total); now != percent)
+      indicator_hook(percent = now);
     return true;
   }, &error);
   if (!ok) {
-    indicator_hook(false);
+    indicator_hook(-1);
     return ota_fail(req, handle, error.c_str());
   }
 
   vTaskDelay(1);   // a breath before the image check, which reads it all (see kBreathEvery)
   err = esp_ota_end(handle);
   if (err != ESP_OK) {
-    indicator_hook(false);
+    indicator_hook(-1);
     return ota_fail(req, 0, err == ESP_ERR_OTA_VALIDATE_FAILED ? "image failed validation" : esp_err_to_name(err));
   }
 
   err = esp_ota_set_boot_partition(target);
   if (err != ESP_OK) {
-    indicator_hook(false);
+    indicator_hook(-1);
     return ota_fail(req, 0, esp_err_to_name(err));
   }
 

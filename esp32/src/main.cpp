@@ -17,6 +17,7 @@
 #include "humidity.h"
 
 #include "appcfg/Config.h"
+#include "appcfg/Memory.h"
 #include "appdisplay/Display.h"
 #include "appdisplay/Icons.h"
 #include "sound/Sound.h"
@@ -249,23 +250,7 @@ static void info_extra(cJSON *root) {
     cJSON_AddStringToObject(j, "design", dc.actual.c_str());
     cJSON_AddBoolToObject(j, "design_current", dc.current());
   }
-  // S3 has no Nextion UART; provide a minimal DeviceInfo from board config.
-  nextion::DeviceInfo d;
-  #ifdef OHPANEL_BOARD_S3
-  d.model = "ESP32-S3-4848S040";
-  d.firmware = "S3";
-  d.mcu = "ESP32-S3";
-  d.serial = "";
-  d.flash = 0;
-  d.touch = true;
-  #else
-  appdisplay::display_info(d);
-  #endif
-  cJSON_AddStringToObject(j, "model", d.model.c_str());
-  cJSON_AddStringToObject(j, "firmware", d.firmware.c_str());
-  cJSON_AddStringToObject(j, "mcu", d.mcu.c_str());
-  cJSON_AddStringToObject(j, "serial", d.serial.c_str());
-  cJSON_AddNumberToObject(j, "flash", d.flash);
+  appdisplay::display_json(j);
 }
 
 /* A relay switched and its state kept for the next boot: its pin held at its level otherwise (gpio_hold_en), so a
@@ -445,7 +430,8 @@ extern "C" void app_main() {
               },
           .assets_data = appdisplay::assets_data,
           .sound = try_tone,
-      });
+      },
+      appdisplay::updating);
 
   /* A freshly flashed image boots as PENDING_VERIFY. If it never marks itself
      valid -- because it panics, hangs, or cannot get on the network -- the
@@ -571,7 +557,7 @@ extern "C" void app_main() {
                  static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
                  static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)),
                  static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)),
-                 static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM)), diagnostics::boot_reason());
+                 static_cast<unsigned>(appcfg::largest_block(MALLOC_CAP_SPIRAM)), diagnostics::boot_reason());
       diagnostics::check_stacks();
     }
 

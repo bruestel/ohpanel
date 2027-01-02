@@ -43,6 +43,9 @@ list(APPEND EXTRA_COMPONENT_DIRS ${CMAKE_CURRENT_LIST_DIR}/boards/${OHPANEL_BOAR
 include_directories(${CMAKE_CURRENT_LIST_DIR}/boards/${OHPANEL_BOARD})
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+if(OHPANEL_S3)   # its own: one for both chips would change with every build for the other (and make it a -dirty one)
+    idf_build_set_property(DEPENDENCIES_LOCK ${CMAKE_CURRENT_LIST_DIR}/dependencies-s3.lock)
+endif()
 # This string becomes project_name in the app descriptor, and the OTA handler
 # refuses an image whose project_name differs from the running one -- the guard
 # against flashing somebody else's firmware, and the firmware of another panel

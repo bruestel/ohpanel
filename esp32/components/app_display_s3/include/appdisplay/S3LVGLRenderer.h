@@ -12,9 +12,15 @@
 
 namespace appdisplay::s3 {
 
+struct LayoutBox {
+  int x = 0, y = 0, w = 0, h = 0;
+};
+
 class S3LVGLRenderer {
  public:
   S3LVGLRenderer(S3Renderer &model, lv_obj_t *screen);
+  // One for pages nobody sees: it takes the pictures of `seen`, a weather icon stands still in it.
+  S3LVGLRenderer(S3Renderer &model, lv_obj_t *screen, const S3LVGLRenderer &seen);
 
   void clear_scene();
   void sync();
@@ -37,7 +43,11 @@ class S3LVGLRenderer {
 
   struct Image {
     lv_image_dsc_t descriptor{};
-    std::vector<uint8_t> data;
+    std::vector<uint8_t> data;   // RGB565, behind it the alpha of all pixels if it has any
+    std::shared_ptr<Cover> cover;   // ... or its strips, each with a descriptor of its own
+    std::vector<lv_image_dsc_t> strips;
+    uint32_t page = 0;           // the page that used it last (page_count_)
+    Ring ring{};                 // the one it shows
   };
 
   struct ImmediateOp {
@@ -56,6 +66,8 @@ class S3LVGLRenderer {
 
   FontView *font(int id);
   Image *image(int id, int src_x, int src_y, int width, int height);
+  Image *use(const std::string &key);   // one of images_, held as long as this page is shown; null: not there
+  Image *store(const std::string &key, std::vector<uint8_t> data, int w, int h, bool alpha);
   lv_obj_t *create_label(lv_obj_t *parent, int16_t x, int16_t y, int16_t w, int16_t h,
                          int font_id, uint16_t colour, int16_t xcen, int16_t ycen,
                          const std::string &text, int background_mode = 0,
@@ -64,16 +76,26 @@ class S3LVGLRenderer {
                       int pic_id, int src_x = 0, int src_y = 0);
   void create_object(lv_obj_t *parent, const LayoutObject &object);
   void replay_immediate();
-  void create_immediate(const ImmediateOp &op);
-  void reset_assets();
+  void add_immediate(ImmediateOp op);
+  bool shown_by_page(const ImmediateOp &op) const;
+  static LayoutBox box_of(const ImmediateOp &op);
+  static bool replaces(const ImmediateOp &op, const ImmediateOp &old);
+  void create_immediate(ImmediateOp &op);
   static bool same_object(const LayoutObject &left, const LayoutObject &right);
 
   S3Renderer &model_;
   lv_obj_t *screen_;
   std::string rendered_page_;
   uint32_t rendered_revision_ = UINT32_MAX;
+  uint32_t rendered_loads_ = 0;
+  static inline uint32_t page_count_ = 0;   // with images_ for all
+  static inline uint32_t ring_count_ = 0;
   std::map<int, std::unique_ptr<FontView>> fonts_;
-  std::map<std::string, std::unique_ptr<Image>> images_;
+  using Images = std::map<std::string, std::shared_ptr<Image>>;
+  std::shared_ptr<Images> shared_ = std::make_shared<Images>();
+  Images &images_ = *shared_;
+  std::vector<std::shared_ptr<Image>> used_;   // LVGL shows them
+  const bool unseen_ = false;
   std::unordered_map<std::string, lv_obj_t *> object_groups_;
   std::unordered_map<std::string, LayoutObject> rendered_objects_;
   std::vector<ImmediateOp> immediate_ops_;

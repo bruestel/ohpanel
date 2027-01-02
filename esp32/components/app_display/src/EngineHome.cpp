@@ -55,7 +55,7 @@ void Engine::draw_boot() {
     txt("ip_text", "IPv4");
     txt("ip_value", status_.ip.empty() ? t.undefined : status_.ip);
     txt("ipv6_text", "IPv6");
-    txt("ipv6_value", status_.ipv6.empty() ? t.undefined : status_.ipv6);
+    txt("ipv6_value", status_.ipv6.empty() ? t.undefined : shortened_v6("ipv6_value", status_.ipv6));
     txt("info_text", "openHAB");
     txt("info_value", status_.openhab ? t.boot_connected : t.boot_connecting);
     if (const auto it = drawn_.find("qr_area"); it != drawn_.end() && !it->second.empty())

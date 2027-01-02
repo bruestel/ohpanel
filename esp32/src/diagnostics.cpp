@@ -5,9 +5,11 @@
 #include "diagnostics.h"
 
 #include "appcfg/Config.h"
+#include "appcfg/Memory.h"
 
 #include <esp_app_desc.h>
 #include <esp_core_dump.h>
+#include <esp_private/freertos_idf_additions_priv.h>
 #include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <esp_partition.h>
@@ -16,6 +18,7 @@
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
+#include <freertos/freertos_debug.h>
 #include <freertos/task.h>
 
 #include <algorithm>
@@ -35,6 +38,31 @@ size_t g_coredump_size = 0;
 /* What the stored core dump says about its crash, read once at boot; null if
    there is none or it cannot be read. */
 esp_core_dump_summary_t *g_summary = nullptr;
+
+/* Every task, as uxTaskGetSystemState has them. That looks through each stack for what was never used with the
+   interrupts off: up to 2 ms, and the S3's display shook with each look at the status page. There only the list is
+   taken with them off, the stacks looked through after -- of one ended meanwhile the memory is still there to read,
+   its number just wrong. */
+UBaseType_t system_state(std::vector<TaskStatus_t> &tasks, configRUN_TIME_COUNTER_TYPE &total) {
+  if constexpr (board::HAS_QUICK_HEAP)
+    return uxTaskGetSystemState(tasks.data(), tasks.size(), &total);
+  UBaseType_t got = 0;
+  TaskIterator_t at = {};
+  prvTakeKernelLock();
+  while (got < tasks.size() && xTaskGetNext(&at) != -1)
+    vTaskGetInfo(at.pxTaskHandle, &tasks[got++], pdFALSE, eReady);
+  prvReleaseKernelLock();
+  total = portGET_RUN_TIME_COUNTER_VALUE();
+  for (UBaseType_t i = 0; i < got; i++) {
+    constexpr size_t kMost = 64 * 1024;   // no stack is larger
+    const auto *const stack = reinterpret_cast<const uint8_t *>(tasks[i].pxStackBase);
+    size_t left = 0;
+    while (left < kMost && stack[left] == 0xA5)   // what FreeRTOS fills a new stack with (tskSTACK_FILL_BYTE)
+      left++;
+    tasks[i].usStackHighWaterMark = left;
+  }
+  return got;
+}
 
 /* Xtensa EXCCAUSE values a crash in this firmware can plausibly show. */
 const char *exception_text(uint32_t cause) {
@@ -202,7 +230,7 @@ std::string health_json() {
            static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
            static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)),
            static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)),
-           static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM)));
+           static_cast<unsigned>(appcfg::largest_block(MALLOC_CAP_SPIRAM)));
   o += buf;
 
   o += "\"crash\":" + summary_json() + ",";
@@ -220,7 +248,7 @@ std::string health_json() {
   const UBaseType_t count = uxTaskGetNumberOfTasks();
   std::vector<TaskStatus_t> tasks(count);
   configRUN_TIME_COUNTER_TYPE total = 0;
-  const UBaseType_t got = uxTaskGetSystemState(tasks.data(), count, &total);
+  const UBaseType_t got = system_state(tasks, total);
   snprintf(buf, sizeof(buf), "\"run_time\":%llu,\"tasks\":[", static_cast<unsigned long long>(total));
   o += buf;
   for (UBaseType_t i = 0; i < got; i++) {
@@ -254,9 +282,33 @@ std::string health_json() {
   return o;
 }
 
-void check_stacks() {
+// One task's headroom, and a warning when little of it is left: again only once it is a good deal less.
+static void check_stack(const std::string &name, unsigned left) {
   constexpr unsigned kWarnBelow = 1024, kStep = 256;
   static std::vector<std::pair<std::string, unsigned>> warned;   // task, the headroom last warned about
+  if (left >= kWarnBelow)
+    return;
+  auto it = std::find_if(warned.begin(), warned.end(), [&](const auto &w) { return w.first == name; });
+  if (it != warned.end() && left + kStep > it->second)
+    return;
+  ESP_LOGW(TAG, "Task \"%s\": only %u bytes of its stack were ever left -- give it more", name.c_str(), left);
+  if (it == warned.end())
+    warned.emplace_back(name, left);
+  else
+    it->second = left;
+}
+
+void check_stacks() {
+  if constexpr (!board::HAS_QUICK_HEAP) {
+    /* uxTaskGetSystemState looks through every stack with the interrupts off and the scheduler of both cores locked:
+       1.5 ms, too long for the display (appcfg::largest_block). One at a time needs no lock, but the task must not end
+       meanwhile: those that run for good only. The web servers' are in /api/v1/health. */
+    for (const char *name : {"main", "s3_display_work", "s3_touch", "taskLVGL", "oh_stream", "oh_worker", "cover", "speaker",
+                             "tcpip", "wifi", "esp_timer", "Tmr Svc"})
+      if (const TaskHandle_t task = xTaskGetHandle(name))
+        check_stack(name, uxTaskGetStackHighWaterMark(task));
+    return;
+  }
   const UBaseType_t count = uxTaskGetNumberOfTasks();
   std::vector<TaskStatus_t> tasks(count);
   const UBaseType_t got = uxTaskGetSystemState(tasks.data(), count, nullptr);
@@ -264,17 +316,7 @@ void check_stacks() {
     const std::string name = tasks[i].pcTaskName ? tasks[i].pcTaskName : "";
     if (name.rfind("IDLE", 0) == 0 || name.rfind("ipc", 0) == 0 || name == "sys_evt")
       continue;
-    const unsigned left = tasks[i].usStackHighWaterMark;
-    if (left >= kWarnBelow)
-      continue;
-    auto it = std::find_if(warned.begin(), warned.end(), [&](const auto &w) { return w.first == name; });
-    if (it != warned.end() && left + kStep > it->second)
-      continue;
-    ESP_LOGW(TAG, "Task \"%s\": only %u bytes of its stack were ever left -- give it more", name.c_str(), left);
-    if (it == warned.end())
-      warned.emplace_back(name, left);
-    else
-      it->second = left;
+    check_stack(name, tasks[i].usStackHighWaterMark);
   }
 }
 

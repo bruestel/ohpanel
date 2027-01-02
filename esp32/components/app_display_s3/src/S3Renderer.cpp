@@ -323,14 +323,15 @@ void S3Renderer::build() {
 void S3Renderer::load_page(const std::string &layout_page,
                            const ManifestPage &manifest_entry) {
   current_page_ = layout_page;
+  ++loads_;
   ++revision_;
 
-  // Pictures and fonts are decoded into PSRAM. A page only draws its own set of
-  // them, so drop the previous page's decodes instead of letting every visited
-  // page accumulate until the heap is exhausted.
+  // Pictures are decoded into PSRAM. A page only draws its own set of them, so
+  // drop the previous page's decodes instead of letting every visited page
+  // accumulate until the heap is exhausted. The fonts stay: each keeps only the
+  // glyphs and blocks used last.
   picture_cache_.clear();
   picture_cache_bytes_ = 0;
-  font_cache_.clear();
   immediate_ops_.clear();
   dirty_ = false;
   repaint_count_ = 0;
@@ -342,14 +343,12 @@ void S3Renderer::load_page(const std::string &layout_page,
   // after page-load rules.
   visible_objects_.clear();
 
-  // Populate visible_objects_ with objects from the current page.
-  // Objects in objects_ are keyed as "page_name_object_name".
-  const std::string prefix = layout_page + "_";
-  for (const auto &[name, obj] : objects_) {
-    if (name.rfind(prefix, 0) == 0) {  // starts with prefix
-      visible_objects_[name] = obj;
-    }
-  }
+  // The page's own objects, by its lists: by the start of their names home had those of home_clock too.
+  if (const auto layout = page_layout_.find(layout_page); layout != page_layout_.end())
+    for (const auto *keys : {&layout->second.order, &layout->second.touch})
+      for (const std::string &key : *keys)
+        if (const auto obj = objects_.find(key); obj != objects_.end())
+          visible_objects_[key] = obj->second;
 
   // Mark close / close_hs visibility based on no_close logic.
   // S3 has no close cross (no_nextion), but we keep the flag for API compat.
@@ -508,6 +507,10 @@ void S3Renderer::update_object(const std::string &obj_name, const std::string &a
     obj.sta = value;
   else if (attr == "val")
     obj.val = value;
+  else if (attr == "minval")
+    obj.minval = value;
+  else if (attr == "maxval")
+    obj.maxval = value;
   else if (attr == "bco1")
     obj.bco1 = clip_colour(value);
   else if (attr == "wid")
@@ -776,45 +779,18 @@ bool S3Renderer::hit_test(int16_t x, int16_t y, TouchEvent &out) {
         return true;
     };
 
-    // 1. Prioritize interactive hotspots.
-    //
-    // Decorative elements such as tile2_value, tile2_name
-    // and tile2_pic must not intercept touches intended
-    // for tile2_hs.
-    //
-    // Prefer the later entry in the page's drawing order
-    // when hotspots overlap.
+    // 1. The page's touch areas, the uppermost first (covers: a row's buttons over the row).
     const auto page_it = page_layout_.find(current_page_);
 
     if (page_it != page_layout_.end()) {
-        const auto &order = page_it->second.order;
+        const auto &touch = page_it->second.touch;
 
-        for (auto it = order.rbegin(); it != order.rend(); ++it) {
+        for (auto it = touch.rbegin(); it != touch.rend(); ++it) {
             const auto obj_it = visible_objects_.find(*it);
 
-            if (obj_it == visible_objects_.end()) {
-                continue;
+            if (obj_it != visible_objects_.end() && contains(obj_it->second)) {
+                return assign_hit(obj_it->second);
             }
-
-            const LayoutObject &obj = obj_it->second;
-
-            if (obj.type == ObjectType::Hotspot &&
-                contains(obj)) {
-                return assign_hit(obj);
-            }
-        }
-    }
-
-    // Also check hotspots that are present only in
-    // the layout's touch array and therefore may not
-    // appear in the drawing order.
-    for (const auto &[name, obj] : visible_objects_) {
-        if (obj.type != ObjectType::Hotspot) {
-            continue;
-        }
-
-        if (contains(obj)) {
-            return assign_hit(obj);
         }
     }
 
@@ -851,6 +827,54 @@ bool S3Renderer::hit_test(int16_t x, int16_t y, TouchEvent &out) {
     );
 
     return false;
+}
+
+S3Renderer::Drag S3Renderer::drag_at(int x, int y) const {
+  // the names of ohpanel_hmi.py
+  static constexpr struct { const char *object, *moving, *up; } kDrags[] = {
+      {"settings_set1_slider", "set0", "set0"}, {"settings_set2_slider", "set1", "set1"},
+      {"settings_set3_slider", "set2", "set2"}, {"volpage_slider", "vols", "volu"},
+      {"light_slider", "csls", "cslu"},         {"light_temp_slider", "ctps", "ctpu"},
+      {"light_wheel_pic", "cwhl", "cwhl"},      {"cover_draw_hs", "cdrw", "cdru"},
+      {"cover2_draw1_hs", "cdrw", "cdru"},      {"cover2_draw2_hs", "cdrw", "cdru"},
+      {"thermostat_ring_hs", "tdrw", "tdru"}};
+  constexpr int kReach = 8;   // a finger beside a slider means it too
+  for (const auto &known : kDrags) {
+    const auto it = visible_objects_.find(known.object);
+    if (it == visible_objects_.end() || !it->second.visible)
+      continue;
+    const LayoutObject &obj = it->second;
+    const bool slider = obj.type == ObjectType::Slider;
+    const int reach = slider ? kReach : 0;
+    if (x < obj.x - reach || y < obj.y - reach || x >= obj.x + obj.w + reach || y >= obj.y + obj.h + reach)
+      continue;
+    // the disc and the ring alone: beside them, and inside the ring, a finger swipes
+    const double from_middle = std::hypot(x - (obj.x + obj.w / 2.0), y - (obj.y + obj.h / 2.0)) / (obj.w / 2.0);
+    if ((it->first == "light_wheel_pic" && from_middle > 1.05) ||
+        (it->first == "thermostat_ring_hs" && from_middle < 0.72))
+      continue;
+    return {it->first, known.moving, known.up, slider, slider && obj.h > obj.w};
+  }
+  return {};
+}
+
+int S3Renderer::drag_to(const Drag &drag, int x, int y) {
+  x = std::clamp(x, 0, fw_ - 1);
+  y = std::clamp(y, 0, fh_ - 1);
+  const auto it = visible_objects_.find(drag.object);
+  if (!drag.slider || it == visible_objects_.end())
+    return x * 1000 + y;
+  LayoutObject &obj = it->second;
+  // the handle's middle under the finger; upright the least is at the bottom
+  const int handle = drag.upright ? obj.hig : obj.wid;
+  const double way = std::max(1, (drag.upright ? obj.h : obj.w) - handle);
+  const double at = drag.upright ? obj.y + obj.h - handle / 2.0 - y : x - obj.x - handle / 2.0;
+  const int value = obj.minval + static_cast<int>(std::lround(std::clamp(at / way, 0.0, 1.0) * (obj.maxval - obj.minval)));
+  if (value != obj.val) {
+    obj.val = static_cast<int16_t>(value);
+    ++revision_;
+  }
+  return value;
 }
 
 bool S3Renderer::synthesize_swipe() {
@@ -1107,10 +1131,15 @@ bool S3Renderer::decode_layout(const uint8_t *data, size_t size) {
 
           std::string key = page_name + "_" + lo.name;
           // Touch areas often share a name with the visual object (e.g. close):
-          // keep the visual object so it still renders; pure hotspots are added.
-          if (objects_.find(key) == objects_.end()) {
+          // keep the visual object so it still renders, it reports as the area's component
+          // (cover_btn1_hs: "open_cover"); pure hotspots are added.
+          if (const auto same = objects_.find(key); same != objects_.end()) {
+            same->second.component = std::move(lo.component);
+          } else {
+            other_places(t, lo);
             objects_[key] = std::move(lo);
           }
+          pl.touch.push_back(key);
         }
       }
       page_layout_[page_name] = std::move(pl);
@@ -1434,18 +1463,15 @@ int S3Renderer::draw_text_box(Font &font, int16_t box_x, int16_t box_y, int16_t 
 }
 
 Font *S3Renderer::ensure_font(int id) {
-  auto it = font_cache_.find(id);
-  if (it != font_cache_.end())
+  auto it = font_cache_->find(id);
+  if (it != font_cache_->end())
     return &it->second;
   if (!assets_)
     return nullptr;
-  std::vector<uint8_t> font_data;
-  if (!assets_->font_data(id, font_data))
-    return nullptr;
   Font font;
-  if (!Package::parse_font(std::move(font_data), font))
+  if (!assets_->font(id, font))
     return nullptr;
-  auto [ins, ok] = font_cache_.emplace(id, std::move(font));
+  auto [ins, ok] = font_cache_->emplace(id, std::move(font));
   (void)ok;
   return &ins->second;
 }
@@ -1611,35 +1637,41 @@ void S3Renderer::apply_theme() {
 // Visibility defaults from HMI page-load rules
 // ---------------------------------------------------------------------------
 
+// What the design's pages do as they load (ohpanel_hmi.py: on_load, hidden_until_drawn): the engine counts on it, it
+// shows what the configuration has and says nothing of the rest (the thermostat's touch areas for one to four modes).
 void S3Renderer::apply_visibility_defaults() {
-  // Apply HMI page-load visibility rules for S3.
-  // These replicate the rules from ohpanel_hmi.py composed at load time.
-
-  // Rule: `no_close_on_start` hides close / close_hs on load when no_close==1.
-  // S3 has no Nextion UART, so there's no close cross from the display.
-  // We just ensure close_shown_ is set correctly in load_page().
-  // (Already handled in load_page().)
-
-  // Rule: `hidden_until_drawn` hides composite picture/sta=2 objects on pages
-  // that do not vis 255,0 (except close).
-  // For S3, the Engine doesn't send vis 255,0 at page load in the same way;
-  // but we need to track which objects are "composite picture" (type 112, sta=2
-  // or type 98 with pic). We'll hide them until the page is fully loaded.
-  // For S3, since we render immediately on page load, we'll show everything
-  // but track the concept for future link-up coordination.
-
-  // Rule: `busy_indicator` hides busy1..3 and sets them th_dim on BUSY_PAGES.
-  // S3 has no buzzer/indicators; skip.
-
-  // Rule: theme/fixed-colour assignments are prepended from THEME_COLOURS and
-  // fixed_colours. These are applied at page load before the Engine sends theme
-  // variables. We've already applied_theme() with defaults; the per-page
-  // assignment will override when the Engine sends th_* commands.
-
-  // For S3, the key thing is that the layout JSON already has concrete EU default
-  // colours embedded (via the layout's pco/bco values). These are used as-is;
-  // the Engine later may override them with th_* variables.
-  // We don't need to do anything extra here beyond what apply_theme() already does.
+  static constexpr const char *kAllHidden[] = {"home", "home_clock", "weather", "entities", "entities_cards",
+                                               "entities_rows", "system", "cover", "cover2", "covers", "thermostat",
+                                               "buttons", "media", "light"};
+  static constexpr const char *kHidden[] = {"keypad_message", "keypad_back", "keypad_back_hs", "keypad_k10",
+                                            "boot_logo_pic", "settings_restart", "volpage_mute"};
+  const auto show = [this](const std::string &key, bool on) {
+    if (const auto it = visible_objects_.find(key); it != visible_objects_.end())
+      it->second.visible = on;
+  };
+  const std::string &page = current_page_;
+  if (std::find(std::begin(kAllHidden), std::end(kAllHidden), page) != std::end(kAllHidden)) {
+    for (auto &[key, obj] : visible_objects_)
+      obj.visible = false;
+    show(page + "_close_hs", true);
+    if (page != "buttons") {   // (home has neither)
+      show(page + "_title", true);
+      show(page + "_close", true);
+    }
+  }
+  for (const char *key : kHidden)
+    show(key, false);
+  if (page == "keypad")   // the areas of one to four buttons, b11_hs .. b44_hs
+    for (auto &[key, obj] : visible_objects_)
+      if (key.size() == 13 && key[7] == 'b' && key.ends_with("_hs"))
+        obj.visible = false;
+  for (auto &[key, obj] : visible_objects_)
+    if (obj.type == ObjectType::Slider) {
+      if (const auto it = theme_.find("th_text"); it != theme_.end())
+        obj.pco = clip_colour(it->second);
+      if (const auto it = theme_.find("th_accent"); it != theme_.end())
+        obj.bco1 = clip_colour(it->second);
+    }
 }
 
 // ---------------------------------------------------------------------------

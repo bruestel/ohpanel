@@ -321,6 +321,7 @@ void Engine::draw_art(const cJSON *page) {
   if (pg == boxes_.end() || !pg->second.count("art_pic") || (cover_asked_ == source && cover_asked_reveal_ == reveal) ||
       !cb_.cover)
     return;
+  cover_forget(drawn);
   cover_asked_ = source;
   cover_asked_reveal_ = reveal;
   cb_.cover(source, pg->second.at("art_pic").w / kCoverScale, kCoverScale, kArtRadius, reveal_of(reveal), 0, 0);

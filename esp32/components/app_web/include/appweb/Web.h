@@ -62,9 +62,8 @@ struct DiagnosticsApi {
   std::function<void(cJSON *info)> info_extra;
 };
 
-/* Called with true when a firmware upload starts and false if it fails, so the
-   application can signal it however it likes (later: on the display). */
-using OtaHook = std::function<void(bool active)>;
+/* A firmware's upload, for the display: called before it starts (0) and with each percent of it, with -1 if it fails. */
+using OtaHook = std::function<void(int percent)>;
 
 /* Largest panel configuration the API accepts in one request. */
 inline constexpr size_t kMaxPanelBytes = 128 * 1024;   // as text; what counts is deflated (appstore::kMaxStoredBytes)

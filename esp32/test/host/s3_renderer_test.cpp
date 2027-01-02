@@ -136,10 +136,8 @@ int main(int argc, char **argv) {
 
   appdisplay::s3::Package fonts;
   CHECK(fonts.open(data.data(), data.size()));
-  std::vector<uint8_t> font_data;
-  CHECK(fonts.font_data(0, font_data));
   appdisplay::s3::Font font;
-  CHECK(appdisplay::s3::Package::parse_font(std::move(font_data), font));
+  CHECK(fonts.font(0, font));
 
   const std::string sample = asymmetric_glyph(font);
   CHECK(!sample.empty());

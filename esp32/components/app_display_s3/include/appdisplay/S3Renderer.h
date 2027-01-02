@@ -54,6 +54,7 @@ struct PageLayout {
   int pic = -1;
   bool background = false;
   std::vector<std::string> order;
+  std::vector<std::string> touch;   // what a tap presses, the uppermost last
 };
 
 // A layout object as parsed from the S3 JSON.
@@ -69,7 +70,8 @@ struct LayoutObject {
   int16_t wid = 0, hig = 0;              // slider dimensions
   std::string txt;                       // text content
   // runtime / dynamic fields sent by Engine
-  int16_t val = 0;                       // slider value (0..100)
+  int16_t val = 0;                       // slider and progress value
+  int16_t minval = 0, maxval = 100;      // a slider's ends
   int16_t f = 0;                         // font ID for text objects
   uint16_t bco1 = 0;                     // slider accent colour
   bool visible = true;
@@ -185,6 +187,8 @@ class S3Renderer {
   Font *font_asset(int id);
   bool picture_asset(int id, Picture &out);
   uint32_t revision() const { return revision_; }
+  // Pages loaded so far: two pages may share a template, as a long list's sheets do
+  uint32_t loads() const { return loads_; }
 
   // Immediate draws retained for the host framebuffer backend.
   void immediate_fill(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t colour);
@@ -206,6 +210,30 @@ class S3Renderer {
   void handle_touch(const TouchEvent &ev);
   void handle_slider_value(const std::string &component, const std::string &value);
   void handle_swipe(const std::string &direction);
+
+  void set_theme(const std::string &name, int colour) { theme_[name] = colour; }
+  // The background chosen (Engine::send_theme), with its close cross: the pages take them as they load.
+  void set_background(int pic) { bg_pic_ = pic; }
+  /* A picture of one's own (app_files, by its id) in place of whatever background is set, `dim` % darker, lighter with
+     a light theme; "": none. True: another one than before. */
+  bool set_own_background(const std::string &id, int dim);
+  /* What to show for picture `id`: the own background's number where it is the background. */
+  int shown_picture(int id) const;
+  bool own_light() const;
+  void set_close_picture(int pic) { bg_close_ = pic; }
+  int background_picture(const PageLayout &layout) const { return bg_pic_ >= 0 ? bg_pic_ : layout.pic; }
+  void set_no_close(bool on) { no_close_ = on; }   // the page coming is the start page: no close cross
+
+  // What follows the finger on the page shown: a slider, the colour wheel, a cover's drawing, the thermostat's ring.
+  // `moving` and `up`: the names its value goes to the engine under while the finger moves and as it lifts.
+  struct Drag {
+    std::string object;   // its key; empty: nothing there
+    const char *moving = "", *up = "";
+    bool slider = false, upright = false;
+  };
+  Drag drag_at(int x, int y) const;
+  // Its value with the finger at x, y: a slider's own (its handle goes there), else x * 1000 + y.
+  int drag_to(const Drag &drag, int x, int y);
   void handle_keypad(const std::string &code);
 
   // Touch hit-testing: given screen coordinates (x,y), return the touched object
@@ -323,6 +351,7 @@ class S3Renderer {
   std::vector<uint16_t> framebuffer_;
   bool native_backend_ = false;
   uint32_t revision_ = 0;
+  uint32_t loads_ = 0;
   DirtyRect repaint_regions_[kMaxDirtyRectCount]{};
   uint8_t repaint_count_ = 0;
   bool repaint_full_ = false;
@@ -343,7 +372,7 @@ class S3Renderer {
   // Queued messages drained after Engine::send().
   std::vector<std::string> queued_messages_;
   // Decoded asset provider (S3Assets) for font/picture lookup.
-  std::unique_ptr<appdisplay::s3::Package> assets_;
+  std::shared_ptr<appdisplay::s3::Package> assets_;
   // Cached decoded pictures: pic_id → {w,h,alpha,rgb,a} (PSRAM-resident).
   // Key is picture ID, value is decoded image info.
   struct CachedPicture {
@@ -355,7 +384,7 @@ class S3Renderer {
   std::unordered_map<int, CachedPicture> picture_cache_;
   size_t picture_cache_bytes_ = 0;
   // Parsed .zi fonts, cached by font id.
-  std::unordered_map<int, Font> font_cache_;
+  std::shared_ptr<std::unordered_map<int, Font>> font_cache_ = std::make_shared<std::unordered_map<int, Font>>();   // a copy's too
   // Theme colours (from manifest theme_vars + per-background data).
   uint16_t th_accent_ = 0, th_text_ = 0, th_dim_ = 0;
   uint16_t th_tile_ = 0, th_ttext_ = 0, th_tdim_ = 0;

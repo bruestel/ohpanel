@@ -15,8 +15,9 @@ if(OHPANEL_S3)
     endif()
 
     set(S3_SRCS "src/DisplayS3.cpp" "src/S3Renderer.cpp" "src/S3LVGLRenderer.cpp" "src/S3Assets.cpp"
-                "src/DisplayS3Hardware.cpp" "src/S3EngineSink.cpp")
-    set(S3_PRIV_INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/boards/s3/board" "$ENV{IDF_PATH}/components/esp_mm/include"
+                "src/DisplayS3Hardware.cpp" "src/S3Buttons.cpp" "src/S3Arrange.cpp" "src/S3EngineSink.cpp" "src/S3Weather.cpp"
+                "src/S3Start.cpp" "src/S3Update.cpp" "src/S3Unseen.cpp")
+    set(S3_PRIV_INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/boards/${OHPANEL_BOARD}/board" "$ENV{IDF_PATH}/components/esp_mm/include" "$ENV{IDF_PATH}/components/esp_driver_dma/include" "$ENV{IDF_PATH}/components/esp_hal_dma/include"
                              "$ENV{IDF_PATH}/components/esp_lcd/include" "$ENV{IDF_PATH}/components/esp_lcd/interface"
                              "$ENV{IDF_PATH}/components/esp_lcd/rgb/include" "$ENV{IDF_PATH}/components/esp_hal_lcd/include"
                              "$ENV{IDF_PATH}/components/esp_driver_i2c/include" "$ENV{IDF_PATH}/components/esp_driver_spi/include"
@@ -32,7 +33,7 @@ idf_component_register(
     REQUIRES app_display app_openhab nextion_protocol qrcodegen esp_rom heap sound cjson esp_lcd esp_mm
              esp_driver_spi esp_driver_i2c esp_driver_gpio esp_driver_ledc esp_hal_lcd esp_hal_i2c
              ${S3_REQUIRES}
-             esp_hal_gpspi esp_hal_parlio hal esp_driver_parlio esp_hal_ledc
+             esp_hal_gpspi esp_hal_parlio hal esp_driver_parlio esp_hal_ledc spi_flash
     PRIV_INCLUDE_DIRS ${S3_PRIV_INCLUDE_DIRS}
 )
 

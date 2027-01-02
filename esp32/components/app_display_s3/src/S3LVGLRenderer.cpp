@@ -15,6 +15,9 @@ lv_color_t to_lv_color(uint16_t rgb565) {
   return lv_color_make(r, g, b);
 }
 
+constexpr size_t kKeepBytes = 1536 * 1024;   // of pictures, for all pages
+constexpr uint32_t kFadeMs = 300;            // a photo appears
+
 void style_box(lv_obj_t *obj, uint16_t color, bool visible) {
   lv_obj_remove_style_all(obj);
   lv_obj_set_style_bg_color(obj, to_lv_color(color), 0);
@@ -28,16 +31,67 @@ void style_box(lv_obj_t *obj, uint16_t color, bool visible) {
 
 S3LVGLRenderer::S3LVGLRenderer(S3Renderer &model, lv_obj_t *screen)
     : model_(model), screen_(screen) {}
+S3LVGLRenderer::S3LVGLRenderer(S3Renderer &model, lv_obj_t *screen, const S3LVGLRenderer &seen)
+    : model_(model), screen_(screen), shared_(seen.shared_), unseen_(true) {}
 
-void S3LVGLRenderer::reset_assets() {
-  images_.clear();
-  fonts_.clear();
+// Pictures stay for the next pages (the background is on nearly all), those not used for longest go first, but none
+// that a page shows.
+void S3LVGLRenderer::trim_images(size_t keep) {
+  size_t bytes = 0;
+  for (const auto &[key, image] : images_)
+    bytes += image->data.size();
+  while (bytes > keep) {
+    auto oldest = images_.end();
+    for (auto it = images_.begin(); it != images_.end(); ++it)
+      if (it->second.use_count() == 1 && (oldest == images_.end() || it->second->page < oldest->second->page))
+        oldest = it;
+    if (oldest == images_.end())
+      break;
+    bytes -= oldest->second->data.size();
+    images_.erase(oldest);
+  }
+  ++page_count_;
+}
+
+void S3LVGLRenderer::picture_waits(int16_t x, int16_t y, uint16_t colour, bool on) {
+  constexpr int16_t kSide = 48;
+  std::erase_if(immediate_ops_, [](const ImmediateOp &op) {
+    if (op.kind != ImmediateOp::Kind::Wait)
+      return false;
+    for (lv_obj_t *object : op.objects)
+      lv_obj_delete(object);
+    return true;
+  });
+  if (!on)
+    return;
+  ImmediateOp op;
+  op.kind = ImmediateOp::Kind::Wait;
+  op.x = x - kSide / 2; op.y = y - kSide / 2; op.w = op.h = kSide;
+  op.colour = colour;
+  add_immediate(std::move(op));
+}
+
+void S3LVGLRenderer::turn(int64_t now_ms) {
+  for (const ImmediateOp &op : immediate_ops_)
+    if (op.kind == ImmediateOp::Kind::Wait)
+      for (lv_obj_t *object : op.objects)
+        lv_arc_set_rotation(object, static_cast<int32_t>(now_ms % 1200 * 360 / 1200));
+}
+
+void S3LVGLRenderer::drop_photos() {
+  for (ImmediateOp &op : immediate_ops_) {
+    if (op.kind != ImmediateOp::Kind::Cover)
+      continue;
+    for (lv_obj_t *object : op.objects)
+      lv_obj_delete(object);
+    std::erase(used_, op.held);
+    images_.erase(op.text);
+  }
+  std::erase_if(immediate_ops_, [](const ImmediateOp &op) { return op.kind == ImmediateOp::Kind::Cover; });
 }
 
 void S3LVGLRenderer::clear_scene() {
-  if (screen_)
-    lv_obj_clean(screen_);
-  reset_assets();
+  // what is on the screen stays until sync() has the next page: LVGL may draw before, while a page still glides
   rendered_page_.clear();
   object_groups_.clear();
   rendered_objects_.clear();
@@ -129,53 +183,72 @@ const void *S3LVGLRenderer::get_glyph_bitmap(lv_font_glyph_dsc_t *dsc,
   return draw_buf;
 }
 
+S3LVGLRenderer::Image *S3LVGLRenderer::use(const std::string &key) {
+  const auto it = images_.find(key);
+  if (it == images_.end())
+    return nullptr;
+  it->second->page = page_count_;
+  if (std::find(used_.begin(), used_.end(), it->second) == used_.end())
+    used_.push_back(it->second);
+  return it->second.get();
+}
+
+S3LVGLRenderer::Image *S3LVGLRenderer::store(const std::string &key, std::vector<uint8_t> data, int w, int h, bool alpha) {
+  auto made = std::make_shared<Image>();
+  made->data = std::move(data);
+  made->descriptor.header.magic = LV_IMAGE_HEADER_MAGIC;
+  made->descriptor.header.cf = alpha ? LV_COLOR_FORMAT_RGB565A8 : LV_COLOR_FORMAT_RGB565;
+  made->descriptor.header.w = static_cast<uint16_t>(w);
+  made->descriptor.header.h = static_cast<uint16_t>(h);
+  made->descriptor.header.stride = static_cast<uint16_t>(w * sizeof(uint16_t));
+  made->descriptor.data_size = static_cast<uint32_t>(made->data.size());
+  made->descriptor.data = made->data.data();
+  images_[key] = std::move(made);
+  return use(key);
+}
+
+// A picture, or the piece of it from (src_x, src_y).
 S3LVGLRenderer::Image *S3LVGLRenderer::image(int id, int src_x, int src_y,
                                              int width, int height) {
-  const std::string key = std::to_string(id) + ":" + std::to_string(src_x) + ":" +
-                          std::to_string(src_y) + ":" + std::to_string(width) + ":" +
-                          std::to_string(height);
-  auto it = images_.find(key);
-  if (it != images_.end())
-    return it->second.get();
-
-  Picture picture;
-  if (id < 0 || !model_.picture_asset(id, picture) || picture.w <= 0 || picture.h <= 0)
+  if (id < 0)
     return nullptr;
-
-  src_x = std::max(0, src_x);
-  src_y = std::max(0, src_y);
-  if (src_x >= picture.w || src_y >= picture.h)
-    return nullptr;
-  width = width > 0 ? std::min(width, picture.w - src_x) : picture.w - src_x;
-  height = height > 0 ? std::min(height, picture.h - src_y) : picture.h - src_y;
-  if (width <= 0 || height <= 0)
-    return nullptr;
-
-  auto result = std::make_unique<Image>();
-  const size_t pixels = static_cast<size_t>(width) * height;
-  const size_t rgb_bytes = pixels * sizeof(uint16_t);
-  result->data.resize(rgb_bytes + (picture.alpha ? pixels : 0));
-  auto *rgb = reinterpret_cast<uint16_t *>(result->data.data());
-  for (int y = 0; y < height; ++y) {
-    const size_t src = static_cast<size_t>(src_y + y) * picture.w + src_x;
-    std::memcpy(rgb + static_cast<size_t>(y) * width,
-                picture.rgb.data() + src, static_cast<size_t>(width) * sizeof(uint16_t));
-    if (picture.alpha) {
-      std::memcpy(result->data.data() + rgb_bytes + static_cast<size_t>(y) * width,
-                  picture.a.data() + src, static_cast<size_t>(width));
-    }
+  id = model_.shown_picture(id);
+  const std::string whole_key = std::to_string(id);
+  Image *whole = use(whole_key);
+  if (!whole) {
+    int w = 0, h = 0;
+    bool alpha = false;
+    std::vector<uint8_t> data;
+    if (!model_.picture_bytes(id, w, h, alpha, data))
+      return nullptr;
+    whole = store(whole_key, std::move(data), w, h, alpha);
   }
 
-  result->descriptor.header.magic = LV_IMAGE_HEADER_MAGIC;
-  result->descriptor.header.cf = picture.alpha ? LV_COLOR_FORMAT_RGB565A8 : LV_COLOR_FORMAT_RGB565;
-  result->descriptor.header.w = static_cast<uint16_t>(width);
-  result->descriptor.header.h = static_cast<uint16_t>(height);
-  result->descriptor.header.stride = static_cast<uint16_t>(width * sizeof(uint16_t));
-  result->descriptor.data_size = static_cast<uint32_t>(result->data.size());
-  result->descriptor.data = result->data.data();
-  Image *stored = result.get();
-  images_.emplace(key, std::move(result));
-  return stored;
+  const int full_w = whole->descriptor.header.w, full_h = whole->descriptor.header.h;
+  src_x = std::max(0, src_x);
+  src_y = std::max(0, src_y);
+  if (src_x >= full_w || src_y >= full_h)
+    return nullptr;
+  width = width > 0 ? std::min(width, full_w - src_x) : full_w - src_x;
+  height = height > 0 ? std::min(height, full_h - src_y) : full_h - src_y;
+  if (width == full_w && height == full_h)
+    return whole;
+
+  const std::string key = whole_key + ":" + std::to_string(src_x) + ":" + std::to_string(src_y) + ":" +
+                          std::to_string(width) + ":" + std::to_string(height);
+  if (Image *const piece = use(key))
+    return piece;
+  const bool alpha = whole->descriptor.header.cf == LV_COLOR_FORMAT_RGB565A8;
+  const size_t row = static_cast<size_t>(width) * 2, rgb_bytes = row * height;
+  std::vector<uint8_t> data(rgb_bytes + (alpha ? static_cast<size_t>(width) * height : 0));
+  for (int y = 0; y < height; ++y) {
+    const size_t src = static_cast<size_t>(src_y + y) * full_w + src_x;
+    std::memcpy(data.data() + y * row, whole->data.data() + src * 2, row);
+    if (alpha)
+      std::memcpy(data.data() + rgb_bytes + static_cast<size_t>(y) * width,
+                  whole->data.data() + static_cast<size_t>(full_w) * full_h * 2 + src, width);
+  }
+  return store(key, std::move(data), width, height, alpha);
 }
 
 lv_obj_t *S3LVGLRenderer::create_label(lv_obj_t *parent, int16_t x, int16_t y,
@@ -249,10 +322,36 @@ void S3LVGLRenderer::create_object(lv_obj_t *parent, const LayoutObject &obj) {
       break;
     }
 
-    case ObjectType::Progress:
-    case ObjectType::Slider: {
-      lv_obj_t *bar = obj.type == ObjectType::Slider
-          ? lv_slider_create(parent) : lv_bar_create(parent);
+    case ObjectType::Slider: {   // as the Nextion draws it: the track, the part up to the handle, the handle across
+      const auto box = [parent](int x, int y, int w, int h, uint16_t colour) {
+        lv_obj_t *made = lv_obj_create(parent);
+        style_box(made, colour, true);
+        lv_obj_set_pos(made, x, y);
+        lv_obj_set_size(made, w, h);
+      };
+      const bool upright = obj.h > obj.w;
+      const int handle = upright ? obj.hig : obj.wid, way = std::max(0, (upright ? obj.h : obj.w) - handle);
+      const int range = std::max(1, obj.maxval - obj.minval);
+      const int at = way * (std::clamp(obj.val, obj.minval, std::max(obj.minval, obj.maxval)) - obj.minval) / range;
+      const int start = upright ? obj.y + way - at : obj.x + at;   // the handle's
+      if (obj.sta == 2) {   // on a picture, the filled part too (the colour temperature)
+        create_picture(parent, obj.x, obj.y, obj.w, obj.h, obj.pic);
+      } else {
+        box(obj.x, obj.y, obj.w, obj.h, obj.bco);
+        if (upright)
+          box(obj.x, start, obj.w, obj.y + obj.h - start, obj.bco1 ? obj.bco1 : 30927);
+        else
+          box(obj.x, obj.y, start - obj.x, obj.h, obj.bco1 ? obj.bco1 : 30927);
+      }
+      if (upright)
+        box(obj.x, start, obj.w, handle, obj.pco);
+      else
+        box(start, obj.y, handle, obj.h, obj.pco);
+      break;
+    }
+
+    case ObjectType::Progress: {
+      lv_obj_t *bar = lv_bar_create(parent);
       const uint16_t track_colour = obj.bco ? obj.bco : 52857;
       const uint16_t indicator_colour = obj.bco1 ? obj.bco1 : 30927;
       lv_obj_remove_style_all(bar);
@@ -260,10 +359,6 @@ void S3LVGLRenderer::create_object(lv_obj_t *parent, const LayoutObject &obj) {
       lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_MAIN);
       lv_obj_set_style_bg_color(bar, to_lv_color(indicator_colour), LV_PART_INDICATOR);
       lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_INDICATOR);
-      if (obj.type == ObjectType::Slider) {
-        lv_obj_set_style_bg_color(bar, to_lv_color(indicator_colour), LV_PART_KNOB);
-        lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_KNOB);
-      }
       lv_obj_set_style_radius(bar, 0, LV_PART_MAIN);
       lv_obj_set_style_radius(bar, 0, LV_PART_INDICATOR);
       lv_bar_set_range(bar, 0, 100);
@@ -278,8 +373,87 @@ void S3LVGLRenderer::create_object(lv_obj_t *parent, const LayoutObject &obj) {
   }
 }
 
-void S3LVGLRenderer::create_immediate(const ImmediateOp &op) {
+LayoutBox S3LVGLRenderer::box_of(const ImmediateOp &op) {
+  if (op.kind == ImmediateOp::Kind::Circle)
+    return {op.x - op.radius, op.y - op.radius, op.radius * 2 + 1, op.radius * 2 + 1};
+  return {op.x, op.y, op.w, op.h};
+}
+
+// Whether nothing of `old` is to be seen once `op` is drawn.
+bool S3LVGLRenderer::replaces(const ImmediateOp &op, const ImmediateOp &old) {
+  using Kind = ImmediateOp::Kind;
+  if (op.kind == Kind::Raise || old.kind == Kind::Raise)
+    return op.kind == old.kind && op.text == old.text;
+  if (op.kind == Kind::Ring)   // open in the middle: over the texts there
+    return old.kind == Kind::Ring;
+  const LayoutBox a = box_of(op), b = box_of(old);
+  if (op.kind == Kind::Circle)
+    return old.kind == Kind::Circle && old.x == op.x && old.y == op.y && old.radius <= op.radius;
+  // a text without a background of its own: the new one for the old one in the same place (the clock)
+  if (op.kind == Kind::Text && op.sta != 0 && op.sta != 1)
+    return old.kind == Kind::Text && a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
+  return b.x >= a.x && b.y >= a.y && b.x + b.w <= a.x + a.w && b.y + b.h <= a.y + a.h;
+}
+
+// A piece of one of the page's own pictures, put back where it is (the colour wheel under its old ring): with nothing
+// drawn over it any more, the page shows it already.
+bool S3LVGLRenderer::shown_by_page(const ImmediateOp &op) const {
+  if (op.kind != ImmediateOp::Kind::Picture)
+    return false;
+  const LayoutBox a = box_of(op);
+  for (const ImmediateOp &other : immediate_ops_) {
+    const LayoutBox b = box_of(other);
+    if (b.x < a.x + a.w && a.x < b.x + b.w && b.y < a.y + a.h && a.y < b.y + b.h)
+      return false;
+  }
+  for (const auto &[key, obj] : model_.visible_objects())
+    if (obj.type == ObjectType::Picture && obj.visible && obj.pic == op.pic_id &&
+        obj.x == op.x - op.src_x && obj.y == op.y - op.src_y)
+      return true;
+  return false;
+}
+
+/* The engine draws over what it drew before, as on a Nextion, where only pixels are left of it. Here each drawing is
+   an object: those the new one hides are deleted, or a page that stays open (the clock, each minute) piles them up. */
+void S3LVGLRenderer::add_immediate(ImmediateOp op) {
+  for (auto it = immediate_ops_.begin(); it != immediate_ops_.end();) {
+    if (!replaces(op, *it)) {
+      ++it;
+      continue;
+    }
+    const bool under = it->kind == ImmediateOp::Kind::Cover && op.kind == it->kind && op.fade;
+    for (lv_obj_t *object : it->objects) {
+      if (!under) {
+        lv_obj_delete(object);
+        continue;
+      }
+      // the new photo fades in over the old one, which stays so long, and its pixels with it
+      lv_obj_add_event_cb(object, [](lv_event_t *e) { delete static_cast<std::shared_ptr<Image> *>(lv_event_get_user_data(e)); },
+                          LV_EVENT_DELETE, new std::shared_ptr<Image>(it->held));
+      lv_obj_delete_delayed(object, kFadeMs + 50);
+    }
+    if (it->kind == ImmediateOp::Kind::Cover)
+      if (const auto image = images_.find(it->text); image != images_.end()) {
+        std::erase(used_, image->second);
+        images_.erase(image);
+      }
+    it = immediate_ops_.erase(it);
+  }
+  if (shown_by_page(op))
+    return;
+  immediate_ops_.push_back(std::move(op));
+  // before the page itself is there sync() draws them, after it
+  if (rendered_page_ == model_.current_page())
+    create_immediate(immediate_ops_.back());
+}
+
+void S3LVGLRenderer::create_immediate(ImmediateOp &op) {
+  const uint32_t before = lv_obj_get_child_count(screen_);
   switch (op.kind) {
+    case ImmediateOp::Kind::Raise:
+      if (const auto group = object_groups_.find(op.text); group != object_groups_.end())
+        lv_obj_move_foreground(group->second);
+      break;
     case ImmediateOp::Kind::Fill: {
       lv_obj_t *box = lv_obj_create(screen_);
       style_box(box, op.colour, true);
@@ -306,10 +480,13 @@ void S3LVGLRenderer::create_immediate(const ImmediateOp &op) {
                    op.sta, static_cast<uint16_t>(op.bco));
       break;
   }
+  op.objects.clear();
+  for (uint32_t i = before; i < lv_obj_get_child_count(screen_); ++i)
+    op.objects.push_back(lv_obj_get_child(screen_, static_cast<int32_t>(i)));
 }
 
 void S3LVGLRenderer::replay_immediate() {
-  for (const ImmediateOp &op : immediate_ops_)
+  for (ImmediateOp &op : immediate_ops_)
     create_immediate(op);
 }
 
@@ -320,18 +497,35 @@ bool S3LVGLRenderer::same_object(const LayoutObject &left, const LayoutObject &r
          left.bco == right.bco && left.pic == right.pic && left.pic2 == right.pic2 &&
          left.sta == right.sta && left.xc == right.xc && left.yc == right.yc &&
          left.wid == right.wid && left.hig == right.hig && left.txt == right.txt &&
-         left.val == right.val && left.f == right.f && left.bco1 == right.bco1 &&
+         left.val == right.val && left.minval == right.minval && left.maxval == right.maxval && left.f == right.f && left.bco1 == right.bco1 &&
          left.visible == right.visible;
 }
 
-void S3LVGLRenderer::sync() {
+std::shared_ptr<const uint16_t> S3LVGLRenderer::background() {
+  const PageLayout *layout = model_.current_layout();
+  if (!layout || !layout->background)
+    return nullptr;
+  const Image *picture = image(model_.background_picture(*layout), 0, 0, 480, 480);
+  if (!picture || picture->descriptor.header.cf != LV_COLOR_FORMAT_RGB565 || picture->descriptor.header.w != 480 ||
+      picture->descriptor.header.h != 480)
+    return nullptr;
+  for (const auto &[key, held] : images_)
+    if (held.get() == picture)
+      return {held, reinterpret_cast<const uint16_t *>(picture->descriptor.data)};
+  return nullptr;
+}
+
+bool S3LVGLRenderer::sync() {
   if (!screen_ || rendered_revision_ == model_.revision())
-    return;
+    return false;
 
   const bool page_changed = rendered_page_ != model_.current_page();
-  if (page_changed) {
+  if (page_changed) {   // all of it is drawn at the end: nothing to work out for each object as it is made
+    lv_display_enable_invalidation(lv_obj_get_display(screen_), false);
     lv_obj_clean(screen_);
-    reset_assets();
+    used_.clear();
+    std::erase_if(images_, [](const auto &image) { return image.second->cover && image.second.use_count() == 1; });   // the page's before
+    trim_images(kKeepBytes);
     object_groups_.clear();
     rendered_objects_.clear();
     rendered_page_ = model_.current_page();
@@ -360,14 +554,19 @@ void S3LVGLRenderer::sync() {
       auto previous = rendered_objects_.find(key);
       if (previous == rendered_objects_.end() ||
           !same_object(previous->second, it->second)) {
-        lv_obj_clean(group->second);
+        // not lv_obj_clean: it redraws the group's whole area, which is the screen
+        while (lv_obj_t *old = lv_obj_get_child(group->second, 0))
+          lv_obj_delete(old);
         create_object(group->second, it->second);
         rendered_objects_[key] = it->second;
       }
     }
   }
-  if (page_changed)
+  if (page_changed) {
     replay_immediate();
+    lv_display_enable_invalidation(lv_obj_get_display(screen_), true);
+    lv_obj_invalidate(screen_);
+  }
   rendered_revision_ = model_.revision();
 }
 
@@ -385,8 +584,7 @@ void S3LVGLRenderer::immediate_cir(int16_t x, int16_t y, int16_t r,
   ImmediateOp op;
   op.kind = ImmediateOp::Kind::Circle;
   op.x = x; op.y = y; op.radius = r; op.colour = colour;
-  immediate_ops_.push_back(op);
-  create_immediate(immediate_ops_.back());
+  add_immediate(std::move(op));
 }
 
 void S3LVGLRenderer::immediate_xpic(int16_t x, int16_t y, int16_t w, int16_t h,
@@ -395,8 +593,7 @@ void S3LVGLRenderer::immediate_xpic(int16_t x, int16_t y, int16_t w, int16_t h,
   op.kind = ImmediateOp::Kind::Picture;
   op.x = x; op.y = y; op.w = w; op.h = h;
   op.src_x = src_x; op.src_y = src_y; op.pic_id = pic_id;
-  immediate_ops_.push_back(op);
-  create_immediate(immediate_ops_.back());
+  add_immediate(std::move(op));
 }
 
 void S3LVGLRenderer::immediate_picq(int16_t x, int16_t y, int16_t w, int16_t h,
@@ -413,8 +610,7 @@ void S3LVGLRenderer::immediate_xstr(int16_t x, int16_t y, int16_t w, int16_t h,
   op.x = x; op.y = y; op.w = w; op.h = h;
   op.font = font_id; op.pco = pco; op.bco = bco;
   op.xcen = xcen; op.ycen = ycen; op.sta = sta; op.text = text;
-  immediate_ops_.push_back(std::move(op));
-  create_immediate(immediate_ops_.back());
+  add_immediate(std::move(op));
 }
 
 }  // namespace appdisplay::s3

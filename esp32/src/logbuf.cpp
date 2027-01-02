@@ -16,6 +16,7 @@ namespace logbuf {
 namespace {
 
 constexpr size_t kSize = 256 * 1024;   // in PSRAM: days of log, with the status lines every 15 minutes
+constexpr size_t kRoom = 8 * 1024;     // of it, not handed out (read)
 
 char *g_ring = nullptr;
 uint32_t g_written = 0;  // bytes ever written; the ring holds the last kSize of them
@@ -60,23 +61,24 @@ void begin() {
 }
 
 std::string read(uint32_t since, uint32_t *next, bool *more) {
-  constexpr uint32_t kMaxRead = 16 * 1024;  // per request: the copy runs with interrupts off
+  constexpr uint32_t kMaxRead = 16 * 1024;  // per request
   *next = 0;
   *more = false;
   if (!g_ring)
     return {};
-  // copied under the lock into a buffer made before (no allocation with interrupts off)
   char *buf = static_cast<char *>(heap_caps_malloc_prefer(kMaxRead, 2, MALLOC_CAP_SPIRAM, MALLOC_CAP_DEFAULT));
   if (!buf)
     return {};
   portENTER_CRITICAL(&g_lock);
   const uint32_t end = g_written;
-  const uint32_t oldest = end > kSize ? end - kSize : 0;
+  portEXIT_CRITICAL(&g_lock);
+  // a little room before the oldest: what is logged while the rest is copied goes over it
+  const uint32_t oldest = end > kSize - kRoom ? end - (kSize - kRoom) : 0;
   const uint32_t from = since < oldest || since > end ? oldest : since;
   const uint32_t to = end - from > kMaxRead ? from + kMaxRead : end;
+  // no lock: a line once written stays until the ring comes round, and all at once kept the S3's display waiting 0.5 ms
   for (uint32_t i = from; i < to; i++)
     buf[i - from] = g_ring[i % kSize];
-  portEXIT_CRITICAL(&g_lock);
   std::string raw(buf, to - from);
   heap_caps_free(buf);
   if (from == oldest && from > 0 && since != from) {  // the oldest line is cut: start at the next whole one
