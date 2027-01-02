@@ -186,8 +186,11 @@ void Engine::media_refresh(const cJSON *page) {
     stations_heard_[uri] = known != stations_heard_.end() && known->second != hint_->name ? "" : hint_->name;
     hint_->uri = raw;
   }
-  if (hint_ && hint_->page == id && !track.empty() && track != hint_->track)
+  bool art_again = false;
+  if (hint_ && hint_->page == id && !track.empty() && track != hint_->track) {
+    art_again = !hint_->art.empty();   // held back until now: another title of the same record
     hint_.reset();
+  }
   std::string station;
   if (hint_ && hint_->page == id)
     station = hint_->name;
@@ -208,8 +211,7 @@ void Engine::media_refresh(const cJSON *page) {
   // a favourite's logo in the art's box, twice its size, while that station plays -- unless a cover is there
   // (the speaker's own picture wins); drawn_["art_pic"] then holds "logo|...", a cover's address otherwise
   const auto logo_code = station.empty() ? station_logos_.end() : station_logos_.find(station);
-  const cJSON *art = member(page, "art");
-  const bool cover = has_state(art) && cover_source(state_of(art).state);
+  const bool cover = cover_source(art_of(page));
   const Logo *logo = logo_code != station_logos_.end() && !cover ? logo_of(logo_code->second) : nullptr;
   std::string &art_drawn = drawn_["art_pic"];
   const std::string logo_key = logo ? "logo|" + std::to_string(std::hash<std::string>{}(logo_code->second)) : "";
@@ -217,7 +219,8 @@ void Engine::media_refresh(const cJSON *page) {
     logo_queue_.erase(std::remove_if(logo_queue_.begin(), logo_queue_.end(),
                                      [](const LogoJob &j) { return j.field == "art_pic"; }),
                       logo_queue_.end());
-  if (art_drawn.rfind("logo|", 0) == 0 && art_drawn != logo_key) {   // another station's, or none now: the box again
+  // another station's logo, or none now, or a cover the logo comes for, which is larger: the box again
+  if (!art_drawn.empty() && art_drawn != logo_key && (logo || art_drawn.rfind("logo|", 0) == 0)) {
     send("ref art_pic");
     send("ref art_icon");
     art_drawn.clear();
@@ -245,6 +248,16 @@ void Engine::media_refresh(const cJSON *page) {
   }
   txt("fav_icon", icon_glyph("star"));
   num("fav_icon", "pco", theme_.accent);
+  if (art_again && sent_.count("art_pic.vis"))   // else draw_media does, once the fields are there
+    draw_art(page);
+}
+
+/* The art item's state -- empty while it is still what played before the station just tapped: that cover came once
+   more, drawn all over, before the station's logo. */
+std::string Engine::art_of(const cJSON *page) const {
+  const cJSON *art = member(page, "art");
+  const std::string source = has_state(art) ? state_of(art).state : "";
+  return hint_ && hint_->page == str(page, "id") && source == hint_->art ? "" : source;
 }
 
 /* Play/pause: a disc in the theme's accent (disc: by rows, round) in
@@ -292,8 +305,9 @@ void Engine::draw_play(bool playing, bool stop) {
 void Engine::draw_art(const cJSON *page) {
   if (shown_ != "media")
     return;
-  const cJSON *art = member(page, "art");
-  const std::string source = has_state(art) ? state_of(art).state : "";
+  const std::string source = art_of(page);
+  if (const cJSON *art = member(page, "art"); hint_ && hint_->page == str(page, "id") && has_state(art) && state_of(art).state != hint_->art)
+    hint_->art.clear();   // it has changed: from now on whatever comes counts
   const bool wanted = cover_source(source);
   std::string &drawn = drawn_["art_pic"];
   const bool logo = drawn.rfind("logo|", 0) == 0;   // a favourite's logo (media_refresh): stays without a cover
@@ -428,6 +442,13 @@ void Engine::queue_logo(const std::string &field, const std::string &code, int u
   if (drawn != drawn_.end() && drawn->second == key)
     return;
   logo_queue_.push_back({shown_, field, key, code, under, 0, scale});
+  /* The icon under it was emptied just now: the display draws such a field anew only when it gets round to it, and
+     with the logo's commands on its heels that was over the part of the logo already there. */
+  if (!board::HAS_PICTURES && scale != 1)
+    draw_rest_until_ms_ = std::max(draw_rest_until_ms_, now_ms_ + kFieldRestMs);
+  if constexpr (board::HAS_PICTURES)   // one picture each: with the page
+    while (!logo_queue_.empty())
+      draw_next_logo();
 }
 
 /* The logo at the front of the queue (queue_logo), a part of it per call
@@ -607,7 +628,7 @@ void Engine::favorites_event(const cJSON *page, int index) {
   else
     station_logos_[list[i].name] = list[i].image;
   hint_ = Hint{str(player, "id"), list[i].name, cryptic(track) ? "" : track,
-               member(player, "uri") ? value_of(member(player, "uri")) : cryptic(track) ? track : ""};
+               member(player, "uri") ? value_of(member(player, "uri")) : cryptic(track) ? track : "", has_state(member(player, "art")) ? state_of(member(player, "art")).state : ""};
   const std::string id = str(player, "id");
   if (!history_.empty() && history_.back() == id)
     back();

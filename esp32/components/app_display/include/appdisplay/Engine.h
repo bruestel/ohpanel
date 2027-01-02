@@ -627,6 +627,7 @@ class Engine {
      so its release -- and the page it opens -- come at once. */
   static constexpr int64_t kDrawRestMs = 40;
   static constexpr int64_t kPressRestMs = 800;
+  static constexpr int64_t kFieldRestMs = 150;   // for a field just changed to be drawn by the display (queue_logo)
   int64_t draw_rest_until_ms_ = 0;
   // the fade of a swipe to another page (page_fade): out, the page, waiting for it, in
   struct Fade {
@@ -932,8 +933,10 @@ class Engine {
   struct Hint {                                  // a favourite chosen: its name until the player tells a title
     std::string page, name, track;               // the media page, the station, the title before
     std::string uri;                             // what played before (its whole address or title), then what it learnt
+    std::string art;                             // the art item's state before: not shown again meanwhile (art_of)
   };
   static std::string stream_key(const std::string &uri);
+  std::string art_of(const cJSON *page) const;
   std::map<std::string, std::string> stations_heard_;   // stream_key -> a favourite's name (learnt after a tap)
   std::map<std::string, std::string> station_logos_;    // a tapped favourite's name -> its logo's code
   std::optional<Hint> hint_;
