@@ -32,6 +32,26 @@ def c_array(name, data):
     return f"const unsigned char {name}[] = {{{body}}};\nconst unsigned int {name}_len = {len(data)};\n"
 
 
+def for_board(page, board):
+    """The page without what is another board's alone: what stands between "only: <board>" and "end: <board>", each in
+    a comment of its own (<!-- --> or /* */, boards as in tools/variant.py) -- not a byte of it in this board's flash.
+    Refuses a board that does not exist and marks that do not pair up."""
+    out, at, opened = [], 0, None
+    for m in re.finditer(r"(?:<!--|/\*) (only|end): (\S+) (?:-->|\*/)\n?", page):
+        kind, name = m.groups()
+        where = f"www/index.html:{page.count(chr(10), 0, m.start()) + 1}: {kind}: {name}"
+        if name not in variant.BOARDS:
+            raise SystemExit(f"{where}: no such board ({', '.join(variant.BOARDS)})")
+        if (kind == "only") == (opened is not None) or (kind == "end" and opened != name):
+            raise SystemExit(f"{where}: " + (f"{opened} is still open" if opened else "nothing is open"))
+        if kind == "only" or name == board:
+            out.append(page[at:m.start()])
+        at, opened = m.end(), name if kind == "only" else None
+    if opened:
+        raise SystemExit(f"www/index.html: only: {opened} is never ended")
+    return "".join(out) + page[at:]
+
+
 def generate(src=SRC, layout=None, out=OUT):
     """Writes `out` from `src` and `layout` (OHPANEL_VARIANT's when not given, tools/variant.py) -- only when its content changes, so ninja does not relink on every
     build. Refuses an interface that does not start and a layout that does not parse."""

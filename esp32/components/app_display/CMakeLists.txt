@@ -19,15 +19,17 @@ set(COMMON_SRCS
     "src/EngineThermostat.cpp" "src/EngineKeypad.cpp" "src/EngineMedia.cpp" "src/EngineInfo.cpp" "src/EngineImage.cpp" "src/EngineConfirm.cpp" "src/OhIcons.cpp"
     "src/display_assets.c"
 )
+set(DISPLAY_INCLUDES "include")
 set(DISPLAY_REQUIRES app_openhab nextion_protocol qrcodegen esp_rom heap sound)
 if(NOT OHPANEL_S3)
     list(APPEND COMMON_SRCS "src/Display.cpp")
     list(APPEND DISPLAY_REQUIRES nextion)
+    list(APPEND DISPLAY_INCLUDES "include_nextion")   # appdisplay/Backend.h; else app_display_s3's
 endif()
 
 idf_component_register(
     SRCS ${COMMON_SRCS}
-    INCLUDE_DIRS "include"
+    INCLUDE_DIRS ${DISPLAY_INCLUDES}
     EMBED_FILES "src/icon_set.bin"
     REQUIRES ${DISPLAY_REQUIRES}
 )

@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include "abilities.h"
 #include "appdisplay/ButtonGesture.h"
 #include "appdisplay/Cover.h"
 #include "appdisplay/Format.h"

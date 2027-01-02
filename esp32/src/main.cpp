@@ -8,6 +8,7 @@
 #include "board.h"
 #include "buzzer.h"
 #include "diagnostics.h"
+#include "display_config.h"
 #include "netwatch.h"
 #include "logbuf.h"
 #include "panel_config.h"
@@ -160,7 +161,7 @@ static bool try_tone(const std::string &tone, int volume, std::string *error) {
 }
 
 static void restart() {
-  gpio_set_level(board::PIN_DISPLAY_POWER, 1);  // the display off first, so it does not freeze mid-page
+  board::display_power(false);  // the display off first, so it does not freeze mid-page
   vTaskDelay(pdMS_TO_TICKS(100));
   esp_restart();
 }
@@ -215,10 +216,19 @@ static void info_extra(cJSON *root) {
   cJSON_AddStringToObject(t, "item", s.item.c_str());
   cJSON_AddBoolToObject(t, "available", temperature::available());
 
-  cJSON *h = cJSON_AddObjectToObject(root, "humidity");
-  const double hp = humidity::percent();
-  if (!std::isnan(hp)) {
-    cJSON_AddNumberToObject(h, "percent", std::round(hp * 10) / 10);
+  if (const double chip = temperature::chip_celsius(); !std::isnan(chip))
+    cJSON_AddNumberToObject(cJSON_GetObjectItem(root, "cpu"), "celsius", std::round(chip * 10) / 10);
+
+  if constexpr (board::HAS_HUMIDITY) {
+    cJSON *h = cJSON_AddObjectToObject(root, "humidity");
+    const double hp = humidity::percent();
+    if (!std::isnan(hp)) {
+      cJSON_AddNumberToObject(h, "percent", std::round(hp * 10) / 10);
+    }
+    cJSON_AddNumberToObject(h, "offset_tenths", s.humidity_offset_tenths);
+    cJSON_AddStringToObject(h, "item", s.humidity_item.c_str());
+    cJSON_AddBoolToObject(h, "available", humidity::available());
+    cJSON_AddBoolToObject(h, "bme280", s.bme280);
   }
   cJSON_AddNumberToObject(h, "offset_tenths", s.humidity_offset_tenths);
   cJSON_AddStringToObject(h, "item", s.humidity_item.c_str());
@@ -227,13 +237,9 @@ static void info_extra(cJSON *root) {
   // the panel variant (tools/variant.py) and the board as the release files name it: ohpanel-<board>-display-...
   const char *variant_str = appdisplay::variant();
   cJSON_AddStringToObject(root, "variant", variant_str);
-  // board name in release files: ohpanel-nspanel-<variant>-display-... or ohpanel-s3-4848s040-...
-  const char *board_name = (std::string("s3-") + variant_str).c_str();  // e.g. "s3-4848s040"
-  // Override for NSPanel variants: prepend "npanel-"
-  #ifndef OHPANEL_BOARD_S3
-  board_name = (std::string("nspanel-") + variant_str).c_str();
-  #endif
-  cJSON_AddStringToObject(root, "board", board_name);
+  // as the release files name it: ohpanel-nspanel-<variant>-..., ohpanel-s3-4848s040-...
+  const std::string name = board::NAME;
+  cJSON_AddStringToObject(root, "board", (name == variant_str ? name : name + "-" + variant_str).c_str());
   cJSON *j = cJSON_AddObjectToObject(root, "display");
   const appdisplay::DesignCheck dc = appdisplay::design_check();
   cJSON_AddStringToObject(j, "design_expected", dc.expected.c_str());
@@ -350,21 +356,8 @@ extern "C" void app_main() {
   /* The timezone from the settings, before the display formats any time. */
   appnet::apply_clock();
 
-  // NSPanel temperature sensor (ADC-based, independent of display init)
-  #ifndef OHPANEL_BOARD_S3
-  temperature::begin();
-  humidity::begin();
-  #endif
-
-#if defined(OHPANEL_BOARD_S3)
-  /* S3-4848s040: no Nextion UART; the display backend is the S3 renderer
-     with a 480×480 RGB565 PSRAM framebuffer, bit-banged ST7701S panel,
-     and GT911 I2C touch.  We initialise appdisplay::begin with the
-     board-neutral Config (S3 version: model="ESP32-S3-4848S040", touch=true). */
-  appdisplay::Config s3_config{};
-  s3_config.touch = true;
   appdisplay::begin(
-      s3_config,
+      board::display_config(),
       appdisplay::Hooks{
           .relay = set_relay,
           .restart = restart,
@@ -373,9 +366,9 @@ extern "C" void app_main() {
           .remember = remember_screen,
           .power_cycle =
               [] {
-                gpio_set_level(board::PIN_DISPLAY_POWER, 1);   // off (the pin switches its supply, low: on)
+                board::display_power(false);
                 vTaskDelay(pdMS_TO_TICKS(800));
-                gpio_set_level(board::PIN_DISPLAY_POWER, 0);
+                board::display_power(true);
                 vTaskDelay(pdMS_TO_TICKS(1500));   // its boot, until it listens
               },
       });

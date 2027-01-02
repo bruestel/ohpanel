@@ -406,20 +406,11 @@ void appdisplay::log_commands(bool on) { (void)on; }
 bool appdisplay::logging_commands() { return false; }
 
 bool appdisplay::display_info(DeviceInfo &out) {
-    out.model = "ESP32-S3-4848S040";
-    out.firmware = "S3";
-    out.mcu = "ESP32-S3";
-    out.serial = "";
-    out.flash = 0;
-    out.touch = true;
+    out = {};   // as Backend.h says
     return true;
 }
 const char *appdisplay::variant() {
-#ifdef OHPANEL_BOARD_S3
     return "s3-4848s040";
-#else
-    return "eu";
-#endif
 }
 appdisplay::DesignCheck appdisplay::design_check() {
     if (g_design_version.empty())

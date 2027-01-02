@@ -12,16 +12,9 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
-namespace board {
+#include "abilities.h"
 
-constexpr const char *NAME = "nspanel";
-constexpr bool HAS_RELAYS = true;
-constexpr bool HAS_BUTTONS = true;
-constexpr bool HAS_NTC = true;
-constexpr bool HAS_BUZZER = true;
-constexpr bool HAS_NEXTION = true;
-constexpr bool HAS_RGB_PANEL = false;
-constexpr bool HAS_TOUCH = false;
+namespace board {
 
 /* Front buttons, active low. */
 constexpr gpio_num_t PIN_KEY1 = GPIO_NUM_14;

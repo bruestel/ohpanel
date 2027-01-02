@@ -53,6 +53,8 @@ def merge(target, source, env):
     out = build / f"ohpanel-{board}-factory-{version}.bin"
     cmd = [env.subst("$PYTHONEXE"), "-m", "esptool", "--chip", "esp32", "merge_bin", "-o", str(out),
            "--flash_mode", "dio", "--flash_freq", "40m", "--flash_size", "4MB"]
+    if not variant.is_nextion(variant.current(env)):   # the bootloader keeps what it was built for (16 MB)
+        cmd = [env.subst("$PYTHONEXE"), "-m", "esptool", "--chip", "esp32s3", "merge_bin", "-o", str(out)]
     for off, path in parts:
         cmd += [off, path]
     result = subprocess.run(cmd, capture_output=True, text=True)

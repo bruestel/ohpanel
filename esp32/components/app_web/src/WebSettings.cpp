@@ -3,6 +3,7 @@
 */
 
 #include "WebDetail.h"
+#include "abilities.h"
 
 #include <cinttypes>
 #include <cstdio>
@@ -376,16 +377,20 @@ bool sensor_from_json(const cJSON *o, appcfg::Sensor &s, std::string &error) {
       if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_'))
         error = "sensor item: letters, digits and _";
   }
-  if (const cJSON *hoff = cJSON_GetObjectItem(o, "humidity_offset_tenths"); cJSON_IsNumber(hoff)) {
-    s.humidity_offset_tenths = hoff->valueint;
-    if (hoff->valueint < -200 || hoff->valueint > 200)
-      error = "humidity sensor offset: -200..200 tenths of a percent";
-  }
-  if (const cJSON *hitem = cJSON_GetObjectItem(o, "humidity_item"); cJSON_IsString(hitem)) {
-    s.humidity_item = hitem->valuestring;
-    for (char c : s.humidity_item)
-      if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_'))
-        error = "humidity sensor item: letters, digits and _";
+  if constexpr (board::HAS_HUMIDITY) {
+    if (const cJSON *hoff = cJSON_GetObjectItem(o, "humidity_offset_tenths"); cJSON_IsNumber(hoff)) {
+      s.humidity_offset_tenths = hoff->valueint;
+      if (hoff->valueint < -200 || hoff->valueint > 200)
+        error = "humidity sensor offset: -200..200 tenths of a percent";
+    }
+    if (const cJSON *hitem = cJSON_GetObjectItem(o, "humidity_item"); cJSON_IsString(hitem)) {
+      s.humidity_item = hitem->valuestring;
+      for (char c : s.humidity_item)
+        if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_'))
+          error = "humidity sensor item: letters, digits and _";
+    }
+    if (const cJSON *bme = cJSON_GetObjectItem(o, "bme280"); cJSON_IsBool(bme))
+      s.bme280 = cJSON_IsTrue(bme);   // from the next start
   }
   return error.empty();
 }

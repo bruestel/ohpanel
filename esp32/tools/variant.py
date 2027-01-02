@@ -25,7 +25,8 @@ VARIANTS = ("eu", "us", "us-landscape", "s3-4848s040")
 ENVIRONMENTS = {"eu": "nspanel", "us": "nspanel-us", "us-landscape": "nspanel-us-landscape",
                 "s3-4848s040": "s3-4848s040"}
 # board implementation directory under boards/ (OHPANEL_BOARD in CMake)
-BOARD_KINDS = {"s3-4848s040": "s3"}
+BOARD_KINDS = {"s3-4848s040": "s3-4848s040"}
+BOARDS = ("nspanel", *BOARD_KINDS.values())
 
 
 def current(env=None) -> str:
@@ -55,14 +56,12 @@ def project(name: str) -> str:
 
 def board(name: str) -> str:
     """The board in the release files' names."""
-    if board_kind(name) == "s3":
-        return name
-    return f"nspanel-{name}"
+    return f"nspanel-{name}" if is_nextion(name) else name
 
 
 def manifest(name: str) -> pathlib.Path:
-    if board_kind(name) == "s3":
-        return ROOT / "boards" / "s3" / f"display-manifest-{name}.json"
+    if not is_nextion(name):
+        return ROOT / "boards" / board_kind(name) / f"display-manifest-{name}.json"
     return ROOT / "boards" / "nspanel" / "nextion" / f"display-manifest-{name}.json"
 
 

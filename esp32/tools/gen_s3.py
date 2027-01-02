@@ -9,8 +9,8 @@ once and referenced by every Nextion picture id that resolves to them.
 
 Outputs (all deterministic):
   www/layout-s3-4848s040.json
-  boards/s3/display-manifest-s3-4848s040.json
-  components/app_display_s3/src/s3_assets.bin  (embedded on the S3 build)
+  boards/s3-4848s040/display-manifest-s3-4848s040.json
+  components/app_display_s3/src/s3_assets.bin  (embedded on the S3 build; not in git)
 
 Run standalone (needs Pillow/numpy; the PlatformIO hook falls back to the
 system Python when its own interpreter lacks them):

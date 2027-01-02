@@ -4,6 +4,8 @@
 
 #include "appcfg/Config.h"
 
+#include "abilities.h"
+
 #include <esp_log.h>
 #include <esp_mac.h>
 #include <esp_random.h>
@@ -335,8 +337,9 @@ Sensor sensor() {
     int32_t v = 0;
     if (nvs_get_i32(h, "toffset", &v) == ESP_OK)
       s.offset_tenths = static_cast<int>(v);
-    if (nvs_get_i32(h, "hoffset", &v) == ESP_OK)
-      s.humidity_offset_tenths = static_cast<int>(v);
+    if constexpr (board::HAS_HUMIDITY)
+      if (nvs_get_i32(h, "hoffset", &v) == ESP_OK)
+        s.humidity_offset_tenths = static_cast<int>(v);
     nvs_close(h);
   }
   s.item = get_str(kNsDev, "titem");
@@ -349,12 +352,16 @@ bool set_sensor(const Sensor &s) {
   if (nvs_open(kNsDev, NVS_READWRITE, &h) != ESP_OK)
     return false;
   esp_err_t err = nvs_set_i32(h, "toffset", s.offset_tenths);
-  if (err == ESP_OK)
-    err = nvs_set_i32(h, "hoffset", s.humidity_offset_tenths);
+  if constexpr (board::HAS_HUMIDITY)
+    if (err == ESP_OK)
+      err = nvs_set_i32(h, "hoffset", s.humidity_offset_tenths);
   if (err == ESP_OK)
     err = nvs_commit(h);
   nvs_close(h);
-  return err == ESP_OK && set_str(kNsDev, "titem", s.item) && set_str(kNsDev, "hitem", s.humidity_item);
+  if constexpr (board::HAS_HUMIDITY)
+    if (err == ESP_OK && (!set_str(kNsDev, "hitem", s.humidity_item) || !set_u8(kNsDev, "bme280", s.bme280 ? 1 : 0)))
+      return false;
+  return err == ESP_OK && set_str(kNsDev, "titem", s.item);
 }
 
 bool relay(int index) { return get_u8(kNsDev, index == 0 ? "relay0" : "relay1", 0) != 0; }

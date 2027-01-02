@@ -35,12 +35,12 @@ if(NOT OHPANEL_VARIANT)
     set(OHPANEL_VARIANT eu)
 endif()
 # appended: PlatformIO passes the project's src directory in this list too
-if(OHPANEL_BOARD STREQUAL "s3")
-    add_compile_definitions(OHPANEL_BOARD_S3=1)
-    # The base 4848S040 has no Nextion display, relays, buttons, NTC or buzzer.
-    set(OHPANEL_S3 ON)
+if(OHPANEL_BOARD STREQUAL "s3-4848s040")
+    set(OHPANEL_S3 ON)   # the display backend for an ESP32-S3 with an RGB display, no Nextion
 endif()
 list(APPEND EXTRA_COMPONENT_DIRS ${CMAKE_CURRENT_LIST_DIR}/boards/${OHPANEL_BOARD}/board)
+# abilities.h, what the board can do: for every component
+include_directories(${CMAKE_CURRENT_LIST_DIR}/boards/${OHPANEL_BOARD})
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 # This string becomes project_name in the app descriptor, and the OTA handler

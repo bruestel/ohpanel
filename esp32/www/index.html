@@ -897,11 +897,13 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
 </div></header>
 
 <main>
+<!-- only: nspanel -->
   <div class="dsnote" id="dsNote" role="status" hidden>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13,14H11V10H13M13,18H11V16H13M1,21H23L12,2L1,21Z"/></svg>
     <div><b>Display firmware out of date</b><span id="dsText"></span><small id="dsFile"></small></div>
     <a class="b" href="#firmware">Update display</a>
   </div>
+<!-- end: nspanel -->
   <!-- Status -->
   <section data-page="status" hidden>
     <div class="card">
@@ -914,8 +916,9 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
         <div class="stat"><b id="sCpu">–</b><span>CPU</span></div>
         <div class="stat"><b id="sHeap">–</b><span>Free RAM (internal)</span></div>
         <div class="stat"><b id="sPsram">–</b><span>Free PSRAM (external RAM)</span></div>
-        <div class="stat"><b id="sTemp">–</b><span>Temperature</span></div>
-        <div class="stat"><b id="sHumidity">–</b><span>Humidity</span></div>
+        <div class="stat" id="sTempBox"><b id="sTemp">–</b><span>Temperature</span></div>
+<!-- only: s3-4848s040 -->        <div class="stat" id="sHumidityBox" hidden><b id="sHumidity">–</b><span>Humidity</span></div>
+<!-- end: s3-4848s040 -->
       </div>
     </div>
     <div class="card" id="sRelayCard" hidden>
@@ -1301,7 +1304,7 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
         <div class="actions"><button class="b" type="submit">Save</button><span class="msg" id="tsMsg"></span></div>
       </form>
     </div>
-    <div class="card" id="hsCard" hidden>
+<!-- only: s3-4848s040 -->    <div class="card" id="hsCard" hidden>
       <h2>Humidity sensor</h2>
       <p class="sub">External BME280 sensor (optional hardware on ESP32-S3-4848S040). With an openHAB item
         (a Number or Number:Humidity item, no binding needed), the panel reports the value as the item's state:
@@ -1316,6 +1319,7 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
         <div class="actions"><button class="b" type="submit">Save</button><span class="msg" id="hsMsg"></span></div>
       </form>
     </div>
+<!-- end: s3-4848s040 -->
   </section>
   <section data-page="security" hidden>
     <div class="card">
@@ -1430,6 +1434,7 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
       <progress id="oProg" value="0" max="100" hidden></progress>
       <div class="msg" id="oMsg"></div>
     </div>
+<!-- only: nspanel -->
     <div class="card">
       <h2 data-doc="docs/install-nspanel.md#write-the-display-design">Display firmware</h2>
       <p class="sub">The design running on the screen itself (<span id="tName">ohpanel-nspanel-eu-display-&lt;version&gt;.tft</span>). Writing it takes
@@ -1444,6 +1449,7 @@ pre.box{margin:0;padding:.6rem .7rem;max-height:18rem;overflow:auto;background:v
       <progress id="tProg" value="0" max="100" hidden></progress>
       <div class="msg" id="tMsg"></div>
     </div>
+<!-- end: nspanel -->
   </section>
   <section data-page="maintenance" hidden>
     <div class="card">
@@ -2073,7 +2079,9 @@ function showTab(name) {
   // back on the panel page: its unsaved changes stay (the bar on top says so)
   if (name === 'panel' && !panelDirty()) loadPanel();
   if (name === 'firmware') loadOtaInfo();
+/* only: nspanel */
   showDesign();   // the note: not on the firmware page
+/* end: nspanel */
   if (name === 'security') loadTls();
   if (name === 'status') loadStatusTls();
   if (name === 'diagnostics') { loadHealth(); followLog(); }
@@ -2404,8 +2412,14 @@ async function refreshInfo() {
     return box;
   }));
   relinkDocs(info.version);
+/* only: nspanel */
   $('sPanel').textContent = {eu: 'NSPanel EU', us: 'NSPanel US', 'us-landscape': 'NSPanel US (landscape)'}[info.variant]
                             || 'NSPanel ' + (info.variant || 'eu').toUpperCase();
+/* end: nspanel */
+/* only: s3-4848s040 */
+  $('sPanel').textContent = 'ESP32-S3-4848S040 (Guition, Sunton, JCZN)';
+  $('sTempBox').hidden = !info.temperature || info.temperature.celsius === undefined;   // no sensor of its own
+/* end: s3-4848s040 */
   $('sUptime').textContent = fmtUptime(info.uptime_s);
   liveText($('sHeap'), fmtKb(info.heap) + (info.heap_total ? ' of ' + fmtKb(info.heap_total) : '')
     + ' (min ' + fmtKb(info.heap_min) + (info.heap_largest ? ', largest block ' + fmtKb(info.heap_largest) : '') + ')');
@@ -2420,6 +2434,8 @@ async function refreshInfo() {
   $('sTemp').textContent = tp.celsius !== undefined ? tp.celsius.toFixed(1) + ' °C' : 'no reading';
   const hp = info.humidity || {};
   $('sHumidity').textContent = hp.percent !== undefined ? hp.percent.toFixed(1) + ' %' : 'no reading';
+/* end: s3-4848s040 */
+/* only: nspanel */
   const dp = info.display;
   $('sDModel').textContent = dp && dp.model ? dp.model : 'not answering';
   $('sDFw').textContent = dp && dp.firmware ? dp.firmware : '–';
@@ -2436,12 +2452,14 @@ async function refreshInfo() {
   if (!$('tsOffset').dataset.touched) $('tsOffset').value = ((tp.offset_tenths || 0) / 10).toFixed(1);
   if (!$('tsItem').dataset.touched) $('tsItem').value = tp.item || '';
 
+/* only: s3-4848s040 */
   // Humidity sensor
   $('hsCard').hidden = !hp.available;
   $('hsNow').textContent = hp.percent !== undefined
     ? 'Measured ' + hp.percent.toFixed(1) + ' %.' : 'No reading from the sensor.';
   if (!$('hsOffset').dataset.touched) $('hsOffset').value = ((hp.offset_tenths || 0) / 10).toFixed(1);
   if (!$('hsItem').dataset.touched) $('hsItem').value = hp.item || '';
+/* end: s3-4848s040 */
 
   withDot($('sState'), n.state === 'connected' ? 'ok' : n.provisioning ? 'warn' : 'err', STATE_TEXT[n.state] || n.state);
   $('sSsid').textContent = n.ssid || '–';
@@ -11708,6 +11726,7 @@ $('hsForm').addEventListener('submit', async ev => {
     setMsg($('hsMsg'), e.message, 'err');
   }
 });
+/* end: s3-4848s040 */
 
 $('cTz').addEventListener('change', () => { $('cTz').dataset.touched = '1'; });
 $('cNtp').addEventListener('input', () => { $('cNtp').dataset.touched = '1'; });
@@ -11834,8 +11853,8 @@ async function checkUpdates() {
     $('uFirmware').hidden = false;
     $('uNotes').href = best.url;
     $('uNotes').hidden = false;
-    setMsg($('uMsg'), 'OHpanel ' + kind + best.version + ' is there (this panel runs ' + running + '). Once the panel '
-           + 'runs it, a new display design follows here the same way.', 'ok');
+    setMsg($('uMsg'), 'OHpanel ' + kind + best.version + ' is there (this panel runs ' + running + ').'
+           + (v.display ? ' Once the panel runs it, a new display design follows here the same way.' : ''), 'ok');
   } else if (v.display && dp.design_expected === v.design && dp.design !== v.design) {
     $('uDisplay').hidden = false;
     setMsg($('uMsg'), 'The display design ' + v.design + ' of ' + best.version + ' is still to be written.', 'ok');
@@ -11906,7 +11925,7 @@ async function installUpdate(kind) {
     try { err = JSON.parse(xhr.responseText).error || ''; } catch (e) {}
     if (xhr.status !== 200) { done(err || 'HTTP ' + xhr.status, 'err'); return; }
     $('uProg').value = 100;
-    done(kind === 'firmware' ? 'Done. The panel restarts with ' + u.version + '; then its display design follows here.'
+    done(kind === 'firmware' ? 'Done. The panel restarts with ' + u.version + (v.display ? '; then its display design follows here.' : '.')
          : 'Done. The display restarts with the new design.', 'ok');
     // what the message waits for: once the panel says so (refreshInfo), the card looks again (updateArrived)
     UPD.waiting = kind === 'firmware' ? {version: u.version} : {design};
@@ -11962,6 +11981,7 @@ async function writeTft(data, say, onProgress) {
   return second;
 }
 
+/* only: nspanel */
 async function sendTft(path, label) {
   const file = $('tFile').files[0];
   if (!file) { setMsg($('tMsg'), 'Choose a .tft file first.', 'err'); return; }
@@ -12015,6 +12035,7 @@ $('tStart').addEventListener('click', () => {
                'Write it to the display? The screen is unusable until it has finished.')) return;
   sendTft('/display/tft', 'Writing to the display');   // at 921600 baud, the design's rate; 115200 if it breaks off
 });
+/* end: nspanel */
 /* The stored core dump in one paragraph: where it crashed, and which .elf
    decodes it (build/elf/<version>-<elf_sha256>.elf, see docs/crash-analysis-nspanel.md). */
 function showCrash(c) {

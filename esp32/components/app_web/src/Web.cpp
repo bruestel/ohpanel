@@ -4,6 +4,7 @@
 
 #include "appweb/Web.h"
 #include "Tls.h"
+#include "abilities.h"
 #include "appcfg/Config.h"
 #include "appnet/Net.h"
 #include "appoh/OpenHab.h"
@@ -493,10 +494,13 @@ esp_err_t get_info(httpd_req_t *req) {
   // the largest piece: a response or a picture that must be in one may not fit although enough is free
   cJSON_AddNumberToObject(root, "psram_largest", heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM));
   cJSON_AddStringToObject(root, "version", esp_app_get_description()->version);
-  // the relays as they are switched (the web preview's buttons on home)
-  cJSON *relays = cJSON_AddArrayToObject(root, "relays");
-  for (int i = 0; i < 2; i++)
-    cJSON_AddItemToArray(relays, cJSON_CreateBool(appcfg::relay(i)));
+  // the relays as they are switched (the web preview's buttons on home); not named by a panel without any
+  if constexpr (board::HAS_RELAYS) {
+    const int count = board::HAS_CONNECTOR ? appcfg::connector().relays : board::MAX_RELAYS;
+    cJSON *relays = cJSON_AddArrayToObject(root, "relays");
+    for (int i = 0; i < count; i++)
+      cJSON_AddItemToArray(relays, cJSON_CreateBool(appcfg::relay(i)));
+  }
 
   cJSON *net = cJSON_AddObjectToObject(root, "net");
   cJSON_AddStringToObject(net, "state", appnet::to_string(appnet::state()));

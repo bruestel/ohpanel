@@ -7,12 +7,9 @@
 
 #pragma once
 
+#include "appdisplay/Backend.h"   // Config, DeviceInfo: the display driver's
 #include "appdisplay/ButtonGesture.h"
 #include "appdisplay/Engine.h"
-#ifdef OHPANEL_BOARD_S3
-#else
-#include "nextion/Display.h"
-#endif
 
 #include <functional>
 #include <string>
@@ -35,25 +32,6 @@ struct Hooks {
      ESP alone does not reach it. */
   std::function<void()> power_cycle;
 };
-
-#ifdef OHPANEL_BOARD_S3
-struct Config {
-  int unused = 0;
-  bool touch = true;
-};
-struct DeviceInfo {
-  std::string model = "ESP32-S3-4848S040";
-  std::string firmware = "S3";
-  std::string mcu = "ESP32-S3";
-  std::string serial;
-  uint32_t flash = 0;
-  bool touch = true;
-};
-
-#else
-using Config = nextion::Config;
-using DeviceInfo = nextion::DeviceInfo;
-#endif
 
 bool begin(const Config &uart, Hooks hooks);
 

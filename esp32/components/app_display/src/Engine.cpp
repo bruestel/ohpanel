@@ -6,6 +6,7 @@
 */
 
 #include "appdisplay/Engine.h"
+#include "abilities.h"
 #include "appdisplay/Cover.h"
 #include "appdisplay/Icons.h"
 #include "appdisplay/OhIcons.h"
@@ -1429,7 +1430,7 @@ constexpr int64_t kFadeWaitMs = 1500;   // the page not there by then: the light
 
 void Engine::fade_to(const std::string &id, bool last_sheet) {
   // display.page_fade: so long each way, in kFadeSteps steps
-  fade_step_ms_ = settings_.page_fade / kFadeSteps;
+  fade_step_ms_ = board::HAS_PAGE_SLIDE ? 0 : settings_.page_fade / kFadeSteps;
   if (fade_step_ms_ <= 0 || level_ <= 0 || asleep_) {
     open(id, false, last_sheet);
     return;

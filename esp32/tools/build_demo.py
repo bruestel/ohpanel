@@ -21,6 +21,7 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+import ui_asset  # noqa: E402
 import variant  # noqa: E402
 
 
@@ -70,7 +71,7 @@ def qr_codes(config):
 def main():
     out = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "build" / "demo"
     out.mkdir(parents=True, exist_ok=True)
-    page = (ROOT / "www" / "index.html").read_text(encoding="utf-8")
+    page = ui_asset.for_board((ROOT / "www" / "index.html").read_text(encoding="utf-8"), "nspanel")
     head = page.index("<head>") + len("<head>")
     page = page[:head] + '\n<script src="mock.js"></script>' + page[head:]
     page = page.replace("<title>OHpanel</title>", "<title>OHpanel demo</title>", 1)

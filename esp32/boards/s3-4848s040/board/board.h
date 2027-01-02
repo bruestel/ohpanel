@@ -1,5 +1,5 @@
 /*
-   ESP32-S3-4848S040 (Guition / Sunton 4.0" 480x480 panel).
+   ESP32-S3-4848S040 (Guition, Sunton, JCZN), a 4.0" 480x480 panel.
 
    Pin map from the ESPHome guition-esp32-s3-4848s040 board description:
    16 MB flash, 8 MB octal PSRAM, ST7701S RGB display driven through a
@@ -13,28 +13,27 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
+#include "abilities.h"
+
 namespace board {
 
-constexpr const char *NAME = "s3-4848s040";
-constexpr bool HAS_RELAYS = false;
-constexpr bool HAS_BUTTONS = false;
-constexpr bool HAS_NTC = false;
-constexpr bool HAS_BUZZER = false;
-constexpr bool HAS_NEXTION = false;
-constexpr bool HAS_RGB_PANEL = true;
-constexpr bool HAS_TOUCH = true;
-
 /* Not fitted on the base 4848S040 board; kept as sentinels so shared code can
-   remain source compatible while capability checks skip the hardware. */
+   remain source compatible (abilities.h: what is not there). */
 constexpr gpio_num_t PIN_KEY1 = GPIO_NUM_NC;
 constexpr gpio_num_t PIN_KEY2 = GPIO_NUM_NC;
-constexpr gpio_num_t PIN_RELAY1 = GPIO_NUM_NC;
-constexpr gpio_num_t PIN_RELAY2 = GPIO_NUM_NC;
 constexpr gpio_num_t PIN_DISPLAY_POWER = GPIO_NUM_NC;
 constexpr gpio_num_t PIN_DISPLAY_RX = GPIO_NUM_NC;
 constexpr gpio_num_t PIN_DISPLAY_TX = GPIO_NUM_NC;
-constexpr gpio_num_t PIN_BUZZER = GPIO_NUM_NC;
 constexpr gpio_num_t PIN_NTC = GPIO_NUM_NC;
+
+/* The relay module's connector (H1). The same three lines go to the amplifier for the speaker instead (NS4168: data,
+   word select, bit clock) once R21-R23 are bridged, so it is relays or sound. */
+constexpr gpio_num_t PIN_RELAY1 = GPIO_NUM_40;
+constexpr gpio_num_t PIN_RELAY2 = GPIO_NUM_2;
+constexpr gpio_num_t PIN_RELAY3 = GPIO_NUM_1;
+constexpr gpio_num_t PIN_SPEAKER_DATA = GPIO_NUM_40;
+constexpr gpio_num_t PIN_SPEAKER_WS = GPIO_NUM_2;
+constexpr gpio_num_t PIN_SPEAKER_BCLK = GPIO_NUM_1;
 
 /* ST7701S 3-wire SPI init: CS, SCLK, MOSI (SDA). */
 constexpr gpio_num_t PIN_LCD_SPI_CS = GPIO_NUM_39;

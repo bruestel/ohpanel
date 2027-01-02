@@ -4,7 +4,7 @@
 set -e
 cd "$(dirname "$0")/../.."
 CJSON=managed_components/espressif__cjson/cJSON
-FLAGS="-std=gnu++20 -Wall -Wextra -g -fsanitize=address,undefined -I$CJSON"
+FLAGS="-std=gnu++20 -Wall -Wextra -g -fsanitize=address,undefined -I$CJSON -Iboards/nspanel"
 mkdir -p test/host/build
 
 gcc -c -g -fsanitize=address,undefined "$CJSON/cJSON.c" -o test/host/build/cJSON.o
