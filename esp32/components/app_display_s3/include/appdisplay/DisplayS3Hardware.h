@@ -58,7 +58,7 @@ struct Dots {
     int count = 0, lit = 0;
     int cx = 0, cy = 0;
     uint16_t colour = 0;
-    int top = 0;   // so many of the upper lines are the same on all sheets of the page: they stand still between these
+    int top = 0;   // so many of the upper lines (title, cross) stand still between the sheets of the page; halfway they become the next one's
     bool operator==(const Dots &) const = default;
 };
 bool display_dots(const std::string &page, const Dots &dots);   // true: other ones than the last time

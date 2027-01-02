@@ -320,7 +320,7 @@ Dots S3LVGLRenderer::dots() const {
   d.cy = o.y + o.h / 2;
   d.colour = o.pco;
   const std::string &page = model_.current_page();
-  if (page == "buttons" || page == "covers" || page.starts_with("entities"))   // not weather: the title is the day's
+  if (page == "buttons" || page == "covers" || page == "weather" || page.starts_with("entities"))
     d.top = 42;   // the title and the cross; what is below begins at 43
   if (page == "covers")   // the whole group and its presets too
     for (const char *name : {"covers_all_hs", "covers_preset1_hs"})

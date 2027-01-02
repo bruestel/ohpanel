@@ -153,7 +153,7 @@ enum class Way : uint8_t {
 struct Shown {
     Way way = Way::Still;
     View front;
-    View head;                          // whose upper lines stand: its own, or before it is drawn those of the sheet before
+    View head;                          // whose upper lines stand: its own, past half the way the coming one's, before it is drawn those of the sheet before
     View coming;                        // the page beside it
     int at = 0;                            // how far it is in, in pixels: from the right, below 0 from the left
     int to = 0;                            // where it glides to: +-kWidth, 0 back
@@ -161,7 +161,7 @@ struct Shown {
     View side[2];                       // while following: what is on the right, on the left
     bool has[2] = {};
     int down_x = 0;                        // where the finger started to pull
-    int stands = 0;                        // so many of the upper lines stay: the sheets of a page have the same there
+    int stands = 0;                        // so many of the upper lines stay: the title and the cross of a page's sheets
     bool waiting = false;                  // in front is a kept picture until LVGL has drawn that page
     int waited = 0;                        // so many pictures already
     const Line *head_lines = nullptr;
@@ -215,7 +215,7 @@ static uint8_t s_dot_cover[2][2 * kDotReach + 1][4 * kDotReach + 3];
 
 static Shown s_show;                       // compose_task's; others change `way` and what belongs to it with the lock
 static portMUX_TYPE s_show_lock = portMUX_INITIALIZER_UNLOCKED;
-static const Packed *s_composing[2] = {};   // what compose_task reads just now, with the lock
+static const Packed *s_composing[3] = {};   // what compose_task reads just now, with the lock
 static std::atomic<int> s_moving_lines{kHeight};   // those above what stands still (display_stand)
 static constexpr int kWaitPictures = 60;   // 1.4 s without the page asked for: what LVGL has
 /* touch_task: where the finger is, without a way round by the display's task, and how fast: the chip looks at it at
@@ -872,8 +872,10 @@ static bool next_picture() {
         w.head = w.front;
     else if (!same_page(w.head.page, w.front.page) || (w.head.full && w.head.full != w.seen))   // LVGL draws in that one
         w.head = same_page(w.seen_page, w.front.page) ? View{w.seen, nullptr, w.seen_page} : View{};
-    w.head_lines = lines_of(w.head);
     const bool stays = w.at != 0 ? same_page(w.front.page, w.coming.page) : empty(w.front);
+    if (stays && std::abs(w.at) > kWidth / 2 && !empty(w.coming))   // the title may be the sheet's own: a day's
+        w.head = w.coming;
+    w.head_lines = lines_of(w.head);
     const Dots *const own = stays && (w.head.full || w.head.packed) ? dots_of(w.front.page) : nullptr;
     w.stands = own ? own->top : 0;
     const DotsShown dots = place_dots(w);
@@ -1155,8 +1157,9 @@ static void compose_task(void *) {
             xSemaphoreGive(s_shown);
         portENTER_CRITICAL(&s_show_lock);
         const Shown now = s_show;
-        s_composing[0] = now.head.packed;   // the front one's, if that has a picture
+        s_composing[0] = now.head.packed;
         s_composing[1] = now.coming.packed;
+        s_composing[2] = now.front.packed;
         portEXIT_CRITICAL(&s_show_lock);
         if (now.at == 0 && now.front.full) {
             made = {};
@@ -1947,7 +1950,7 @@ static void free_gone() {
     std::erase_if(s_gone, [](Packed *p) {
         portENTER_CRITICAL(&s_show_lock);
         const Shown &w = s_show;
-        const bool used = p == w.front.packed || p == w.head.packed || p == w.coming.packed || p == w.asked.packed || p == s_composing[0] || p == s_composing[1] ||
+        const bool used = p == w.front.packed || p == w.head.packed || p == w.coming.packed || p == w.asked.packed || std::find(std::begin(s_composing), std::end(s_composing), p) != std::end(s_composing) ||
                           (w.way != Way::Still && (p == w.side[0].packed || p == w.side[1].packed));
         portEXIT_CRITICAL(&s_show_lock);
         if (!used)
